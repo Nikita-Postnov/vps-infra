@@ -1,0 +1,44 @@
+#!/bin/bash
+# Pre-push smoke-тесты: TG и VK независимо гейтят свои пуши.
+SMOKE_OK=1
+echo "=== SMOKE TG (pre-push) ==="
+if /root/telegram_bot/venv/bin/python /root/telegram_bot/smoke_test.py; then
+  echo "✅  TG smoke OK"
+else
+  SMOKE_OK=0
+  echo "❌  TG SMOKE FAILED — telegram_bot НЕ будет запушен (почини и повтори)"
+fi
+echo ""
+
+VK_OK=1
+echo "=== SMOKE VK (pre-push) ==="
+if /root/vk_bot/venv/bin/python /root/vk_bot/smoke_vk.py; then
+  echo "✅  VK smoke OK"
+else
+  VK_OK=0
+  echo "❌  VK SMOKE FAILED — vk_bot НЕ будет запушен (почини и повтори)"
+fi
+echo ""
+
+for d in ~/telegram_bot ~/vk_bot /var/www/nprunner; do
+  if [ "$d" = "$HOME/telegram_bot" ] && [ "$SMOKE_OK" -eq 0 ]; then
+    echo "=== $d === ⏭ ПРОПУЩЕН (TG smoke failed)"
+    continue
+  fi
+  if [ "$d" = "$HOME/vk_bot" ] && [ "$VK_OK" -eq 0 ]; then
+    echo "=== $d === ⏭ ПРОПУЩЕН (VK smoke failed)"
+    continue
+  fi
+  echo "=== $d ==="
+  cd "$d" || continue
+  git add -A
+  git commit -m "$(date +%Y-%m-%d)" 2>/dev/null  # OK если нечего коммитить
+  git push origin master
+done
+
+if [ "$SMOKE_OK" -eq 0 ] || [ "$VK_OK" -eq 0 ]; then
+  echo ""
+  [ "$SMOKE_OK" -eq 0 ] && echo "⚠️ telegram_bot пропущен из-за smoke. Запусти /smoke для деталей."
+  [ "$VK_OK" -eq 0 ] && echo "⚠️ vk_bot пропущен из-за smoke. Запусти: /root/vk_bot/venv/bin/python /root/vk_bot/smoke_vk.py"
+fi
+exit 0
