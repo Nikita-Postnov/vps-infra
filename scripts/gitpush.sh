@@ -36,6 +36,21 @@ for d in ~/telegram_bot ~/vk_bot /var/www/nprunner; do
   git push origin master
 done
 
+echo ""
+echo "=== /root/vps-infra ==="
+if [ -x /root/vps-infra/infra_collect.sh ]; then
+  bash /root/vps-infra/infra_collect.sh >/dev/null 2>&1  # пересобрать копии (маскирует секреты)
+  cd /root/vps-infra || true
+  if [ -n "$(git status --porcelain)" ]; then
+    git add -A
+    git commit -m "infra sync $(date +%Y-%m-%d)" 2>/dev/null
+    git push origin master
+  else
+    echo "нет изменений"
+  fi
+else
+  echo "infra_collect.sh не найден — пропуск"
+fi
 if [ "$SMOKE_OK" -eq 0 ] || [ "$VK_OK" -eq 0 ]; then
   echo ""
   [ "$SMOKE_OK" -eq 0 ] && echo "⚠️ telegram_bot пропущен из-за smoke. Запусти /smoke для деталей."
