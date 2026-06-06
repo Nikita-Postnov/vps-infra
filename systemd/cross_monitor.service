@@ -1,0 +1,11 @@
+[Unit]
+Description=Cross-monitor TG + VK bots
+After=united_bot.service vk_bot.service
+
+[Service]
+Type=simple
+ExecStart=/root/cross_monitor.sh
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,21 @@
+[Unit]
+Description=United Bot (Telegram reminder + userbot)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/root/telegram_bot
+ExecStart=/usr/bin/proxychains4 /root/telegram_bot/venv/bin/python main.py
+Restart=on-failure
+RestartSec=10
+KillMode=mixed
+KillSignal=SIGTERM
+TimeoutStopSec=30
+StandardOutput=append:/root/telegram_bot/run.log
+StandardError=append:/root/telegram_bot/run.log
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,11 @@
+[Unit]
+Description=Prometheus Bot Exporter
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/python3 /root/bot_exporter.py
+Restart=always
+User=root
+
+[Install]
+WantedBy=multi-user.target

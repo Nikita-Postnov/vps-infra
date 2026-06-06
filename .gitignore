@@ -1,0 +1,10 @@
+# Secrets must never be committed
+*token*
+*key*
+*secret*
+*.pem
+*.bak
+proxychains4.conf
+.credentials*
+__pycache__/
+*.pyc

@@ -1,0 +1,66 @@
+#!/bin/bash
+# ═══ Мониторинг сервера с Telegram-алертами ═══
+# Проверяет: диск, RAM, CPU, сервисы, прокси
+# Не спамит: повторный алерт по тому же поводу — не чаще раза в час
+
+TOKEN=$(cat /root/telegram_bot/Data/bot_token.txt 2>/dev/null)
+CHAT_ID=$(cat /root/telegram_bot/Data/gpt_allowed_user_id.txt 2>/dev/null)
+COOLDOWN_DIR="/tmp/monitor_cooldown"
+mkdir -p "$COOLDOWN_DIR"
+
+send_alert() {
+    local key="$1" msg="$2"
+    local lock="$COOLDOWN_DIR/$key"
+    # Не повторяем тот же алерт чаще раза в час
+    if [ -f "$lock" ]; then
+        local age=$(( $(date +%s) - $(stat -c %Y "$lock") ))
+        [ "$age" -lt 3600 ] && return
+    fi
+    touch "$lock"
+    proxychains4 -q curl -s -X POST "https://api.telegram.org/bot${TOKEN}/sendMessage" \
+        -d chat_id="$CHAT_ID" --data-urlencode "text=$msg" > /dev/null 2>&1
+    echo "[$(date '+%H:%M')] ALERT: $msg"
+}
+
+ALERTS=""
+
+# ── Диск ──
+DISK=$(df / | tail -1 | awk '{print $5}' | tr -d '%')
+[ "$DISK" -gt 80 ] && send_alert "disk" "⚠️ Диск: ${DISK}% занято"
+[ "$DISK" -gt 95 ] && send_alert "disk_crit" "🔴 КРИТИЧНО: Диск ${DISK}%!"
+
+# ── RAM ──
+FREE_MB=$(free -m | awk 'NR==2{print $7}')
+[ "$FREE_MB" -lt 100 ] && send_alert "ram" "⚠️ RAM: ${FREE_MB}MB свободно"
+[ "$FREE_MB" -lt 50 ] && send_alert "ram_crit" "🔴 КРИТИЧНО: RAM ${FREE_MB}MB!"
+
+# ── CPU (быстрая проверка через /proc) ──
+CPU=$(awk '{u=$2+$4; t=$2+$4+$5; if(NR==1){pu=u;pt=t} else {print int((u-pu)*100/(t-pt))}}' \
+    <(head -1 /proc/stat; sleep 1; head -1 /proc/stat) 2>/dev/null)
+[ "${CPU:-0}" -gt 90 ] && send_alert "cpu" "⚠️ CPU: ${CPU}%"
+
+# ── Сервисы ──
+for SVC in united_bot vk_bot; do
+    if ! systemctl is-active "$SVC" > /dev/null 2>&1; then
+        send_alert "svc_$SVC" "🔴 Сервис $SVC упал! Пробую рестарт..."
+        systemctl restart "$SVC" 2>/dev/null
+        sleep 3
+        if systemctl is-active "$SVC" > /dev/null 2>&1; then
+            send_alert "svc_${SVC}_ok" "✅ $SVC восстановлен после рестарта"
+        else
+            send_alert "svc_${SVC}_fail" "🔴 $SVC НЕ удалось запустить!"
+        fi
+    fi
+done
+
+# ── Прокси ──
+PROXY_CODE=$(proxychains4 -q curl -s -o /dev/null -w "%{http_code}" --max-time 10 https://api.telegram.org 2>/dev/null)
+if [ "$PROXY_CODE" != "200" ] && [ "$PROXY_CODE" != "404" ] && [ "$PROXY_CODE" != "302" ]; then
+    send_alert "proxy" "⚠️ Прокси не отвечает (HTTP: $PROXY_CODE)"
+fi
+
+# ── Swap ──
+SWAP_USED=$(free -m | awk 'NR==3{print $3}')
+[ "${SWAP_USED:-0}" -gt 500 ] && send_alert "swap" "⚠️ Swap: ${SWAP_USED}MB используется"
+
+echo "[$(date '+%H:%M')] disk=${DISK}% ram_free=${FREE_MB}MB cpu=${CPU:-?}% proxy=${PROXY_CODE} swap=${SWAP_USED}MB"
