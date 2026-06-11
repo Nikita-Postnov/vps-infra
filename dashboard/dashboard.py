@@ -481,6 +481,49 @@ async def api_checks_create(body: dict):
     return {"ok": True}
 
 
+@app.post("/api/checks/remind")
+async def api_checks_remind(body: dict):
+    """Создать напоминание-чек-лист (cl_ref) из Mini App."""
+    name = (body.get("name") or "").strip()
+    dt_str = (body.get("datetime") or "").strip()
+    if not name or not dt_str:
+        return {"ok": False, "error": "empty"}
+    _, u = _read_checks()
+    if name not in u:
+        return {"ok": False, "error": "checklist not found"}
+    try:
+        next_ts = _rem_local_to_utc_ts(dt_str)
+    except Exception as e:
+        return {"ok": False, "error": f"bad datetime: {e}"}
+    now_ts = int(time.time())
+    if next_ts <= now_ts:
+        return {"ok": False, "error": "datetime is in the past"}
+    cl_json = _mjson.dumps({"cl_ref": name}, ensure_ascii=False)
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        cur = conn.execute(
+            "INSERT INTO reminders ("
+            "chat_id, user_id, thread_id, text, kind, "
+            "interval_seconds, weekday_time_hhmm, next_run_utc_ts, "
+            "enabled, created_at_utc_ts, source, checklist"
+            ") VALUES (?, ?, NULL, ?, 'once', NULL, NULL, ?, ?, ?, 'tg', ?)",
+            (
+                ADMIN_CHAT_ID_FOR_REMINDERS,
+                ADMIN_USER_ID_FOR_REMINDERS,
+                "\U0001f4cb " + name,
+                next_ts,
+                ENABLED_ACTIVE,
+                now_ts,
+                cl_json,
+            ),
+        )
+        new_id = cur.lastrowid
+        conn.commit()
+    finally:
+        conn.close()
+    return {"ok": True, "id": new_id}
+
+
 @app.post("/api/checks/add")
 async def api_checks_add(body: dict):
     name = (body.get("name") or "").strip()
