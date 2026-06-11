@@ -536,6 +536,58 @@ async def api_checks_add(body: dict):
     return {"ok": True}
 
 
+@app.post("/api/checks/rename")
+async def api_checks_rename(body: dict):
+    """Переименовать чек-лист + обновить cl_ref в напоминаниях."""
+    old = (body.get("old") or "").strip()
+    new = (body.get("new") or "").strip()
+    if not old or not new:
+        return {"ok": False, "error": "empty"}
+    d, u = _read_checks()
+    if old not in u:
+        return {"ok": False, "error": "not found"}
+    if new in u and new != old:
+        return {"ok": False, "error": "exists"}
+    new_u = {}
+    for k, v in u.items():
+        new_u[new if k == old else k] = v
+    _write_checks(d, new_u)
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        rows = conn.execute("SELECT id, checklist FROM reminders WHERE checklist LIKE '%cl_ref%'").fetchall()
+        for rid, cl in rows:
+            try:
+                data = _mjson.loads(cl)
+                if isinstance(data, dict) and data.get("cl_ref") == old:
+                    data["cl_ref"] = new
+                    conn.execute("UPDATE reminders SET checklist = ? WHERE id = ?",
+                                 (_mjson.dumps(data, ensure_ascii=False), rid))
+            except Exception:
+                pass
+        conn.commit()
+        conn.close()
+    except Exception:
+        pass
+    return {"ok": True}
+
+
+@app.post("/api/checks/edit")
+async def api_checks_edit(body: dict):
+    """Изменить текст пункта чек-листа."""
+    name = (body.get("name") or "").strip()
+    idx = body.get("idx")
+    text = (body.get("text") or "").strip()
+    if not name or not text:
+        return {"ok": False, "error": "empty"}
+    d, u = _read_checks()
+    items = u.get(name)
+    if isinstance(items, list) and isinstance(idx, int) and 0 <= idx < len(items):
+        items[idx]["t"] = text
+        _write_checks(d, u)
+        return {"ok": True}
+    return {"ok": False, "error": "not found"}
+
+
 @app.post("/api/checks/toggle")
 async def api_checks_toggle(body: dict):
     name = (body.get("name") or "").strip()
