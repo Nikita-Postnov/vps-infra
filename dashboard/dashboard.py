@@ -1,0 +1,1206 @@
+"""
+dashboard.py — FastAPI мини-дашборд для мониторинга VPS.
+"""
+from __future__ import annotations
+
+import asyncio
+import sqlite3
+import time
+import calendar
+from datetime import datetime, timezone, timedelta
+from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.responses import HTMLResponse
+
+app = FastAPI()
+
+MSK = timezone(timedelta(hours=3))
+DB_PATH = "/root/telegram_bot/Data/reminders.db"
+TG_HC = "/root/telegram_bot/Data/healthcheck.txt"
+VK_HC = "/root/vk_bot/healthcheck.txt"
+SERVICES = ["united_bot", "vk_bot", "nginx", "fail2ban", "cross_monitor"]
+
+
+async def _run(cmd: str) -> str:
+    proc = await asyncio.create_subprocess_shell(
+        cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
+    )
+    out, _ = await proc.communicate()
+    return out.decode().strip()
+
+
+async def get_services() -> list[dict]:
+    results = []
+    for svc in SERVICES:
+        status = await _run(f"systemctl is-active {svc}.service")
+        results.append({"name": svc, "active": status == "active"})
+    return results
+
+
+async def get_system() -> dict:
+    cpu = await _run("LANG=C top -bn1 | grep 'Cpu(s)' | awk '{print $2}'")
+    mem_raw = await _run("free -m | awk '/Mem:/{printf \"%s/%s\", $3, $2}'")
+    disk_raw = await _run("df -h / | awk 'NR==2{printf \"%s/%s (%s)\", $3, $2, $5}'")
+    uptime = await _run("uptime -p")
+    load = await _run("cat /proc/loadavg | awk '{print $1, $2, $3}'")
+    return {"cpu": cpu, "mem": mem_raw, "disk": disk_raw, "uptime": uptime, "load": load}
+
+
+def get_healthchecks() -> dict:
+    now = int(time.time())
+    result = {}
+    for name, path in [("tg", TG_HC), ("vk", VK_HC)]:
+        try:
+            ts = int(Path(path).read_text().strip())
+            age = now - ts
+            result[name] = {"age": age, "ok": age < 300}
+        except Exception:
+            result[name] = {"age": -1, "ok": False}
+    return result
+
+
+def get_metrics() -> list[dict]:
+    try:
+        import json
+        p = Path("/root/dashboard/metrics.json")
+        if p.exists():
+            return json.loads(p.read_text())
+    except Exception:
+        pass
+    return []
+
+
+async def get_errors(limit: int = 10) -> list[dict]:
+    errors = []
+    # TG bot errors from run.log
+    try:
+        lines = await _run("grep -i 'error\|exception\|traceback' /root/telegram_bot/run.log 2>/dev/null | tail -" + str(limit))
+        for line in lines.split("\n"):
+            line = line.strip()
+            if line:
+                errors.append({"src": "TG", "text": line[:120]})
+    except Exception:
+        pass
+    # VK bot errors from journalctl
+    try:
+        lines = await _run(f"journalctl -u vk_bot --no-pager -n 50 2>/dev/null | grep -i 'error\|exception' | tail -{limit}")
+        for line in lines.split("\n"):
+            line = line.strip()
+            if line:
+                # Trim systemd prefix
+                parts = line.split("|", 1)
+                short = parts[-1].strip()[:120] if parts else line[:120]
+                errors.append({"src": "VK", "text": short})
+    except Exception:
+        pass
+    return errors[-limit:]
+
+
+def get_reminders(limit: int = 10) -> list[dict]:
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        conn.row_factory = sqlite3.Row
+        now_ts = int(time.time())
+        rows = conn.execute(
+            "SELECT id, text, run_utc_ts, source "
+            "FROM reminders WHERE status = 1 AND run_utc_ts >= ? "
+            "ORDER BY run_utc_ts LIMIT ?",
+            (now_ts, limit),
+        ).fetchall()
+        conn.close()
+        result = []
+        for r in rows:
+            dt = datetime.fromtimestamp(r["run_utc_ts"], tz=MSK)
+            result.append({
+                "id": r["id"],
+                "text": r["text"][:80],
+                "time": dt.strftime("%d.%m %H:%M"),
+                "source": r["source"] or "tg",
+            })
+        return result
+    except Exception:
+        return []
+
+
+HTML = r"""<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VPS Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Outfit:wght@300;500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0e17;
+    --surface: #111827;
+    --border: #1e293b;
+    --text: #e2e8f0;
+    --text-dim: #64748b;
+    --green: #10b981;
+    --red: #ef4444;
+    --amber: #f59e0b;
+    --cyan: #06b6d4;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Outfit', sans-serif;
+    min-height: 100vh;
+    padding: 24px;
+  }
+  .header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 28px; padding-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .header h1 {
+    font-size: 22px; font-weight: 700; letter-spacing: -0.5px;
+    color: var(--cyan); font-family: 'JetBrains Mono', monospace;
+  }
+  .header .ts {
+    font-size: 13px; color: var(--text-dim);
+    font-family: 'JetBrains Mono', monospace;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 20px;
+  }
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px; transition: border-color 0.2s;
+  }
+  .card:hover { border-color: var(--cyan); }
+  .card-title {
+    font-size: 11px; text-transform: uppercase; letter-spacing: 1.5px;
+    color: var(--text-dim); margin-bottom: 14px;
+    font-family: 'JetBrains Mono', monospace; font-weight: 600;
+  }
+  .svc-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 6px 0; border-bottom: 1px solid var(--border);
+  }
+  .svc-row:last-child { border-bottom: none; }
+  .svc-name { font-family: 'JetBrains Mono', monospace; font-size: 14px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  .dot.on { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .dot.off { background: var(--red); box-shadow: 0 0 8px var(--red); }
+  .metric {
+    display: flex; justify-content: space-between;
+    padding: 8px 0; border-bottom: 1px solid var(--border);
+  }
+  .metric:last-child { border-bottom: none; }
+  .metric-label { color: var(--text-dim); font-size: 13px; }
+  .metric-val {
+    font-family: 'JetBrains Mono', monospace; font-size: 14px;
+    font-weight: 600; color: var(--cyan);
+  }
+  .hc-row {
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 0; border-bottom: 1px solid var(--border);
+  }
+  .hc-row:last-child { border-bottom: none; }
+  .hc-label { font-size: 14px; font-weight: 500; min-width: 60px; }
+  .hc-age { font-family: 'JetBrains Mono', monospace; font-size: 13px; color: var(--text-dim); }
+  .rem-row {
+    display: flex; align-items: baseline; gap: 10px;
+    padding: 7px 0; border-bottom: 1px solid var(--border); font-size: 14px;
+  }
+  .rem-row:last-child { border-bottom: none; }
+  .rem-time {
+    font-family: 'JetBrains Mono', monospace; font-size: 12px;
+    color: var(--amber); min-width: 90px; flex-shrink: 0;
+  }
+  .rem-src {
+    font-size: 10px; padding: 2px 6px; border-radius: 4px;
+    font-family: 'JetBrains Mono', monospace; font-weight: 600; flex-shrink: 0;
+  }
+  .rem-src.tg { background: #1d4ed8; color: #93c5fd; }
+  .rem-src.vk { background: #4338ca; color: #a5b4fc; }
+  .empty { color: var(--text-dim); font-style: italic; font-size: 14px; }
+  .refresh-hint {
+    text-align: center; margin-top: 24px; font-size: 12px;
+    color: var(--text-dim); font-family: 'JetBrains Mono', monospace;
+  }
+  @media (max-width: 600px) {
+    body { padding: 12px; }
+    .grid { grid-template-columns: 1fr; gap: 14px; }
+    .header h1 { font-size: 18px; }
+  }
+</style>
+</head>
+<body>
+  <div class="header">
+    <h1>⚡ VPS Dashboard</h1>
+    <span class="ts">{{timestamp}}</span>
+  </div>
+  <div class="grid">
+    <div class="card">
+      <div class="card-title">Сервисы</div>
+      {{services_html}}
+    </div>
+    <div class="card">
+      <div class="card-title">Система</div>
+      {{system_html}}
+    </div>
+    <div class="card">
+      <div class="card-title">Состояние ботов</div>
+      {{hc_html}}
+    </div>
+    <div class="card" style="grid-column: 1 / -1;">
+      <div class="card-title">CPU / RAM (24ч)</div>
+      <canvas id="chart" height="200"></canvas>
+    </div>
+    <div class="card" style="grid-column: 1 / -1;">
+      <div class="card-title">Ближайшие напоминания</div>
+      {{reminders_html}}
+    </div>
+    <div class="card" style="grid-column: 1 / -1;">
+      <div class="card-title">Последние ошибки</div>
+      {{errors_html}}
+    </div>
+  </div>
+  <div class="refresh-hint"><button onclick="location.reload()" style="background:var(--cyan);color:var(--bg);border:none;padding:8px 24px;border-radius:8px;font-family:'JetBrains Mono',monospace;font-size:13px;font-weight:600;cursor:pointer;">Обновить</button></div>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
+<script>
+let _chart = null;
+async function loadPrometheus() {
+  try {
+    const r = await fetch('/api/prometheus');
+    const d = await r.json();
+    const cpu = d.cpu_history || [];
+    const ram = d.ram_history || [];
+    const labels = cpu.map(p => {
+      const dt = new Date(p.ts * 1000);
+      return dt.getHours().toString().padStart(2,'0') + ':' + dt.getMinutes().toString().padStart(2,'0');
+    });
+    if (_chart) _chart.destroy();
+    _chart = new Chart(document.getElementById('chart'), {
+      type: 'line',
+      data: {
+        labels,
+        datasets: [
+          {label: 'CPU %', data: cpu.map(p => p.val.toFixed(1)), borderColor: '#06b6d4', borderWidth: 2, pointRadius: 0, tension: 0.3, fill: false},
+          {label: 'RAM %', data: ram.map(p => p.val.toFixed(1)), borderColor: '#f59e0b', borderWidth: 2, pointRadius: 0, tension: 0.3, fill: false}
+        ]
+      },
+      options: {
+        responsive: true,
+        animation: false,
+        scales: {
+          y: {min: 0, max: 100, ticks: {color: '#64748b'}, grid: {color: '#1e293b'}},
+          x: {ticks: {color: '#64748b', maxTicksLimit: 12}, grid: {color: '#1e293b'}}
+        },
+        plugins: {legend: {labels: {color: '#e2e8f0'}}}
+      }
+    });
+    if (d.cpu_now !== null) document.title = `Dashboard | CPU ${d.cpu_now}% RAM ${d.ram_pct}%`;
+  } catch(e) { console.warn('Prometheus fetch failed', e); }
+}
+loadPrometheus();
+setInterval(loadPrometheus, 30000);
+</script>
+</body>
+</html>"""
+
+
+def _render_services(svcs):
+    rows = []
+    restartable = {"united_bot", "vk_bot"}
+    for s in svcs:
+        dot = "on" if s["active"] else "off"
+        name = s["name"]
+        btn = ""
+        if name in restartable:
+            btn = (' <button onclick="restart(''+name+'')"'
+                   ' style="background:none;border:1px solid var(--amber);'
+                   'color:var(--amber);padding:2px 8px;border-radius:4px;'
+                   'font-size:11px;cursor:pointer;font-family:JetBrains Mono,monospace;"'
+                   '>↻</button>')
+        rows.append(f'<div class="svc-row"><span class="svc-name">{name}{btn}</span>'
+                    f'<span class="dot {dot}"></span></div>')
+    return "\n".join(rows)
+
+def _render_system(sys):
+    items = [("CPU", f'{sys["cpu"]}%'), ("RAM", sys["mem"] + " MB"),
+             ("Диск", sys["disk"]), ("Load", sys["load"]),
+             ("Uptime", sys["uptime"].replace("up ", ""))]
+    return "\n".join(
+        f'<div class="metric"><span class="metric-label">{k}</span>'
+        f'<span class="metric-val">{v}</span></div>'
+        for k, v in items
+    )
+
+def _render_hc(hc):
+    rows = []
+    for name, label in [("tg", "Telegram"), ("vk", "VKontakte")]:
+        d = hc[name]
+        dot = "on" if d["ok"] else "off"
+        age = f'{d["age"]}s ago' if d["age"] >= 0 else "n/a"
+        rows.append(f'<div class="hc-row"><span class="dot {dot}"></span>'
+                     f'<span class="hc-label">{label}</span>'
+                     f'<span class="hc-age">{age}</span></div>')
+    return "\n".join(rows)
+
+def _render_errors(errs):
+    if not errs:
+        return '<div class="empty">Ошибок нет</div>'
+    return "\n".join(
+        f'<div class="rem-row"><span class="rem-src {e["src"].lower()}">{e["src"]}</span>'
+        f'<span class="rem-text" style="font-size:12px;font-family:JetBrains Mono,monospace;color:var(--red);word-break:break-all;">{e["text"]}</span></div>'
+        for e in errs
+    )
+
+
+def _render_reminders(rems):
+    if not rems:
+        return '<div class="empty">Нет активных напоминаний</div>'
+    return "\n".join(
+        f'<div class="rem-row"><span class="rem-time">{r["time"]}</span>'
+        f'<span class="rem-src {r["source"][:2]}">{r["source"][:2].upper()}</span>'
+        f'<span class="rem-text">{r["text"]}</span></div>'
+        for r in rems
+    )
+
+
+
+from fastapi import Request
+from fastapi.responses import JSONResponse, FileResponse
+import json as _mjson
+
+_NOTES_PATH = "/root/telegram_bot/Data/notes.json"
+_TODOS_PATH = "/root/telegram_bot/Data/todos.json"
+
+def _read_json(path):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return _mjson.load(f)
+    except Exception:
+        return []
+
+def _write_json(path, data):
+    with open(path, "w", encoding="utf-8") as f:
+        _mjson.dump(data, f, ensure_ascii=False, indent=2)
+
+
+@app.get("/api/notes")
+async def api_notes():
+    notes = _read_json(_NOTES_PATH)
+    if isinstance(notes, list):
+        return notes[-50:][::-1]
+    return []
+
+
+@app.get("/api/todos")
+async def api_todos():
+    data = _read_json(_TODOS_PATH)
+    if isinstance(data, dict):
+        result = []
+        for list_name, items in data.items():
+            for item in items:
+                item["list"] = list_name
+                result.append(item)
+        return result
+    return data if isinstance(data, list) else []
+
+
+@app.post("/api/notes")
+async def api_notes_create(body: dict):
+    text = (body.get("text") or "").strip()
+    if not text:
+        return {"ok": False, "error": "empty text"}
+    tags = body.get("tags") or []
+    if isinstance(tags, str):
+        tags = [t.strip() for t in tags.split(",") if t.strip()]
+
+    notes = _read_json(_NOTES_PATH)
+    if not isinstance(notes, list):
+        notes = []
+
+    next_id = max((n.get("id", 0) for n in notes if isinstance(n, dict)), default=0) + 1
+    item = {
+        "id": next_id,
+        "text": text,
+        "tags": tags,
+        "pinned": False,
+        "created_at": datetime.now(MSK).strftime("%Y-%m-%d %H:%M"),
+    }
+    notes.append(item)
+    _write_json(_NOTES_PATH, notes)
+    return {"ok": True, "id": next_id}
+
+
+# ===== Checklists (/check) =====
+_CHECKS_PATH = "/root/telegram_bot/Data/checklists.json"
+_CHECKS_UID = "507121583"
+
+
+def _read_checks():
+    try:
+        with open(_CHECKS_PATH, "r", encoding="utf-8") as f:
+            d = _mjson.load(f)
+    except Exception:
+        d = {}
+    if not isinstance(d, dict):
+        d = {}
+    u = d.get(_CHECKS_UID)
+    if not isinstance(u, dict):
+        u = {}
+    return d, u
+
+
+def _write_checks(d, u):
+    d[_CHECKS_UID] = u
+    _write_json(_CHECKS_PATH, d)
+
+
+@app.get("/api/checks")
+async def api_checks():
+    _, u = _read_checks()
+    result = []
+    for name, items in u.items():
+        if not isinstance(items, list):
+            continue
+        done = sum(1 for it in items if it.get("d"))
+        result.append({"name": name, "items": items, "done": done, "total": len(items)})
+    return result
+
+
+@app.post("/api/checks/create")
+async def api_checks_create(body: dict):
+    name = (body.get("name") or "").strip()
+    if not name:
+        return {"ok": False, "error": "empty name"}
+    d, u = _read_checks()
+    if name not in u:
+        u[name] = []
+    _write_checks(d, u)
+    return {"ok": True}
+
+
+@app.post("/api/checks/add")
+async def api_checks_add(body: dict):
+    name = (body.get("name") or "").strip()
+    text = (body.get("text") or "").strip()
+    if not name or not text:
+        return {"ok": False, "error": "empty"}
+    d, u = _read_checks()
+    u.setdefault(name, []).append({"t": text, "d": False})
+    _write_checks(d, u)
+    return {"ok": True}
+
+
+@app.post("/api/checks/toggle")
+async def api_checks_toggle(body: dict):
+    name = (body.get("name") or "").strip()
+    idx = body.get("idx")
+    d, u = _read_checks()
+    items = u.get(name)
+    if isinstance(items, list) and isinstance(idx, int) and 0 <= idx < len(items):
+        items[idx]["d"] = not items[idx].get("d", False)
+        _write_checks(d, u)
+        return {"ok": True}
+    return {"ok": False, "error": "not found"}
+
+
+@app.post("/api/checks/delete")
+async def api_checks_delete(body: dict):
+    name = (body.get("name") or "").strip()
+    idx = body.get("idx")
+    d, u = _read_checks()
+    items = u.get(name)
+    if isinstance(items, list) and isinstance(idx, int) and 0 <= idx < len(items):
+        items.pop(idx)
+        _write_checks(d, u)
+        return {"ok": True}
+    return {"ok": False, "error": "not found"}
+
+
+@app.delete("/api/checks")
+async def api_checks_drop(name: str):
+    d, u = _read_checks()
+    if name in u:
+        del u[name]
+        _write_checks(d, u)
+    return {"ok": True}
+
+
+@app.put("/api/todos/lists")
+async def api_list_rename(name: str, payload: dict):
+    new_name = (payload.get("new_name") or "").strip()
+    if not new_name:
+        return {"ok": False, "error": "empty name"}
+    data = _read_json(_TODOS_PATH)
+    if not isinstance(data, dict):
+        return {"ok": False, "error": "todos.json not dict"}
+    if name not in data:
+        return {"ok": False, "error": "list not found"}
+    if new_name == name:
+        return {"ok": True}
+    if new_name in data:
+        return {"ok": False, "error": "already exists"}
+    new_data = {}
+    for k, v in data.items():
+        new_data[new_name if k == name else k] = v
+    _write_json(_TODOS_PATH, new_data)
+    return {"ok": True}
+
+
+@app.delete("/api/todos/lists")
+async def api_list_delete(name: str, move_to_default: bool = False):
+    data = _read_json(_TODOS_PATH)
+    if not isinstance(data, dict):
+        return {"ok": False, "error": "todos.json not dict"}
+    if name not in data:
+        return {"ok": False, "error": "list not found"}
+    items = data[name] if isinstance(data[name], list) else []
+    deleted_count = len(items)
+    moved = 0
+    if move_to_default and items:
+        if "default" not in data or not isinstance(data.get("default"), list):
+            data["default"] = []
+        data["default"].extend(items)
+        moved = len(items)
+        deleted_count = 0
+    del data[name]
+    _write_json(_TODOS_PATH, data)
+    return {"ok": True, "deleted_todos": deleted_count, "moved_to_default": moved}
+
+
+@app.get("/api/todos/lists")
+async def api_todos_lists():
+    """Список имён всех списков задач (ключи из todos.json), default первым."""
+    data = _read_json(_TODOS_PATH)
+    if not isinstance(data, dict):
+        return ["default"]
+    keys = list(data.keys())
+    if "default" in keys:
+        keys.remove("default")
+        return ["default"] + keys
+    return ["default"] + keys if keys else ["default"]
+
+
+
+@app.put("/api/todos/{todo_id}")
+async def api_todo_update(todo_id: int, payload: dict):
+    from datetime import datetime as _dt
+    text = (payload.get("text") or "").strip()
+    if not text:
+        return {"ok": False, "error": "empty text"}
+    new_list = (payload.get("list") or "").strip() or "default"
+    data = _read_json(_TODOS_PATH)
+    if not isinstance(data, dict):
+        return {"ok": False, "error": "todos.json not dict"}
+    found_list, found_idx, found_todo = None, None, None
+    for list_name, items in data.items():
+        if not isinstance(items, list):
+            continue
+        for i, item in enumerate(items):
+            if isinstance(item, dict) and item.get("id") == todo_id:
+                found_list, found_idx, found_todo = list_name, i, item
+                break
+        if found_todo:
+            break
+    if not found_todo:
+        return {"ok": False, "error": "not found"}
+    found_todo["text"] = text
+    found_todo["edited_at"] = _dt.now().strftime("%Y-%m-%dT%H:%M:%S")
+    if new_list == found_list:
+        data[found_list][found_idx] = found_todo
+    else:
+        del data[found_list][found_idx]
+        if new_list not in data:
+            data[new_list] = []
+        data[new_list].append(found_todo)
+    _write_json(_TODOS_PATH, data)
+    return {"ok": True, "id": todo_id, "old_list": found_list, "new_list": new_list}
+
+
+@app.post("/api/todos")
+async def api_todos_create(body: dict):
+    text = (body.get("text") or "").strip()
+    if not text:
+        return {"ok": False, "error": "empty text"}
+    list_name = (body.get("list") or "default").strip() or "default"
+
+    data = _read_json(_TODOS_PATH)
+    if not isinstance(data, dict):
+        data = {}
+    if list_name not in data:
+        data[list_name] = []
+
+    all_ids = [
+        item.get("id", 0)
+        for items in data.values() if isinstance(items, list)
+        for item in items if isinstance(item, dict)
+    ]
+    next_id = max(all_ids, default=0) + 1
+
+    item = {
+        "id": next_id,
+        "text": text,
+        "done": False,
+        "created_at": datetime.now(MSK).strftime("%Y-%m-%d %H:%M"),
+    }
+    data[list_name].append(item)
+    _write_json(_TODOS_PATH, data)
+    return {"ok": True, "id": next_id, "list": list_name}
+
+
+
+@app.post("/api/todo_done/{todo_id}")
+async def api_todo_done(todo_id: int):
+    data = _read_json(_TODOS_PATH)
+    if isinstance(data, dict):
+        for list_name, items in data.items():
+            for item in items:
+                if item.get("id") == todo_id:
+                    item["done"] = True
+                    _write_json(_TODOS_PATH, data)
+                    return {"ok": True}
+    return {"ok": False}
+
+
+@app.delete("/api/todo/{todo_id}")
+async def api_todo_delete(todo_id: int):
+    data = _read_json(_TODOS_PATH)
+    if isinstance(data, dict):
+        for list_name, items in data.items():
+            data[list_name] = [i for i in items if i.get("id") != todo_id]
+        _write_json(_TODOS_PATH, data)
+        return {"ok": True}
+    return {"ok": False}
+
+
+@app.put("/api/notes/{note_id}")
+async def api_note_update(note_id: int, payload: dict):
+    from datetime import datetime as _dt
+    text = (payload.get("text") or "").strip()
+    if not text:
+        return {"ok": False, "error": "empty text"}
+    tags = payload.get("tags") or []
+    if not isinstance(tags, list):
+        tags = []
+    notes = _read_json(_NOTES_PATH)
+    if not isinstance(notes, list):
+        return {"ok": False, "error": "notes.json corrupted"}
+    note = next((n for n in notes if n.get("id") == note_id), None)
+    if not note:
+        return {"ok": False, "error": "not found"}
+    note["text"] = text
+    note["tags"] = tags
+    note["edited_at"] = _dt.now().strftime("%Y-%m-%dT%H:%M:%S")
+    _write_json(_NOTES_PATH, notes)
+    return {"ok": True, "id": note_id}
+
+
+@app.delete("/api/note/{note_id}")
+async def api_note_delete(note_id: int):
+    notes = _read_json(_NOTES_PATH)
+    if isinstance(notes, list):
+        notes = [n for n in notes if n.get("id") != note_id]
+        _write_json(_NOTES_PATH, notes)
+        return {"ok": True}
+    return {"ok": False}
+
+
+
+
+# ── Sync API ──────────────────────────────────────────────
+
+@app.get("/api/sync/notes")
+async def sync_get_notes():
+    """Все заметки с UUID для синхронизации."""
+    notes = _read_json(_NOTES_PATH)
+    if not isinstance(notes, list):
+        notes = []
+    # Ensure all notes have uuid
+    changed = False
+    for n in notes:
+        if not n.get("uuid"):
+            import uuid as _uuid
+            n["uuid"] = str(_uuid.uuid4())
+            changed = True
+    if changed:
+        _write_json(_NOTES_PATH, notes)
+    return notes
+
+
+@app.post("/api/sync/notes")
+async def sync_push_notes(request: Request):
+    """Принять заметки с десктопа. Merge по UUID."""
+    incoming = await request.json()
+    if not isinstance(incoming, list):
+        return {"error": "expected list"}
+
+    notes = _read_json(_NOTES_PATH)
+    if not isinstance(notes, list):
+        notes = []
+
+    # Build uuid index
+    by_uuid = {n["uuid"]: n for n in notes if n.get("uuid")}
+    max_id = max((n.get("id", 0) for n in notes), default=0)
+
+    added = 0
+    updated = 0
+    for inc in incoming:
+        uid = inc.get("uuid")
+        if not uid:
+            continue
+        if uid in by_uuid:
+            # Update: desktop wins if newer
+            existing = by_uuid[uid]
+            inc_ts = inc.get("ts", 0)
+            ex_ts = existing.get("ts", 0)
+            if inc_ts > ex_ts:
+                existing["text"] = inc.get("text", existing.get("text", ""))
+                existing["tags"] = inc.get("tags", existing.get("tags", []))
+                existing["pinned"] = inc.get("pinned", existing.get("pinned", False))
+                existing["ts"] = inc_ts
+                updated += 1
+        else:
+            # New note from desktop
+            max_id += 1
+            notes.append({
+                "id": max_id,
+                "uuid": uid,
+                "text": inc.get("text", ""),
+                "tags": inc.get("tags", []),
+                "pinned": inc.get("pinned", False),
+                "ts": inc.get("ts", int(__import__("time").time())),
+                "source": "desktop",
+            })
+            added += 1
+
+    _write_json(_NOTES_PATH, notes)
+    return {"ok": True, "added": added, "updated": updated, "total": len(notes)}
+
+
+@app.delete("/api/sync/notes/{note_uuid}")
+async def sync_delete_note(note_uuid: str):
+    notes = _read_json(_NOTES_PATH)
+    if isinstance(notes, list):
+        notes = [n for n in notes if n.get("uuid") != note_uuid]
+        _write_json(_NOTES_PATH, notes)
+        return {"ok": True}
+    return {"ok": False}
+
+
+
+
+# ── NP Runner Achievements API ────────────────────────────
+import time as _time2
+
+_ACHIEVEMENTS_PATH = "/root/telegram_bot/Data/nprunner_achievements.json"
+
+@app.get("/api/achievements/{player_id}")
+async def get_achievements(player_id: str):
+    data = _read_json(_ACHIEVEMENTS_PATH)
+    if not isinstance(data, dict):
+        data = {}
+    return data.get(player_id, {"score": 0, "coins": 0, "achievements": [], "games": 0})
+
+@app.post("/api/achievements/{player_id}")
+async def save_achievements(player_id: str, request: Request):
+    incoming = await request.json()
+    data = _read_json(_ACHIEVEMENTS_PATH)
+    if not isinstance(data, dict):
+        data = {}
+    existing = data.get(player_id, {"score": 0, "coins": 0, "achievements": [], "games": 0})
+    # Update best score
+    existing["score"] = max(existing.get("score", 0), incoming.get("score", 0))
+    existing["coins"] = max(existing.get("coins", 0), incoming.get("coins", 0))
+    existing["games"] = existing.get("games", 0) + 1
+    existing["last_played"] = int(_time2.time())
+    # Merge achievements
+    old_achs = set(existing.get("achievements", []))
+    new_achs = set(incoming.get("achievements", []))
+    existing["achievements"] = sorted(old_achs | new_achs)
+    data[player_id] = existing
+    _write_json(_ACHIEVEMENTS_PATH, data)
+    return {"ok": True, "total_achievements": len(existing["achievements"])}
+
+@app.get("/api/leaderboard")
+async def get_leaderboard():
+    data = _read_json(_ACHIEVEMENTS_PATH)
+    if not isinstance(data, dict):
+        return []
+    board = [{"id": k, "score": v.get("score",0), "coins": v.get("coins",0), "games": v.get("games",0)}
+             for k, v in data.items()]
+    board.sort(key=lambda x: x["score"], reverse=True)
+    return board[:20]
+
+
+@app.get("/api/prometheus")
+async def api_prometheus():
+    import urllib.request, json
+    def query(q):
+        try:
+            url = f"http://localhost:9090/api/v1/query?query={urllib.parse.quote(q)}"
+            with urllib.request.urlopen(url, timeout=3) as r:
+                data = json.loads(r.read())
+            return float(data["data"]["result"][0]["value"][1])
+        except:
+            return None
+    def query_range(q, minutes=60):
+        try:
+            import time
+            end = int(time.time())
+            start = end - minutes * 60
+            url = f"http://localhost:9090/api/v1/query_range?query={urllib.parse.quote(q)}&start={start}&end={end}&step=60"
+            with urllib.request.urlopen(url, timeout=3) as r:
+                data = json.loads(r.read())
+            result = data["data"]["result"]
+            if not result:
+                return []
+            return [{"ts": int(v[0]), "val": float(v[1])} for v in result[0]["values"]]
+        except:
+            return []
+    import urllib.parse
+    cpu_now = query('100 - (avg(irate(node_cpu_seconds_total{mode="idle"}[5m])) * 100)')
+    ram_total = query('node_memory_MemTotal_bytes')
+    ram_free = query('node_memory_MemAvailable_bytes')
+    ram_pct = round((1 - ram_free / ram_total) * 100, 1) if ram_total and ram_free else None
+    cpu_history = query_range('100 - (avg(irate(node_cpu_seconds_total{mode="idle"}[5m])) * 100)')
+    ram_history = query_range('(1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * 100')
+    return {
+        "cpu_now": round(cpu_now, 1) if cpu_now is not None else None,
+        "ram_pct": ram_pct,
+        "cpu_history": cpu_history,
+        "ram_history": ram_history,
+    }
+
+@app.get("/miniapp", response_class=FileResponse)
+async def miniapp_page():
+    return FileResponse(
+        "/root/dashboard/miniapp.html",
+        headers={
+            "Cache-Control": "no-cache, no-store, must-revalidate",
+            "Pragma": "no-cache",
+            "Expires": "0",
+        },
+    )
+
+
+
+import subprocess as _sp
+
+@app.post("/restart/{service}")
+async def restart_service(service: str):
+    allowed = {"united_bot", "vk_bot"}
+    if service not in allowed:
+        return {"error": "unknown service"}
+    _sp.run(["systemctl", "restart", service], timeout=10)
+    return {"ok": True, "service": service}
+
+@app.get("/", response_class=HTMLResponse)
+async def index():
+    svcs = await get_services()
+    sys_info = await get_system()
+    hc = get_healthchecks()
+    rems = get_reminders()
+    errs = await get_errors()
+    now = datetime.now(MSK).strftime("%d.%m.%Y %H:%M:%S MSK")
+    metrics = get_metrics()
+    import json as _json
+    html = HTML
+    html = html.replace("{{metrics_json}}", _json.dumps(metrics))
+    for k, v in [("{{timestamp}}", now), ("{{services_html}}", _render_services(svcs)),
+                  ("{{system_html}}", _render_system(sys_info)),
+                  ("{{hc_html}}", _render_hc(hc)), ("{{reminders_html}}", _render_reminders(rems)),
+                  ("{{errors_html}}", _render_errors(errs))]:
+        html = html.replace(k, v)
+    return html
+
+
+# ─────────────────────── REMINDERS API ────────────────────────────────
+# Added by patch_dashboard_reminders_api.py
+from datetime import datetime as _rem_dt, timezone as _rem_tz
+from pydantic import BaseModel as _RemBaseModel
+from typing import Optional as _RemOptional
+
+ADMIN_USER_ID_FOR_REMINDERS = 507121583
+ADMIN_CHAT_ID_FOR_REMINDERS = 507121583  # DM chat = same as user_id for solo bots
+
+ENABLED_ACTIVE = 1
+ENABLED_DISABLED = 0
+ENABLED_PAUSED = 2
+
+
+class _RemCreateBody(_RemBaseModel):
+    text: str
+    datetime: str  # "YYYY-MM-DDTHH:MM" local Europe/Moscow
+    kind: str = "once"
+
+
+class _RemPatchBody(_RemBaseModel):
+    text: _RemOptional[str] = None
+    datetime: _RemOptional[str] = None  # "YYYY-MM-DDTHH:MM" local
+    geo_lat: _RemOptional[float] = None
+    geo_lon: _RemOptional[float] = None
+    geo_radius_m: _RemOptional[int] = None
+    geo_place_name: _RemOptional[str] = None
+
+
+def _rem_local_to_utc_ts(dt_str: str) -> int:
+    """Convert 'YYYY-MM-DDTHH:MM' (Europe/Moscow) to unix ts."""
+    s = dt_str.replace(" ", "T")
+    dt_naive = _rem_dt.strptime(s, "%Y-%m-%dT%H:%M")
+    # Treat input as Moscow time (UTC+3, no DST)
+    moscow = _rem_tz(__import__("datetime").timedelta(hours=3))
+    dt_msk = dt_naive.replace(tzinfo=moscow)
+    return int(dt_msk.timestamp())
+
+
+def _rem_row_to_dict(row) -> dict:
+    next_ts = row["next_run_utc_ts"]
+    moscow = _rem_tz(__import__("datetime").timedelta(hours=3))
+    dt_local = _rem_dt.fromtimestamp(next_ts, tz=moscow)
+    enabled = row["enabled"]
+    if enabled == ENABLED_ACTIVE:
+        status = "active"
+    elif enabled == ENABLED_PAUSED:
+        status = "paused"
+    else:
+        status = "disabled"
+    return {
+        "id": row["id"],
+        "text": row["text"],
+        "kind": row["kind"],
+        "datetime_local": dt_local.strftime("%Y-%m-%dT%H:%M"),
+        "datetime_iso": dt_local.isoformat(),
+        "next_run_utc_ts": next_ts,
+        "status": status,
+        "enabled": enabled,
+        "interval_seconds": row["interval_seconds"],
+        "geo_lat": row["geo_lat"] if "geo_lat" in row.keys() else None,
+        "geo_lon": row["geo_lon"] if "geo_lon" in row.keys() else None,
+        "geo_radius_m": row["geo_radius_m"] if "geo_radius_m" in row.keys() else None,
+        "geo_place_name": row["geo_place_name"] if "geo_place_name" in row.keys() else None,
+        "weekday_time_hhmm": row["weekday_time_hhmm"],
+    }
+
+
+@app.get("/api/reminders")
+async def api_reminders_list():
+    """List ALL reminders (active + paused + disabled) for the admin user.
+    Disabled ones are excluded by default; pass ?include_disabled=1 if wanted.
+    """
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    try:
+        rows = conn.execute(
+            "SELECT * FROM reminders WHERE user_id = ? AND enabled IN (?, ?) "
+            "ORDER BY next_run_utc_ts ASC",
+            (ADMIN_USER_ID_FOR_REMINDERS, ENABLED_ACTIVE, ENABLED_PAUSED),
+        ).fetchall()
+    finally:
+        conn.close()
+    return {"items": [_rem_row_to_dict(r) for r in rows]}
+
+
+@app.post("/api/reminders")
+async def api_reminders_create(body: _RemCreateBody):
+    """Create a one-off reminder."""
+    text = (body.text or "").strip()
+    if not text:
+        return {"ok": False, "error": "empty text"}
+    try:
+        next_ts = _rem_local_to_utc_ts(body.datetime)
+    except Exception as e:
+        return {"ok": False, "error": f"bad datetime: {e}"}
+    now_ts = int(time.time())
+    if next_ts <= now_ts:
+        return {"ok": False, "error": "datetime is in the past"}
+
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        cur = conn.execute(
+            "INSERT INTO reminders ("
+            "chat_id, user_id, thread_id, text, kind, "
+            "interval_seconds, weekday_time_hhmm, next_run_utc_ts, "
+            "enabled, created_at_utc_ts, source"
+            ") VALUES (?, ?, NULL, ?, ?, NULL, NULL, ?, ?, ?, 'tg')",
+            (
+                ADMIN_CHAT_ID_FOR_REMINDERS,
+                ADMIN_USER_ID_FOR_REMINDERS,
+                text,
+                body.kind or "once",
+                next_ts,
+                ENABLED_ACTIVE,
+                now_ts,
+            ),
+        )
+        new_id = cur.lastrowid
+        conn.commit()
+    finally:
+        conn.close()
+    return {"ok": True, "id": new_id}
+
+
+@app.patch("/api/reminders/{rid}")
+async def api_reminders_patch(rid: int, body: _RemPatchBody):
+    sets = []
+    params = []
+    if body.text is not None:
+        sets.append("text = ?")
+        params.append(body.text.strip())
+    if body.datetime is not None:
+        try:
+            new_ts = _rem_local_to_utc_ts(body.datetime)
+        except Exception as e:
+            return {"ok": False, "error": f"bad datetime: {e}"}
+        sets.append("next_run_utc_ts = ?")
+        params.append(new_ts)
+    # Гео-поля (используем model_fields_set чтобы отличить None от не-передано)
+    fields_set = body.model_fields_set if hasattr(body, "model_fields_set") else set()
+    for geo_col in ("geo_lat", "geo_lon", "geo_radius_m", "geo_place_name"):
+        if geo_col in fields_set:
+            sets.append(f"{geo_col} = ?")
+            params.append(getattr(body, geo_col))
+    if not sets:
+        return {"ok": False, "error": "nothing to update"}
+    params.extend([rid, ADMIN_USER_ID_FOR_REMINDERS])
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        cur = conn.execute(
+            f"UPDATE reminders SET {', '.join(sets)} "
+            f"WHERE id = ? AND user_id = ?",
+            tuple(params),
+        )
+        conn.commit()
+        affected = cur.rowcount
+    finally:
+        conn.close()
+    return {"ok": affected > 0}
+
+
+@app.post("/api/reminders/{rid}/pause")
+async def api_reminders_pause(rid: int):
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        cur = conn.execute(
+            "UPDATE reminders SET enabled = ? "
+            "WHERE id = ? AND user_id = ? AND enabled = ?",
+            (ENABLED_PAUSED, rid, ADMIN_USER_ID_FOR_REMINDERS, ENABLED_ACTIVE),
+        )
+        conn.commit()
+        affected = cur.rowcount
+    finally:
+        conn.close()
+    return {"ok": affected > 0}
+
+
+@app.post("/api/reminders/{rid}/resume")
+async def api_reminders_resume(rid: int):
+    """Resume paused reminder. If its next_run is in the past — push to now+60s."""
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        row = conn.execute(
+            "SELECT next_run_utc_ts FROM reminders WHERE id = ? AND user_id = ?",
+            (rid, ADMIN_USER_ID_FOR_REMINDERS),
+        ).fetchone()
+        if not row:
+            return {"ok": False, "error": "not found"}
+        now_ts = int(time.time())
+        new_ts = max(int(row[0]), now_ts + 60)
+        cur = conn.execute(
+            "UPDATE reminders SET enabled = ?, next_run_utc_ts = ? "
+            "WHERE id = ? AND user_id = ? AND enabled = ?",
+            (ENABLED_ACTIVE, new_ts, rid, ADMIN_USER_ID_FOR_REMINDERS, ENABLED_PAUSED),
+        )
+        conn.commit()
+        affected = cur.rowcount
+    finally:
+        conn.close()
+    return {"ok": affected > 0}
+
+
+@app.delete("/api/reminders/{rid}")
+async def api_reminders_delete(rid: int):
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        cur = conn.execute(
+            "UPDATE reminders SET enabled = ? "
+            "WHERE id = ? AND user_id = ? AND enabled IN (?, ?)",
+            (ENABLED_DISABLED, rid, ADMIN_USER_ID_FOR_REMINDERS,
+             ENABLED_ACTIVE, ENABLED_PAUSED),
+        )
+        conn.commit()
+        affected = cur.rowcount
+    finally:
+        conn.close()
+    return {"ok": affected > 0}
+
+# ────────────────────── /REMINDERS API ────────────────────────────────
+
+
+
+@app.get("/api/calendar/{year}/{month}")
+async def api_calendar(year: int, month: int):
+    """События за месяц: напоминания (active+paused) + дни рождения."""
+    last_day = calendar.monthrange(year, month)[1]
+    start_dt = datetime(year, month, 1, 0, 0, 0, tzinfo=MSK)
+    end_dt   = datetime(year, month, last_day, 23, 59, 59, tzinfo=MSK)
+    start_ts = int(start_dt.timestamp())
+    end_ts   = int(end_dt.timestamp())
+    days = {}
+
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    try:
+        rows = conn.execute(
+            "SELECT id, text, next_run_utc_ts, kind, source FROM reminders "
+            "WHERE user_id = ? AND enabled IN (?, ?) "
+            "AND next_run_utc_ts BETWEEN ? AND ? "
+            "ORDER BY next_run_utc_ts ASC",
+            (ADMIN_USER_ID_FOR_REMINDERS, ENABLED_ACTIVE, ENABLED_PAUSED, start_ts, end_ts),
+        ).fetchall()
+        for r in rows:
+            local = datetime.fromtimestamp(r["next_run_utc_ts"], tz=MSK)
+            days.setdefault(str(local.day), []).append({
+                "type": "reminder",
+                "text": (r["text"] or "")[:80],
+                "time": local.strftime("%H:%M"),
+                "kind": r["kind"],
+                "source": r["source"],
+                "id": r["id"],
+            })
+    finally:
+        conn.close()
+
+    bday_path = Path("/root/telegram_bot/Data/birthdays.json")
+    if bday_path.exists():
+        try:
+            for b in _mjson.loads(bday_path.read_text(encoding="utf-8")):
+                if b.get("month") == month:
+                    suffix = f" ({year - b['birth_year']})" if b.get("birth_year") else ""
+                    days.setdefault(str(b["day"]), []).append({
+                        "type": "birthday",
+                        "text": (b.get("name", "") + suffix).strip(),
+                    })
+        except Exception:
+            pass
+
+    return {"year": year, "month": month, "days": days}
+
+@app.get("/api/places")
+async def api_places():
+    """Список именованных мест пользователя для Mini App."""
+    import sqlite3
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        rows = conn.execute(
+            "SELECT id, name, lat, lon, address FROM places WHERE user_id = ? ORDER BY name",
+            (ADMIN_USER_ID_FOR_REMINDERS,),
+        ).fetchall()
+        return [
+            {"id": r[0], "name": r[1], "lat": r[2], "lon": r[3], "address": r[4]}
+            for r in rows
+        ]
+    finally:
+        conn.close()
+
