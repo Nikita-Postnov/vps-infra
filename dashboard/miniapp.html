@@ -452,7 +452,14 @@ async function loadChecks() {
 }
 async function createCheck() {
   const inp = document.getElementById('new-check-name');
-  const name = (inp.value || '').trim(); if (!name) return;
+  const name = (inp.value || '').trim();
+  if (!name) {
+    inp.focus();
+    inp.style.borderColor = '#ff6b6b';
+    if (typeof toast === 'function') toast('Сначала введите название чек-листа');
+    return;
+  }
+  inp.style.borderColor = '';
   await fetch('/api/checks/create', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name})});
   inp.value = ''; loadChecks();
 }
@@ -1167,11 +1174,59 @@ function showDayEvents(day, events) {
       icon = '•';
       txt = escCal(e.text || '');
     }
-    out += '<div class="cal-event-item">' + icon + ' ' + txt + '</div>';
+    let actions = '';
+    if (e.type === 'reminder' && e.id != null) {
+      actions = '<span style="margin-left:auto;display:flex;gap:10px;">'
+        + '<button onclick="editCalRem(' + e.id + ',' + day + ')" style="background:none;border:none;font-size:15px;cursor:pointer;">\u270f\ufe0f</button>'
+        + '<button onclick="delCalRem(' + e.id + ',' + day + ')" style="background:none;border:none;font-size:15px;cursor:pointer;color:#ff6b6b;">\ud83d\uddd1\ufe0f</button>'
+        + '</span>';
+    }
+    const rowId = (e.id != null && e.type === 'reminder') ? ('calrow-' + e.id) : ('calrow-x' + Math.random().toString(36).slice(2));
+    out += '<div id="' + rowId + '" class="cal-event-item" style="display:flex;align-items:center;">' + icon + ' ' + txt + actions + '</div>';
   });
   div.innerHTML = out;
 }
 
+function escAttr(s){return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;');}
+async function reloadCalThenDay(day){
+  const r = await fetch('/api/calendar/' + calYear + '/' + calMonth);
+  calData = await r.json();
+  renderCalGrid();
+  let evs = calData.days[String(day)] || [];
+  if (!getShowBirthdays()) evs = evs.filter(e => e.type !== 'birthday');
+  showDayEvents(day, evs);
+}
+async function delCalRem(rid, day){
+  if (!confirm('\u0423\u0434\u0430\u043b\u0438\u0442\u044c \u043d\u0430\u043f\u043e\u043c\u0438\u043d\u0430\u043d\u0438\u0435?')) return;
+  await fetch('/api/reminders/' + rid, {method:'DELETE'});
+  reloadCalThenDay(day);
+}
+function editCalRem(rid, day){
+  const ex = document.getElementById('caledit-' + rid);
+  if (ex) { ex.remove(); return; }
+  const ev = (calData.days[String(day)] || []).find(e => e.id === rid && e.type === 'reminder');
+  if (!ev) return;
+  const row = document.getElementById('calrow-' + rid); if (!row) return;
+  const pad = x => String(x).padStart(2,'0');
+  const tm = ev.time || '12:00';
+  const val = calData.year + '-' + pad(calData.month) + '-' + pad(day) + 'T' + tm;
+  const div = document.createElement('div');
+  div.id = 'caledit-' + rid;
+  div.style = 'margin:6px 0 10px;display:flex;flex-direction:column;gap:6px;';
+  div.innerHTML = '<input id="caledit-txt-' + rid + '" value="' + escAttr(ev.text) + '" style="padding:6px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);">'
+    + '<div style="display:flex;gap:6px;"><input type="datetime-local" id="caledit-dt-' + rid + '" value="' + val + '" style="flex:1;padding:6px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);">'
+    + '<button onclick="saveCalRem(' + rid + ',' + day + ')" style="background:var(--btn);color:var(--btn-text);border:none;padding:6px 12px;border-radius:6px;cursor:pointer;">\ud83d\udcbe</button></div>';
+  row.insertAdjacentElement('afterend', div);
+}
+async function saveCalRem(rid, day){
+  const txt = (document.getElementById('caledit-txt-' + rid).value || '').trim();
+  const dt = document.getElementById('caledit-dt-' + rid).value;
+  const body = {}; if (txt) body.text = txt; if (dt) body.datetime = dt;
+  const r = await fetch('/api/reminders/' + rid, {method:'PATCH', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+  const j = await r.json();
+  if (j.ok === false) { alert('\u041e\u0448\u0438\u0431\u043a\u0430: ' + (j.error || '')); return; }
+  reloadCalThenDay(day);
+}
 function escCal(s) {
   s = String(s);
   s = s.split('&').join('&amp;');
