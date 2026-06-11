@@ -434,12 +434,14 @@ async function loadChecks() {
         '<div class="todo-item ' + (it.d ? 'done' : '') + '" style="display:flex;align-items:center;gap:8px;padding:4px 0;">'
         + '<div class="check ' + (it.d ? 'done' : '') + '" onclick="toggleCheck(' + li + ',' + ii + ')"></div>'
         + '<div class="text" style="flex:1">' + escHtml(it.t || '') + '</div>'
+        + '<button onclick="editCheckItem(' + li + ',' + ii + ')" style="background:none;border:none;font-size:16px;cursor:pointer;">\u270f\ufe0f</button>'
         + '<button onclick="delCheckItem(' + li + ',' + ii + ')" style="background:none;border:none;font-size:18px;cursor:pointer;color:#ff6b6b;">🗑️</button>'
         + '</div>').join('');
       return '<div class="card" id="check-card-' + li + '">'
         + '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">'
         + '<b>📋 ' + escHtml(cl.name) + '</b>'
         + '<span class="meta">' + cl.done + '/' + cl.total
+        + ' <button onclick="renameCheck(' + li + ')" style="background:none;border:none;font-size:15px;cursor:pointer;">✏️</button>'
         + ' <button onclick="remindCheck(' + li + ')" style="background:none;border:none;font-size:16px;cursor:pointer;">⏰</button>'
         + ' <button onclick="dropCheck(' + li + ')" style="background:none;border:none;font-size:16px;cursor:pointer;color:#ff6b6b;">🗑️</button></span></div>'
         + (rows || '<div class="empty" style="padding:4px 0;">Пусто</div>')
@@ -449,6 +451,23 @@ async function loadChecks() {
         + '</div>';
     }).join('');
   } catch (e) { el.innerHTML = '<div class="empty">Ошибка загрузки</div>'; }
+}
+function renameCheck(li){
+  const cl = window._checksCache[li]; if (!cl) return;
+  const nv = prompt('\u041d\u043e\u0432\u043e\u0435 \u043d\u0430\u0437\u0432\u0430\u043d\u0438\u0435 \u0447\u0435\u043a-\u043b\u0438\u0441\u0442\u0430:', cl.name);
+  if (nv === null) return;
+  const v = nv.trim(); if (!v || v === cl.name) return;
+  fetch('/api/checks/rename', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({old: cl.name, new: v})})
+    .then(r => r.json()).then(j => { if (j.ok === false) alert('\u041e\u0448\u0438\u0431\u043a\u0430: ' + (j.error || '')); else loadChecks(); });
+}
+function editCheckItem(li, ii){
+  const cl = window._checksCache[li]; if (!cl) return;
+  const it = (cl.items || [])[ii]; if (!it) return;
+  const nv = prompt('\u0422\u0435\u043a\u0441\u0442 \u043f\u0443\u043d\u043a\u0442\u0430:', it.t || '');
+  if (nv === null) return;
+  const v = nv.trim(); if (!v) return;
+  fetch('/api/checks/edit', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name: cl.name, idx: ii, text: v})})
+    .then(() => loadChecks());
 }
 async function createCheck() {
   const inp = document.getElementById('new-check-name');
