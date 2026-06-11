@@ -44,10 +44,8 @@ if [ -x /root/vps-infra/infra_collect.sh ]; then
   if [ -n "$(git status --porcelain)" ]; then
     git add -A
     git commit -m "infra sync $(date +%Y-%m-%d)" 2>/dev/null
-    git push origin master
-  else
-    echo "нет изменений"
   fi
+  git push origin master  # пушит и уже-сделанные коммиты
 else
   echo "infra_collect.sh не найден — пропуск"
 fi
