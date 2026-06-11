@@ -11,7 +11,6 @@ fi
 echo ""
 
 VK_OK=1
-echo "=== SMOKE VK (pre-push) ==="
 if /root/vk_bot/venv/bin/python /root/vk_bot/smoke_vk.py; then
   echo "✅  VK smoke OK"
 else
