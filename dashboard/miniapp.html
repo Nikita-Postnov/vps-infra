@@ -509,17 +509,20 @@ function remindCheck(li) {
   const val = n.getFullYear()+'-'+pad(n.getMonth()+1)+'-'+pad(n.getDate())+'T'+pad(n.getHours())+':'+pad(n.getMinutes());
   const div = document.createElement('div');
   div.id = 'remind-box-' + li;
-  div.style = 'display:flex;gap:6px;margin-top:8px;align-items:center;';
-  div.innerHTML = '<input type="datetime-local" id="remind-dt-' + li + '" value="' + val + '" style="flex:1;padding:6px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);">'
-    + '<button onclick="submitRemind(' + li + ')" style="background:var(--btn);color:var(--btn-text);border:none;padding:6px 12px;border-radius:6px;cursor:pointer;">⏰ ОК</button>';
+  div.style = 'display:flex;flex-direction:column;gap:6px;margin-top:8px;';
+  div.innerHTML = '<div style="display:flex;gap:6px;align-items:center;">'
+    + '<input type="datetime-local" id="remind-dt-' + li + '" value="' + val + '" style="flex:1;padding:6px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);">'
+    + '<button onclick="submitRemind(' + li + ')" style="background:var(--btn);color:var(--btn-text);border:none;padding:6px 12px;border-radius:6px;cursor:pointer;">⏰ ОК</button></div>'
+    + '<label style="display:flex;align-items:center;gap:6px;font-size:13px;opacity:.85;margin-top:2px;"><input type="checkbox" id="remind-daily-' + li + '"> каждый день</label>';
   card.appendChild(div);
 }
 async function submitRemind(li) {
   const cl = window._checksCache[li]; if (!cl) return;
   const dt = document.getElementById('remind-dt-' + li).value; if (!dt) return;
-  const r = await fetch('/api/checks/remind', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name: cl.name, datetime: dt})});
+  const daily = !!(document.getElementById('remind-daily-' + li) || {}).checked;
+  const r = await fetch('/api/checks/remind', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name: cl.name, datetime: dt, daily})});
   const j = await r.json();
-  if (j.ok) { alert('⏰ Напоминание создано'); loadChecks(); }
+  if (j.ok) { alert(daily ? '⏰ Ежедневное напоминание создано' : '⏰ Напоминание создано'); loadChecks(); }
   else { alert('Ошибка: ' + (j.error || '')); }
 }
 async function dropCheck(li) {

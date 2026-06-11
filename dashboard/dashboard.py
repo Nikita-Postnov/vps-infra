@@ -491,14 +491,54 @@ async def api_checks_remind(body: dict):
     _, u = _read_checks()
     if name not in u:
         return {"ok": False, "error": "checklist not found"}
+    now_ts = int(time.time())
+    cl_json = _mjson.dumps({"cl_ref": name}, ensure_ascii=False)
+    daily = bool(body.get("daily"))
+    if daily:
+        try:
+            _tp = dt_str.split("T")[1]
+            _h, _m = int(_tp[:2]), int(_tp[3:5])
+            assert 0 <= _h < 24 and 0 <= _m < 60
+        except Exception:
+            return {"ok": False, "error": "bad time"}
+        import datetime as _dtm
+        _msk = _rem_tz(_dtm.timedelta(hours=3))
+        _now = _dtm.datetime.now(_msk)
+        _tgt = _now.replace(hour=_h, minute=_m, second=0, microsecond=0)
+        if _tgt <= _now:
+            _tgt += _dtm.timedelta(days=1)
+        next_ts = int(_tgt.timestamp())
+        cron_expr = f"{_m} {_h} * * *"
+        conn = sqlite3.connect(DB_PATH)
+        try:
+            cur = conn.execute(
+                "INSERT INTO reminders ("
+                "chat_id, user_id, thread_id, text, kind, "
+                "interval_seconds, weekday_time_hhmm, next_run_utc_ts, "
+                "enabled, created_at_utc_ts, source, checklist, cron_expr"
+                ") VALUES (?, ?, NULL, ?, 'cron', NULL, NULL, ?, ?, ?, 'tg', ?, ?)",
+                (
+                    ADMIN_CHAT_ID_FOR_REMINDERS,
+                    ADMIN_USER_ID_FOR_REMINDERS,
+                    "\U0001f4cb " + name,
+                    next_ts,
+                    ENABLED_ACTIVE,
+                    now_ts,
+                    cl_json,
+                    cron_expr,
+                ),
+            )
+            new_id = cur.lastrowid
+            conn.commit()
+        finally:
+            conn.close()
+        return {"ok": True, "id": new_id, "daily": True}
     try:
         next_ts = _rem_local_to_utc_ts(dt_str)
     except Exception as e:
         return {"ok": False, "error": f"bad datetime: {e}"}
-    now_ts = int(time.time())
     if next_ts <= now_ts:
         return {"ok": False, "error": "datetime is in the past"}
-    cl_json = _mjson.dumps({"cl_ref": name}, ensure_ascii=False)
     conn = sqlite3.connect(DB_PATH)
     try:
         cur = conn.execute(
