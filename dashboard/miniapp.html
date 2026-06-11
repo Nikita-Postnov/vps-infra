@@ -1,0 +1,1463 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>NPostnov · Mini App</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root {
+  --bg: var(--tg-theme-bg-color, #0e1116);
+  --secondary: var(--tg-theme-secondary-bg-color, #1c1e26);
+  --text: var(--tg-theme-text-color, #ffffff);
+  --hint: var(--tg-theme-hint-color, #8d8d8d);
+  --link: var(--tg-theme-link-color, #62a3ff);
+  --btn: var(--tg-theme-button-color, #5288c1);
+  --btn-text: var(--tg-theme-button-text-color, #ffffff);
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+body {
+  margin: 0; padding: 12px; background: var(--bg); color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 15px; line-height: 1.4;
+}
+.tabs { display: flex; gap: 4px; margin-bottom: 12px; }
+.tab {
+  flex: 1; padding: 9px 4px; text-align: center; border-radius: 10px;
+  background: var(--secondary); font-size: 13px; font-weight: 600;
+  cursor: pointer; border: none; color: var(--hint);
+}
+.tab.active { background: var(--btn); color: var(--btn-text); }
+.counter {
+  display: inline-block; margin-left: 4px; padding: 0 6px;
+  background: rgba(255,255,255,0.15); border-radius: 8px;
+  font-size: 11px; font-weight: 700;
+}
+.card {
+  background: var(--secondary); border-radius: 12px; padding: 12px;
+  margin-bottom: 10px; position: relative;
+}
+.card.paused { opacity: 0.55; }
+.card .text { font-size: 14px; word-break: break-word; white-space: pre-wrap; padding-right: 110px; min-height: 28px; }
+.card .meta { font-size: 11px; color: var(--hint); margin-top: 6px; }
+.card .actions {
+  position: absolute; top: 8px; right: 8px; display: flex; gap: 4px;
+}
+.card .actions button {
+  background: none; border: none; color: var(--text);
+  padding: 4px 6px; font-size: 20px; cursor: pointer; line-height: 1;
+}
+.card .actions button:hover { background: rgba(255,255,255,0.08); border-radius: 6px; }
+.card .actions button.btn-del { color: #ff6b6b; }
+.tag { display: inline-block; background: rgba(98,163,255,0.15);
+  color: var(--link); padding: 2px 8px; border-radius: 6px; font-size: 11px;
+  margin-right: 4px; }
+.tags { margin-top: 6px; }
+.empty { color: var(--hint); text-align: center; padding: 30px 0; }
+.loading { color: var(--hint); text-align: center; padding: 20px 0; }
+.todo-item { display: flex; gap: 10px; align-items: flex-start; }
+.check {
+  width: 20px; height: 20px; border-radius: 50%;
+  border: 2px solid var(--hint); flex-shrink: 0; cursor: pointer;
+  margin-top: 2px;
+}
+.check.done { background: var(--btn); border-color: var(--btn);
+  position: relative; }
+.check.done::after {
+  content: "✓"; position: absolute; top: -2px; left: 3px;
+  color: var(--btn-text); font-size: 13px; font-weight: 700;
+}
+.todo-item.done .text { text-decoration: line-through; opacity: 0.5; }
+.list-label { display: inline-block; background: rgba(98,163,255,0.15);
+  color: var(--link); padding: 1px 6px; border-radius: 4px; font-size: 10px; }
+
+/* === Reminders === */
+.rem-status {
+  display: inline-block; padding: 1px 6px; border-radius: 4px;
+  font-size: 10px; font-weight: 600; margin-right: 6px;
+}
+.rem-status.active { background: rgba(46,204,113,0.18); color: #2ecc71; }
+.rem-status.paused { background: rgba(241,196,15,0.18); color: #f1c40f; }
+.fab {
+  position: fixed; bottom: 16px; right: 16px;
+  width: 52px; height: 52px; border-radius: 50%;
+  background: var(--btn); color: var(--btn-text);
+  border: none; font-size: 26px; box-shadow: 0 4px 14px rgba(0,0,0,0.4);
+  cursor: pointer; z-index: 10;
+}
+.modal-overlay {
+  position: fixed; inset: 0; background: rgba(0,0,0,0.65);
+  display: none; align-items: center; justify-content: center;
+  z-index: 100; padding: 16px;
+}
+.modal-overlay.show { display: flex; }
+.modal {
+  background: var(--secondary); border-radius: 14px; padding: 18px;
+  width: 100%; max-width: 420px;
+}
+.modal h3 { margin: 0 0 12px 0; font-size: 16px; }
+.modal label { display: block; font-size: 12px; color: var(--hint);
+  margin-bottom: 4px; }
+.modal input, .modal textarea {
+  width: 100%; background: var(--bg); color: var(--text);
+  border: 1px solid rgba(255,255,255,0.1); border-radius: 8px;
+  padding: 10px; font-size: 14px; margin-bottom: 12px;
+  font-family: inherit; resize: vertical;
+}
+.modal input:focus, .modal textarea:focus {
+  outline: none; border-color: var(--btn);
+}
+.modal-buttons { display: flex; gap: 8px; justify-content: flex-end; }
+.modal-buttons button {
+  padding: 9px 16px; border: none; border-radius: 8px;
+  font-size: 14px; font-weight: 600; cursor: pointer;
+}
+.btn-primary { background: var(--btn); color: var(--btn-text); }
+.btn-secondary { background: rgba(255,255,255,0.08); color: var(--text); }
+.toast {
+  position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%);
+  background: var(--secondary); color: var(--text);
+  padding: 9px 14px; border-radius: 18px; font-size: 13px;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.4); z-index: 200;
+  opacity: 0; transition: opacity 0.2s; pointer-events: none;
+}
+.toast.show { opacity: 1; }
+
+.rem-toolbar {
+  display: flex; align-items: center; gap: 8px;
+  margin-bottom: 10px; font-size: 13px; color: var(--hint);
+  user-select: none;
+}
+.rem-toolbar label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.rem-toolbar input[type=checkbox] { width: 16px; height: 16px; cursor: pointer; accent-color: var(--btn); }
+</style>
+<style>
+#__dbg__ {
+  position: fixed; top: 0; left: 0; right: 0;
+  background: #000; color: #0f0;
+  font: 10px/1.3 monospace;
+  padding: 4px 6px; z-index: 99999;
+  max-height: 35vh; overflow-y: auto;
+  white-space: pre-wrap; word-break: break-all;
+  border-bottom: 1px solid #0f0;
+}
+body { padding-top: 80px !important; }
+</style>
+<script>
+// __DBG_LOG__ marker
+(function(){
+  function _getStored(key) {
+    try { return localStorage.getItem(key); } catch(e) { return null; }
+  }
+  function _setStored(key, val) {
+    try { localStorage.setItem(key, val); } catch(e) {}
+  }
+  function _ensureIcon() {
+    var icon = document.getElementById('__dbg_icon__');
+    if (!icon && document.body) {
+      icon = document.createElement('div');
+      icon.id = '__dbg_icon__';
+      icon.textContent = '🐞';
+      icon.style.cssText = 'position:fixed;top:4px;right:4px;width:24px;height:24px;line-height:24px;text-align:center;background:rgba(0,0,0,0.5);border-radius:50%;cursor:pointer;z-index:9999;font-size:14px;';
+      icon.onclick = function(){
+        _setStored('_dbgHidden', '');
+        icon.style.display = 'none';
+        var el = document.getElementById('__dbg__');
+        if (el) el.style.display = '';
+      };
+      document.body.appendChild(icon);
+    }
+    return icon;
+  }
+  function getEl() {
+    var wrap = document.getElementById('__dbg__');
+    if (!wrap && document.body) {
+      wrap = document.createElement('div');
+      wrap.id = '__dbg__';
+      wrap.style.cssText = 'position:relative;';
+      var logDiv = document.createElement('pre');
+      logDiv.id = '__dbg_log__';
+      logDiv.style.cssText = 'margin:0;padding:0;white-space:pre-wrap;font:inherit;color:inherit;background:none;';
+      var closeBtn = document.createElement('span');
+      closeBtn.textContent = '×';
+      closeBtn.style.cssText = 'position:absolute;top:2px;right:8px;cursor:pointer;color:#ff6b6b;font-size:20px;font-weight:bold;padding:2px 6px;line-height:1;z-index:2;background:rgba(0,0,0,0.4);border-radius:4px;';
+      closeBtn.onclick = function(){
+        wrap.style.display = 'none';
+        _setStored('_dbgHidden', '1');
+        var icon = _ensureIcon();
+        if (icon) icon.style.display = '';
+      };
+      wrap.appendChild(logDiv);
+      wrap.appendChild(closeBtn);
+      document.body.insertBefore(wrap, document.body.firstChild);
+      if (_getStored('_dbgHidden') === '1') {
+        wrap.style.display = 'none';
+        var icon = _ensureIcon();
+        if (icon) icon.style.display = '';
+      }
+    }
+    return document.getElementById('__dbg_log__');
+  }
+  window._dbg = function(msg) {
+    var logEl = getEl();
+    if (logEl) logEl.textContent = '[' + new Date().toTimeString().substring(0,8) + '] ' + msg + '\n' + logEl.textContent;
+    console.log('_dbg:', msg);
+  };
+  window.addEventListener('DOMContentLoaded', function(){ _dbg('DOM ready'); });
+  window.addEventListener('error', function(e) {
+    _dbg('ERROR ' + (e.lineno||'?') + ':' + (e.colno||'?') + ' ' + (e.message||'?'));
+  });
+  window.addEventListener('unhandledrejection', function(e) {
+    var r = e.reason;
+    _dbg('REJECT ' + (r && r.message ? r.message : (r||'?')));
+  });
+  // Перехват console.error
+  var orig = console.error;
+  console.error = function() {
+    _dbg('console.error: ' + Array.prototype.join.call(arguments, ' '));
+    return orig.apply(console, arguments);
+  };
+  _dbg('debugger loaded');
+})();
+</script>
+<style>
+.cal-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; padding:0 4px; }
+.cal-header button { background:var(--btn,#5b8cff); color:var(--btn-text,#fff); border:none; padding:6px 14px; border-radius:6px; font-size:18px; cursor:pointer; }
+.cal-title { font-weight:bold; font-size:16px; }
+.cal-grid { display:grid; grid-template-columns:repeat(7,1fr); gap:3px; margin-bottom:12px; }
+.cal-head { text-align:center; font-size:11px; color:var(--hint,#999); padding:4px 0; }
+.cal-cell { aspect-ratio:1; border:1px solid var(--sep,#444); border-radius:6px; padding:3px; display:flex; flex-direction:column; align-items:center; justify-content:flex-start; font-size:13px; }
+.cal-cell.other { opacity:0.25; }
+.cal-cell.today { background:rgba(100,150,255,0.18); border-color:#6cf; font-weight:bold; }
+.cal-cell.has-events { cursor:pointer; }
+.cal-cell.selected { outline:2px solid var(--btn,#5b8cff); }
+.cal-dots { display:flex; gap:2px; margin-top:2px; flex-wrap:wrap; justify-content:center; }
+.cal-dot { width:6px; height:6px; border-radius:50%; }
+.cal-dot-reminder { background:#ff9500; }
+.cal-dot-birthday { background:#ff6b9d; }
+.cal-event-item { padding:8px 10px; margin-bottom:6px; background:rgba(255,255,255,0.05); border-radius:6px; font-size:14px; }
+</style>
+<style>
+.fab-popover-backdrop {
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,0.45);
+  z-index: 9997;
+}
+.fab-popover {
+  position: fixed; bottom: 84px; right: 12px;
+  background: rgba(35, 35, 45, 0.98);
+  border: 1px solid var(--sep, #444);
+  border-radius: 14px;
+  padding: 10px 12px;
+  box-shadow: 0 6px 24px rgba(0,0,0,0.5);
+  z-index: 9998;
+  width: 290px;
+  max-height: 70vh;
+  overflow-y: auto;
+  color: #fff;
+}
+.fab-popover-section { margin-bottom: 10px; }
+.fab-popover-section:last-child { margin-bottom: 0; }
+.fab-popover-label {
+  font-size: 10px;
+  color: #999;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  margin-bottom: 4px;
+  padding-left: 2px;
+}
+.fab-popover-row {
+  display: flex; flex-wrap: wrap; gap: 5px;
+}
+.fab-popover-row button {
+  background: rgba(91, 140, 255, 0.85);
+  color: #fff; border: none;
+  padding: 7px 11px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.fab-popover-row button:active { background: #5b8cff; }
+.fab-popover-row .empty { font-size: 11px; color: #666; padding: 4px; }
+</style>
+</head>
+<body>
+
+<div class="tabs">
+  <button class="tab active" data-tab="reminders" onclick="showTab('reminders')">🔔 Напоминания<span class="counter" id="reminders-count"></span></button>
+  <button class="tab" data-tab="notes" onclick="showTab('notes')">📝 Заметки<span class="counter" id="notes-count"></span></button>
+  <button class="tab" data-tab="todos" onclick="showTab('todos')">✅ Задачи<span class="counter" id="todos-count"></span></button>
+  <button class="tab" data-tab="checks" onclick="showTab('checks')">📋 Чек-листы<span class="counter" id="checks-count"></span></button>
+  <button class="tab" data-tab="calendar" onclick="showTab('calendar')">📅 Календарь</button>
+</div>
+
+<div id="reminders-list"><div class="loading">Загрузка...</div></div>
+<div id="notes-list" style="display:none"><div class="loading">Загрузка...</div></div>
+<div id="todos-list" style="display:none"><div class="loading">Загрузка...</div></div>
+<div id="checks-list" style="display:none"><div class="loading">Загрузка...</div></div>
+<div id="calendar-list" style="display:none">
+  <div class="cal-header">
+    <button onclick="changeMonth(-1)">‹</button>
+    <span class="cal-title" id="cal-title">—</span>
+    <button onclick="changeMonth(+1)">›</button>
+  </div>
+  <div class="rem-toolbar" style="margin:6px 0;">
+    <label>
+      <input type="checkbox" id="cb-show-bdays-cal" onchange="onToggleBdaysCal(this.checked)">
+      🎂 Показывать ДР
+    </label>
+  </div>
+  <div id="cal-grid" class="cal-grid"></div>
+  <div id="cal-events"></div>
+</div>
+
+
+<div id="lm-overlay" class="modal-overlay">
+  <div class="modal">
+    <h3>📋 Списки задач</h3>
+    <div id="lm-content" style="margin:12px 0;"></div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;">
+      <button onclick="closeListsManager()" style="background:rgba(255,255,255,0.08);color:var(--text);border:none;padding:8px 14px;border-radius:6px;cursor:pointer;">Закрыть</button>
+    </div>
+  </div>
+</div>
+
+<div id="qc-overlay" class="modal-overlay">
+  <div class="modal">
+    <h3 id="qc-title">Новый элемент</h3>
+    <label for="qc-text">Текст</label>
+    <textarea id="qc-text" rows="3" placeholder="Что записать?"></textarea>
+    <div id="qc-tags-wrap" style="display:none">
+      <label for="qc-tags">Теги (через запятую)</label>
+      <input id="qc-tags" type="text" placeholder="пример: работа, важное">
+    </div>
+    <div id="qc-list-wrap" style="display:none">
+      <label for="qc-list">Список</label>
+      <select id="qc-list">
+        <option value="default">default</option>
+        <option value="главный">главный</option>
+        <option value="работа">работа</option>
+        <option value="__custom">Свой…</option>
+      </select>
+      <input id="qc-list-custom" type="text" placeholder="Имя нового списка" style="display:none; margin-top:6px; width:100%;">
+    </div>
+    <div style="display:flex; gap:8px; margin-top:12px; justify-content:flex-end">
+      <button onclick="qcClose()">Отмена</button>
+      <button class="btn-primary" onclick="qcSave()">Сохранить</button>
+    </div>
+  </div>
+</div>
+
+<button id="fab" class="fab" onclick="openCreateModal()" style="display:none">+</button>
+<div id="fab-popover-backdrop" class="fab-popover-backdrop" style="display:none" onclick="hideFabPopover()"></div>
+<div id="fab-popover" class="fab-popover" style="display:none">
+  <div class="fab-popover-section">
+    <div class="fab-popover-label">⏱ Через</div>
+    <div class="fab-popover-row" id="fab-row-soon"></div>
+  </div>
+  <div class="fab-popover-section">
+    <div class="fab-popover-label">📅 Сегодня</div>
+    <div class="fab-popover-row" id="fab-row-today"></div>
+  </div>
+  <div class="fab-popover-section">
+    <div class="fab-popover-label">🌅 Завтра</div>
+    <div class="fab-popover-row" id="fab-row-tomorrow"></div>
+  </div>
+  <div class="fab-popover-section">
+    <div class="fab-popover-label">📆 Дальше</div>
+    <div class="fab-popover-row" id="fab-row-future"></div>
+  </div>
+</div>
+
+<!-- Modal: create / edit reminder -->
+<div id="modal-overlay" class="modal-overlay">
+  <div class="modal">
+    <h3 id="modal-title">Новое напоминание</h3>
+    <label for="rem-text">Текст</label>
+    <textarea id="rem-text" rows="3" placeholder="Что напомнить?"></textarea>
+    <label for="rem-datetime">Когда (Москва)</label>
+    <input id="rem-datetime" type="datetime-local">
+
+      <div id="edit-geo-section" style="margin-top:14px;border-top:1px solid var(--sep,#444);padding-top:12px;">
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:normal;">
+          <input type="checkbox" id="rem-geo-enabled" style="width:auto;margin:0;" />
+          📍 Привязать к месту
+        </label>
+        <div id="rem-geo-fields" style="display:none;margin-top:10px;">
+          <label>Сохранённое место</label>
+          <select id="rem-place-select" style="width:100%;">
+            <option value="">— выбрать —</option>
+          </select>
+          <label style="margin-top:8px;">Координаты (широта, долгота)</label>
+          <input type="text" id="rem-geo-coords" placeholder="55.7558, 37.6173" />
+          <label style="margin-top:8px;">Радиус, м</label>
+          <input type="number" id="rem-geo-radius" placeholder="200" min="50" max="5000" value="200" />
+          <label style="margin-top:8px;">Название места (опционально)</label>
+          <input type="text" id="rem-geo-name" placeholder="Дом / Работа / Пятёрочка" />
+        </div>
+      </div>
+    <div class="modal-buttons">
+      <button class="btn-secondary" onclick="closeModal()">Отмена</button>
+      <button class="btn-primary" id="modal-save" onclick="saveReminder()">Сохранить</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+const tg = window.Telegram?.WebApp;
+if (tg) { tg.ready(); tg.expand(); }
+
+let currentTab = 'reminders';
+let editingRemId = null;
+
+const escHtml = (s) => String(s ?? '')
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+async function loadChecks() {
+  const el = document.getElementById('checks-list');
+  el.innerHTML = '<div class="loading">Загрузка...</div>';
+  try {
+    const res = await fetch('/api/checks');
+    const lists = await res.json();
+    window._checksCache = Array.isArray(lists) ? lists : [];
+    document.getElementById('checks-count').textContent = window._checksCache.length || '';
+    const bar = '<div class="rem-toolbar" style="display:flex;gap:6px;margin-bottom:10px;">'
+      + '<input id="new-check-name" placeholder="Новый чек-лист..." style="flex:1;padding:8px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);">'
+      + '<button onclick="createCheck()" style="background:var(--btn);color:var(--btn-text);border:none;padding:8px 14px;border-radius:6px;cursor:pointer;">＋</button></div>';
+    if (!window._checksCache.length) { el.innerHTML = bar + '<div class="empty">Чек-листов нет</div>'; return; }
+    el.innerHTML = bar + window._checksCache.map((cl, li) => {
+      const items = cl.items || [];
+      const rows = items.map((it, ii) =>
+        '<div class="todo-item ' + (it.d ? 'done' : '') + '" style="display:flex;align-items:center;gap:8px;padding:4px 0;">'
+        + '<div class="check ' + (it.d ? 'done' : '') + '" onclick="toggleCheck(' + li + ',' + ii + ')"></div>'
+        + '<div class="text" style="flex:1">' + escHtml(it.t || '') + '</div>'
+        + '<button onclick="delCheckItem(' + li + ',' + ii + ')" style="background:none;border:none;font-size:18px;cursor:pointer;color:#ff6b6b;">🗑️</button>'
+        + '</div>').join('');
+      return '<div class="card">'
+        + '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">'
+        + '<b>📋 ' + escHtml(cl.name) + '</b>'
+        + '<span class="meta">' + cl.done + '/' + cl.total
+        + ' <button onclick="dropCheck(' + li + ')" style="background:none;border:none;font-size:16px;cursor:pointer;color:#ff6b6b;">🗑️</button></span></div>'
+        + (rows || '<div class="empty" style="padding:4px 0;">Пусто</div>')
+        + '<div style="display:flex;gap:6px;margin-top:8px;">'
+        + '<input id="add-check-' + li + '" placeholder="Новый пункт..." style="flex:1;padding:6px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);">'
+        + '<button onclick="addCheckItem(' + li + ')" style="background:rgba(98,163,255,0.15);color:var(--link);border:none;padding:6px 12px;border-radius:6px;cursor:pointer;">＋</button></div>'
+        + '</div>';
+    }).join('');
+  } catch (e) { el.innerHTML = '<div class="empty">Ошибка загрузки</div>'; }
+}
+async function createCheck() {
+  const inp = document.getElementById('new-check-name');
+  const name = (inp.value || '').trim(); if (!name) return;
+  await fetch('/api/checks/create', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name})});
+  inp.value = ''; loadChecks();
+}
+async function addCheckItem(li) {
+  const cl = window._checksCache[li]; if (!cl) return;
+  const inp = document.getElementById('add-check-' + li);
+  const text = (inp.value || '').trim(); if (!text) return;
+  await fetch('/api/checks/add', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name: cl.name, text})});
+  loadChecks();
+}
+async function toggleCheck(li, ii) {
+  const cl = window._checksCache[li]; if (!cl) return;
+  await fetch('/api/checks/toggle', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name: cl.name, idx: ii})});
+  loadChecks();
+}
+async function delCheckItem(li, ii) {
+  const cl = window._checksCache[li]; if (!cl) return;
+  await fetch('/api/checks/delete', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name: cl.name, idx: ii})});
+  loadChecks();
+}
+async function dropCheck(li) {
+  const cl = window._checksCache[li]; if (!cl) return;
+  if (!confirm('Удалить чек-лист «' + cl.name + '»?')) return;
+  await fetch('/api/checks?name=' + encodeURIComponent(cl.name), {method:'DELETE'});
+  loadChecks();
+}
+function showTab(tab) {
+  currentTab = tab;
+  document.querySelectorAll('.tab').forEach(t => {
+    t.classList.toggle('active', t.dataset.tab === tab);
+  });
+  ['reminders', 'notes', 'todos', 'checks', 'calendar'].forEach(t => {
+    document.getElementById(t + '-list').style.display =
+      tab === t ? '' : 'none';
+  });
+  document.getElementById('fab').style.display =
+    (tab === 'reminders' || tab === 'notes' || tab === 'todos') ? '' : 'none';
+  if (tab === 'reminders') loadReminders();
+  else if (tab === 'notes') loadNotes();
+  else if (tab === 'todos') loadTodos();
+  else if (tab === 'checks') loadChecks();
+  else if (tab === 'calendar') loadCalendar();
+}
+
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 1800);
+}
+
+// ─────── REMINDERS ───────
+function isBirthdayReminder(text) {
+  if (!text) return false;
+  // Looking for cake emoji 🎂 (U+1F382) in first 120 chars
+  return text.indexOf('\uD83C\uDF82') !== -1;
+}
+
+function getShowBirthdays() {
+  return localStorage.getItem('showBirthdays') !== '0';  // default: true
+}
+
+function setShowBirthdays(val) {
+  localStorage.setItem('showBirthdays', val ? '1' : '0');
+}
+
+async function loadReminders() {
+  const el = document.getElementById('reminders-list');
+  el.innerHTML = '<div class="loading">Загрузка...</div>';
+  try {
+    const res = await fetch('/api/reminders');
+    const data = await res.json();
+    let items = data.items || [];
+    const showBdays = getShowBirthdays();
+    const totalCount = items.length;
+    const bdayCount = items.filter(r => isBirthdayReminder(r.text)).length;
+    if (!showBdays) {
+      items = items.filter(r => !isBirthdayReminder(r.text));
+    }
+    document.getElementById('reminders-count').textContent =
+      items.length ? items.length : '';
+
+    // toolbar: фильтр ДР
+    const toolbar = `<div class="rem-toolbar">
+      <label>
+        <input type="checkbox" id="cb-show-bdays" ${showBdays ? 'checked' : ''}
+          onchange="onToggleBdays(this.checked)">
+        🎂 Показывать ДР${bdayCount ? ` (${bdayCount})` : ''}
+      </label>
+    </div>`;
+
+    if (!items.length) {
+      el.innerHTML = toolbar + '<div class="empty">Напоминаний нет</div>';
+      return;
+    }
+    el.innerHTML = toolbar + items.map(r => {
+      const dt = new Date(r.next_run_utc_ts * 1000);
+      const dtFmt = dt.toLocaleString('ru-RU', {
+        timeZone: 'Europe/Moscow',
+        day: '2-digit', month: '2-digit', year: 'numeric',
+        hour: '2-digit', minute: '2-digit',
+      });
+      const statusLabel = r.status === 'active' ? 'активно'
+        : r.status === 'paused' ? 'на паузе' : '';
+      const pauseBtn = r.status === 'active'
+        ? `<button title="Пауза" onclick="pauseRem(${r.id})">⏸</button>`
+        : `<button title="Возобновить" onclick="resumeRem(${r.id})">▶️</button>`;
+      return `<div class="card ${r.status === 'paused' ? 'paused' : ''}">
+        <div class="actions">
+          ${pauseBtn}
+          <button title="Изменить" onclick='openEditModal(${JSON.stringify({
+            id: r.id, text: r.text, datetime_local: r.datetime_local,
+          }).replace(/'/g, "&#39;")})'>✏️</button>
+          <button title="Удалить" onclick="delRem(${r.id})" class="btn-del">🗑️</button>
+        </div>
+        <div class="text">${escHtml(r.text)}</div>
+        <div class="meta">
+          <span class="rem-status ${r.status}">${statusLabel}</span>
+          ${dtFmt} · #${r.id} · ${escHtml(r.kind)}
+        </div>
+      </div>`;
+    }).join('');
+  } catch (e) {
+    el.innerHTML = '<div class="empty">Ошибка загрузки</div>';
+  }
+}
+
+function _localNowDatetime() {
+  const d = new Date(Date.now() + 60 * 60 * 1000);  // +1h
+  // Convert to Europe/Moscow ISO-like string
+  const fmt = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'Europe/Moscow',
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hour12: false,
+  });
+  const parts = fmt.format(d).replace(' ', 'T');  // "YYYY-MM-DD HH:MM" → ISO
+  return parts;
+}
+
+function openCreateModal() {
+  editingRemId = null;
+  document.getElementById('modal-title').textContent = 'Новое напоминание';
+  document.getElementById('rem-text').value = '';
+  document.getElementById('rem-datetime').value = _localNowDatetime();
+  document.getElementById('modal-overlay').classList.add('show');
+}
+
+function openEditModal(r) {
+  editingRemId = r.id;
+  document.getElementById('modal-title').textContent = 'Изменить';
+  document.getElementById('rem-text').value = r.text;
+  document.getElementById('rem-datetime').value = r.datetime_local;
+  document.getElementById('modal-overlay').classList.add('show');
+}
+
+function closeModal() {
+  document.getElementById('modal-overlay').classList.remove('show');
+  editingRemId = null;
+}
+
+async function saveReminder() {
+  const text = document.getElementById('rem-text').value.trim();
+  const dt = document.getElementById('rem-datetime').value;
+  if (!text || !dt) {
+    toast('Заполни текст и время');
+    return;
+  }
+  try {
+    let res;
+    if (editingRemId) {
+      res = await fetch(`/api/reminders/${editingRemId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify((() => {
+        const cb = document.getElementById('rem-geo-enabled');
+        const payload = { text, datetime: dt };
+        if (cb && cb.checked) {
+          const coords = (document.getElementById('rem-geo-coords').value || '').split(',');
+          if (coords.length === 2) {
+            payload.geo_lat = parseFloat(coords[0].trim());
+            payload.geo_lon = parseFloat(coords[1].trim());
+          }
+          payload.geo_radius_m = parseInt(document.getElementById('rem-geo-radius').value) || 200;
+          payload.geo_place_name = document.getElementById('rem-geo-name').value || null;
+        } else {
+          payload.geo_lat = null;
+          payload.geo_lon = null;
+          payload.geo_radius_m = null;
+          payload.geo_place_name = null;
+        }
+        return payload;
+      })()),
+      });
+    } else {
+      res = await fetch('/api/reminders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify((() => {
+        const cb = document.getElementById('rem-geo-enabled');
+        const payload = { text, datetime: dt };
+        if (cb && cb.checked) {
+          const coords = (document.getElementById('rem-geo-coords').value || '').split(',');
+          if (coords.length === 2) {
+            payload.geo_lat = parseFloat(coords[0].trim());
+            payload.geo_lon = parseFloat(coords[1].trim());
+          }
+          payload.geo_radius_m = parseInt(document.getElementById('rem-geo-radius').value) || 200;
+          payload.geo_place_name = document.getElementById('rem-geo-name').value || null;
+        } else {
+          payload.geo_lat = null;
+          payload.geo_lon = null;
+          payload.geo_radius_m = null;
+          payload.geo_place_name = null;
+        }
+        return payload;
+      })()),
+      });
+    }
+    const j = await res.json();
+    if (j.ok || j.id) {
+      toast(editingRemId ? '✅ Изменено' : '✅ Создано');
+      closeModal();
+      loadReminders();
+    } else {
+      toast('Ошибка: ' + (j.error || 'unknown'));
+    }
+  } catch (e) {
+    toast('Ошибка сети');
+  }
+}
+
+async function pauseRem(id) {
+  await fetch(`/api/reminders/${id}/pause`, { method: 'POST' });
+  toast('⏸ Пауза');
+  loadReminders();
+}
+
+async function resumeRem(id) {
+  await fetch(`/api/reminders/${id}/resume`, { method: 'POST' });
+  toast('▶️ Возобновлено');
+  loadReminders();
+}
+
+async function delRem(id) {
+  if (!confirm('Удалить напоминание #' + id + '?')) return;
+  await fetch(`/api/reminders/${id}`, { method: 'DELETE' });
+  toast('🗑 Удалено');
+  loadReminders();
+}
+
+
+function onToggleBdays(checked) {
+  setShowBirthdays(checked);
+  loadReminders();
+}
+
+function onToggleBdaysCal(checked) {
+  setShowBirthdays(checked);
+  renderCalGrid();
+}
+
+// ─────── NOTES ───────
+async function loadNotes() {
+  const el = document.getElementById('notes-list');
+  el.innerHTML = '<div class="loading">Загрузка...</div>';
+  try {
+    const res = await fetch('/api/notes');
+    const data = await res.json();
+    const notes = Array.isArray(data) ? data : (data.notes || []);
+    document.getElementById('notes-count').textContent =
+      notes.length ? notes.length : '';
+    if (!notes.length) {
+      el.innerHTML = '<div class="empty">Заметок нет</div>';
+      return;
+    }
+    window._notesCache = notes;
+    el.innerHTML = notes.map(n => {
+      const tags = (n.tags || []).map(t =>
+        '<span class="tag">#' + escHtml(t) + '</span>').join('');
+      const date = n.created_at ? n.created_at.replace('T', ' ').slice(0, 16) : '';
+      const src = n.source || 'tg';
+      const ed = n.edited_at ? ' · ✏️ ' + n.edited_at.replace('T', ' ').slice(0, 16) : '';
+      return `<div class="card">
+        <div class="actions"><button onclick="editNote(${n.id})">✏️</button><button onclick="delNote(${n.id})" class="btn-del">🗑️</button></div>
+        <div class="text">${escHtml(n.text || '')}</div>
+        ${tags ? '<div class="tags">' + tags + '</div>' : ''}
+        <div class="meta">${escHtml(src)} · #${n.id} · ${escHtml(date)}${ed}</div>
+      </div>`;
+    }).join('');
+  } catch (e) {
+    el.innerHTML = '<div class="empty">Ошибка загрузки</div>';
+  }
+}
+
+async function delNote(id) {
+  if (!confirm('Удалить заметку #' + id + '?')) return;
+  await fetch('/api/note/' + id, { method: 'DELETE' });
+  loadNotes();
+}
+
+function editNote(id) {
+  const notes = window._notesCache || [];
+  const note = notes.find(x => x.id === id);
+  if (!note) { if (typeof toast === 'function') toast('Нет заметки'); return; }
+  window._qcMode = 'note';
+  window._qcEditNoteId = id;
+  document.getElementById('qc-text').value = note.text || '';
+  document.getElementById('qc-tags').value = (note.tags || []).join(', ');
+  document.getElementById('qc-title').textContent = '✏️ Редактирование #' + id;
+  document.getElementById('qc-tags-wrap').style.display = '';
+  document.getElementById('qc-list-wrap').style.display = 'none';
+  document.getElementById('qc-list-custom').style.display = 'none';
+  document.getElementById('qc-overlay').classList.add('show');
+  setTimeout(() => document.getElementById('qc-text').focus(), 100);
+}
+window.editNote = editNote;
+
+async function editTodo(id) {
+  const todos = window._todosCache || [];
+  const todo = todos.find(x => x.id === id);
+  if (!todo) { if (typeof toast === 'function') toast('Нет задачи'); return; }
+  window._qcMode = 'todo';
+  window._qcEditTodoId = id;
+  window._qcEditNoteId = null;
+  document.getElementById('qc-text').value = todo.text || '';
+  document.getElementById('qc-title').textContent = '✏️ Редактирование #' + id;
+  document.getElementById('qc-tags-wrap').style.display = 'none';
+  document.getElementById('qc-list-wrap').style.display = '';
+  document.getElementById('qc-list-custom').style.display = 'none';
+  if (typeof loadTodoListsIntoSelect === 'function') {
+    await loadTodoListsIntoSelect();
+  }
+  // выбрать текущий список
+  const sel = document.getElementById('qc-list');
+  const cur = todo.list || 'default';
+  let found = false;
+  for (let i = 0; i < sel.options.length; i++) {
+    if (sel.options[i].value === cur) { sel.selectedIndex = i; found = true; break; }
+  }
+  if (!found) {
+    // добавить option если нет в списке
+    const opt = document.createElement('option');
+    opt.value = cur; opt.textContent = cur;
+    sel.insertBefore(opt, sel.firstChild);
+    sel.selectedIndex = 0;
+  }
+  document.getElementById('qc-overlay').classList.add('show');
+  setTimeout(() => document.getElementById('qc-text').focus(), 100);
+}
+window.editTodo = editTodo;
+
+async function openListsManager() {
+  try {
+    const r = await fetch('/api/todos/lists');
+    const lists = await r.json();
+    const data = window._todosCache || [];
+    // подсчёт задач по спискам
+    const counts = {};
+    data.forEach(t => { counts[t.list || 'default'] = (counts[t.list || 'default'] || 0) + 1; });
+    const html = lists.map(name => {
+      const n = counts[name] || 0;
+      const safe = escHtml(name);
+      const isSystem = (name === 'default');
+      const delBtn = isSystem ? '<span style="width:34px;display:inline-block;" title="Системный, нельзя удалить"></span>' :
+        `<button class="lm-del" data-name="${safe}" data-count="${n}" style="background:none;border:none;font-size:20px;cursor:pointer;padding:4px 6px;color:#ff6b6b;">🗑️</button>`;
+      const sysLabel = isSystem ? ' <span style="font-size:10px;color:var(--hint);">· системный</span>' : '';
+      return `<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,0.08);">
+        <div style="flex:1;">
+          <div>${safe}${sysLabel}</div>
+          <div style="font-size:11px;color:var(--hint);">${n} задач</div>
+        </div>
+        <button class="lm-rename" data-name="${safe}" style="background:none;border:none;font-size:20px;cursor:pointer;padding:4px 6px;">✏️</button>
+        ${delBtn}
+      </div>`;
+    }).join('');
+    const lmContent = document.getElementById('lm-content');
+    lmContent.innerHTML = html || '<div class="empty">Списков нет</div>';
+    lmContent.querySelectorAll('.lm-rename').forEach(btn => {
+      btn.onclick = () => renameList(btn.dataset.name);
+    });
+    lmContent.querySelectorAll('.lm-del').forEach(btn => {
+      btn.onclick = () => deleteList(btn.dataset.name, parseInt(btn.dataset.count) || 0);
+    });
+    document.getElementById('lm-overlay').classList.add('show');
+  } catch (e) { toast('Ошибка: ' + e.message); }
+}
+function closeListsManager() {
+  document.getElementById('lm-overlay').classList.remove('show');
+}
+async function renameList(name) {
+  const newName = prompt('Новое имя списка:', name);
+  if (!newName || newName.trim() === '' || newName === name) return;
+  try {
+    const r = await fetch('/api/todos/lists?name=' + encodeURIComponent(name), {
+      method: 'PUT', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({new_name: newName.trim()})
+    });
+    const d = await r.json();
+    if (d.ok) { toast('Переименован'); openListsManager(); loadTodos(); }
+    else toast('Ошибка: ' + (d.error || '?'));
+  } catch (e) { toast('Ошибка: ' + e.message); }
+}
+async function deleteList(name, count) {
+  if (count === 0) {
+    if (!confirm('Удалить пустой список "' + name + '"?')) return;
+    return _doDeleteList(name, false);
+  }
+  // Непустой — показываем выбор в lm-content
+  const lm = document.getElementById('lm-content');
+  const safe = escHtml(name);
+  const btnStyle = 'width:100%;text-align:left;background:rgba(255,255,255,0.06);color:var(--text);border:none;padding:12px;border-radius:8px;cursor:pointer;font-size:14px;';
+  lm.innerHTML = `
+    <div style="padding:14px;background:rgba(255,107,107,0.08);border-radius:8px;">
+      <div style="margin-bottom:12px;">Список "<b>${safe}</b>" содержит <b>${count}</b> задач. Что сделать?</div>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <button id="lm-move-default" style="${btnStyle}">📤 Переместить задачи в default и удалить список</button>
+        <button id="lm-delete-with-tasks" style="${btnStyle}color:#ff6b6b;">🗑️ Удалить список вместе с задачами</button>
+        <button id="lm-cancel" style="${btnStyle}">Аннулировать</button>
+      </div>
+    </div>
+  `;
+  document.getElementById('lm-move-default').onclick = () => _doDeleteList(name, true);
+  document.getElementById('lm-delete-with-tasks').onclick = () => {
+    if (confirm('Удалить список "' + name + '" и ' + count + ' задач навсегда?')) {
+      _doDeleteList(name, false);
+    }
+  };
+  document.getElementById('lm-cancel').onclick = () => openListsManager();
+}
+
+async function _doDeleteList(name, moveToDefault) {
+  try {
+    const url = '/api/todos/lists?name=' + encodeURIComponent(name) + '&move_to_default=' + (moveToDefault ? 'true' : 'false');
+    const r = await fetch(url, { method: 'DELETE' });
+    const d = await r.json();
+    if (d.ok) {
+      const msg = d.moved_to_default > 0
+        ? 'Перемещено ' + d.moved_to_default + ', список удалён'
+        : (d.deleted_todos > 0 ? 'Удалено ' + d.deleted_todos + ' задач' : 'Список удалён');
+      toast(msg);
+      openListsManager();
+      loadTodos();
+    } else toast('Ошибка: ' + (d.error || '?'));
+  } catch (e) { toast('Ошибка: ' + e.message); }
+}
+window._doDeleteList = _doDeleteList;
+window.openListsManager = openListsManager;
+window.closeListsManager = closeListsManager;
+window.renameList = renameList;
+window.deleteList = deleteList;
+
+// ─────── TODOS ───────
+async function loadTodos() {
+  const el = document.getElementById('todos-list');
+  el.innerHTML = '<div class="loading">Загрузка...</div>';
+  try {
+    const res = await fetch('/api/todos');
+    const data = await res.json();
+    const todos = Array.isArray(data) ? data : (data.todos || []);
+    document.getElementById('todos-count').textContent =
+      todos.length ? todos.length : '';
+    window._todosCache = todos;
+    const toolbar = `<div class="rem-toolbar"><button onclick="openListsManager()" style="background:rgba(98,163,255,0.15);color:var(--link);border:none;padding:6px 12px;border-radius:6px;cursor:pointer;">📋 Списки</button></div>`;
+    if (!todos.length) {
+      el.innerHTML = toolbar + '<div class="empty">Задач нет</div>';
+      return;
+    }
+    el.innerHTML = toolbar + todos.map(t => {
+      const text = t.text || '';
+      const isDone = !!t.done;
+      const pr = t.priority ? 'priority-' + t.priority : '';
+      const ed = t.edited_at ? ' · ✏️ ' + t.edited_at.replace('T', ' ').slice(0, 16) : '';
+      return `<div class="card ${pr}"><div class="todo-item ${isDone ? 'done' : ''}">
+        <div class="check ${isDone ? 'done' : ''}" onclick="doneTodo(${t.id})"></div>
+        <div style="flex:1">
+          <div class="text">${escHtml(text)}</div>
+          <div class="meta"><span class="list-label">${escHtml(t.list || 'default')}</span> · #${t.id}${ed}</div>
+        </div>
+        <button onclick="editTodo(${t.id})" style="background:none;border:none;font-size:20px;cursor:pointer;padding:4px 6px;">✏️</button>
+        <button onclick="delTodo(${t.id})" style="background:none;border:none;font-size:20px;cursor:pointer;padding:4px 6px;color:#ff6b6b;">🗑️</button>
+      </div></div>`;
+    }).join('');
+  } catch (e) {
+    el.innerHTML = '<div class="empty">Ошибка загрузки</div>';
+  }
+}
+
+async function doneTodo(id) {
+  await fetch('/api/todo_done/' + id, { method: 'POST' });
+  loadTodos();
+}
+
+async function delTodo(id) {
+  if (!confirm('Удалить задачу #' + id + '?')) return;
+  await fetch('/api/todo/' + id, { method: 'DELETE' });
+  loadTodos();
+}
+
+// init
+showTab('reminders');
+
+    // ─── Гео-секция в edit-модалке ───
+    let _placesCache = [];
+    async function loadPlacesForEdit() {
+      try {
+        const res = await fetch("/api/places");
+        _placesCache = await res.json();
+        const select = document.getElementById("edit-place-select");
+        select.innerHTML = '<option value="">— выбрать —</option>';
+        for (const p of _placesCache) {
+          const opt = document.createElement("option");
+          opt.value = p.id;
+          opt.textContent = p.name + " (" + p.lat.toFixed(4) + ", " + p.lon.toFixed(4) + ")";
+          opt.dataset.lat = p.lat;
+          opt.dataset.lon = p.lon;
+          opt.dataset.name = p.name;
+          select.appendChild(opt);
+        }
+      } catch (e) { console.warn("places load:", e); }
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      const cb = document.getElementById("edit-geo-enabled");
+      const fields = document.getElementById("edit-geo-fields");
+      if (cb && fields) {
+        cb.addEventListener("change", () => {
+          fields.style.display = cb.checked ? "block" : "none";
+          if (cb.checked && _placesCache.length === 0) loadPlacesForEdit();
+        });
+      }
+      const placeSel = document.getElementById("edit-place-select");
+      if (placeSel) {
+        placeSel.addEventListener("change", () => {
+          const opt = placeSel.options[placeSel.selectedIndex];
+          if (opt && opt.dataset.lat) {
+            document.getElementById("edit-geo-coords").value =
+              parseFloat(opt.dataset.lat).toFixed(6) + ", " + parseFloat(opt.dataset.lon).toFixed(6);
+            document.getElementById("edit-geo-name").value = opt.dataset.name || "";
+          }
+        });
+      }
+    });
+
+
+
+// ─── Гео-секция: загрузка мест и переключение ───
+let _placesCacheGlobal = [];
+async function loadPlaces() {
+  try {
+    const res = await fetch("/api/places");
+    _placesCacheGlobal = await res.json();
+    const select = document.getElementById("rem-place-select");
+    if (!select) return;
+    select.innerHTML = '<option value="">— выбрать —</option>';
+    for (const p of _placesCacheGlobal) {
+      const opt = document.createElement("option");
+      opt.value = p.id;
+      opt.textContent = p.name + " (" + p.lat.toFixed(4) + ", " + p.lon.toFixed(4) + ")";
+      opt.dataset.lat = p.lat;
+      opt.dataset.lon = p.lon;
+      opt.dataset.name = p.name;
+      select.appendChild(opt);
+    }
+  } catch (e) { console.warn("places load:", e); }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  const cb = document.getElementById("rem-geo-enabled");
+  const fields = document.getElementById("rem-geo-fields");
+  if (cb && fields) {
+    cb.addEventListener("change", () => {
+      fields.style.display = cb.checked ? "block" : "none";
+      if (cb.checked && _placesCacheGlobal.length === 0) loadPlaces();
+    });
+  }
+  const placeSel = document.getElementById("rem-place-select");
+  if (placeSel) {
+    placeSel.addEventListener("change", () => {
+      const opt = placeSel.options[placeSel.selectedIndex];
+      if (opt && opt.dataset.lat) {
+        document.getElementById("rem-geo-coords").value =
+          parseFloat(opt.dataset.lat).toFixed(6) + ", " + parseFloat(opt.dataset.lon).toFixed(6);
+        document.getElementById("rem-geo-name").value = opt.dataset.name || "";
+      }
+    });
+  }
+});
+
+
+
+// === Calendar ===
+let calYear = new Date().getFullYear();
+let calMonth = new Date().getMonth() + 1;
+let calData = null;
+
+function changeMonth(delta) {
+  calMonth += delta;
+  if (calMonth > 12) { calMonth = 1; calYear++; }
+  if (calMonth < 1)  { calMonth = 12; calYear--; }
+  loadCalendar();
+}
+
+async function loadCalendar() {
+  const grid = document.getElementById('cal-grid');
+  grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:20px;color:#999">Загрузка...</div>';
+  document.getElementById('cal-events').innerHTML = '';
+  try {
+    const r = await fetch('/api/calendar/' + calYear + '/' + calMonth);
+    calData = await r.json();
+    renderCalGrid();
+  } catch (e) {
+    grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:#f66">Ошибка: ' + e + '</div>';
+  }
+}
+
+function renderCalGrid() {
+  const monthNames = ['','Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+  document.getElementById('cal-title').textContent = monthNames[calData.month] + ' ' + calData.year;
+  const _cbCal = document.getElementById('cb-show-bdays-cal');
+  if (_cbCal) _cbCal.checked = getShowBirthdays();
+  const grid = document.getElementById('cal-grid');
+  grid.innerHTML = '';
+  ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].forEach(d => {
+    const c = document.createElement('div');
+    c.className = 'cal-head';
+    c.textContent = d;
+    grid.appendChild(c);
+  });
+  const firstDay = new Date(calData.year, calData.month - 1, 1);
+  const lastDay = new Date(calData.year, calData.month, 0).getDate();
+  const weekday = firstDay.getDay() || 7;
+  for (let i = 1; i < weekday; i++) {
+    const c = document.createElement('div');
+    c.className = 'cal-cell other';
+    grid.appendChild(c);
+  }
+  const today = new Date();
+  for (let day = 1; day <= lastDay; day++) {
+    const c = document.createElement('div');
+    c.className = 'cal-cell';
+    if (day === today.getDate() && calData.year === today.getFullYear() && calData.month === today.getMonth() + 1) {
+      c.classList.add('today');
+    }
+    const num = document.createElement('div');
+    num.textContent = day;
+    c.appendChild(num);
+    let events = calData.days[String(day)] || [];
+    if (!getShowBirthdays()) events = events.filter(e => e.type !== 'birthday');
+    if (events.length > 0) {
+      c.classList.add('has-events');
+      const dots = document.createElement('div');
+      dots.className = 'cal-dots';
+      events.slice(0, 3).forEach(e => {
+        const dot = document.createElement('span');
+        dot.className = 'cal-dot cal-dot-' + (e.type === 'birthday' ? 'birthday' : 'reminder');
+        dots.appendChild(dot);
+      });
+      if (events.length > 3) {
+        const more = document.createElement('span');
+        more.textContent = '+' + (events.length - 3);
+        more.style.fontSize = '9px';
+        more.style.marginLeft = '2px';
+        dots.appendChild(more);
+      }
+      c.appendChild(dots);
+      c.onclick = () => {
+        document.querySelectorAll('.cal-cell').forEach(x => x.classList.remove('selected'));
+        c.classList.add('selected');
+        showDayEvents(day, events);
+      };
+    }
+    grid.appendChild(c);
+  }
+}
+
+function showDayEvents(day, events) {
+  const m = ['','января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+  const div = document.getElementById('cal-events');
+  let out = '<h3 style="margin:8px 0">' + day + ' ' + m[calData.month] + ' — событий: ' + events.length + '</h3>';
+  events.forEach(e => {
+    let icon, txt;
+    if (e.type === 'reminder') {
+      icon = '🔔';
+      txt = (e.time ? '<b>' + e.time + '</b> — ' : '') + escCal(e.text);
+    } else if (e.type === 'birthday') {
+      icon = '🎂';
+      txt = escCal(e.text);
+    } else {
+      icon = '•';
+      txt = escCal(e.text || '');
+    }
+    out += '<div class="cal-event-item">' + icon + ' ' + txt + '</div>';
+  });
+  div.innerHTML = out;
+}
+
+function escCal(s) {
+  s = String(s);
+  s = s.split('&').join('&amp;');
+  s = s.split('<').join('&lt;');
+  s = s.split('>').join('&gt;');
+  return s;
+}
+
+
+// === FAB long-press + templates ===
+(function() {
+  let _fabPressTimer = null;
+  let _fabLongPressed = false;
+  const LONG_PRESS_MS = 500;
+
+  function pad(n) { return String(n).padStart(2, '0'); }
+  function dtLocal(d) {
+    return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate())
+         + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+  function tmplPlusMin(min) {
+    return dtLocal(new Date(Date.now() + min * 60000));
+  }
+  function tmplToday(hh) {
+    const d = new Date(); d.setHours(hh, 0, 0, 0);
+    return dtLocal(d);
+  }
+  function tmplTomorrow(hh) {
+    const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(hh, 0, 0, 0);
+    return dtLocal(d);
+  }
+  function tmplPlusDays(days, hh) {
+    const d = new Date(); d.setDate(d.getDate() + days); d.setHours(hh, 0, 0, 0);
+    return dtLocal(d);
+  }
+  function tmplNextMonday(hh) {
+    const d = new Date();
+    const dow = d.getDay(); // 0=Sun, 1=Mon
+    const add = ((1 - dow + 7) % 7) || 7;
+    d.setDate(d.getDate() + add); d.setHours(hh, 0, 0, 0);
+    return dtLocal(d);
+  }
+
+  function showFabPopover() {
+    document.getElementById('fab-popover-backdrop').style.display = 'block';
+    document.getElementById('fab-popover').style.display = 'block';
+    renderFabPopover();
+  }
+  window.hideFabPopover = function() {
+    document.getElementById('fab-popover-backdrop').style.display = 'none';
+    document.getElementById('fab-popover').style.display = 'none';
+  };
+
+  function renderFabPopover() {
+    const curHour = new Date().getHours();
+
+    const soon = [
+      ['15 мин', () => tmplPlusMin(15)],
+      ['30 мин', () => tmplPlusMin(30)],
+      ['1 час', () => tmplPlusMin(60)],
+      ['2 часа', () => tmplPlusMin(120)],
+      ['3 часа', () => tmplPlusMin(180)],
+    ];
+    const todayAll = [
+      ['13:00', 13], ['19:00', 19], ['22:00', 22]
+    ];
+    const today = todayAll.filter(([l, h]) => h > curHour).map(([l, h]) => [l, () => tmplToday(h)]);
+    const tomorrow = [
+      ['09:00', () => tmplTomorrow(9)],
+      ['10:00', () => tmplTomorrow(10)],
+      ['12:00', () => tmplTomorrow(12)],
+      ['19:00', () => tmplTomorrow(19)],
+    ];
+    const future = [
+      ['Через 3 дня', () => tmplPlusDays(3, 9)],
+      ['Через неделю', () => tmplPlusDays(7, 9)],
+      ['Через 2 недели', () => tmplPlusDays(14, 9)],
+      ['Через месяц', () => tmplPlusDays(30, 9)],
+      ['Понедельник 09:00', () => tmplNextMonday(9)],
+    ];
+
+    fillRow('fab-row-soon', soon);
+    fillRow('fab-row-today', today);
+    fillRow('fab-row-tomorrow', tomorrow);
+    fillRow('fab-row-future', future);
+  }
+
+  function fillRow(rowId, items) {
+    const row = document.getElementById(rowId);
+    row.innerHTML = '';
+    if (items.length === 0) {
+      row.innerHTML = '<span class="empty">—</span>';
+      return;
+    }
+    items.forEach(([label, dtFn]) => {
+      const btn = document.createElement('button');
+      btn.textContent = label;
+      btn.onclick = () => useTemplate(dtFn);
+      row.appendChild(btn);
+    });
+  }
+
+  function useTemplate(dtFn) {
+    hideFabPopover();
+    if (typeof openCreateModal === 'function') openCreateModal();
+    const dt = document.getElementById('rem-datetime');
+    if (dt) dt.value = dtFn();
+    setTimeout(() => {
+      const txt = document.getElementById('rem-text');
+      if (txt) txt.focus();
+    }, 120);
+  }
+
+  // === Long-press handlers ===
+  function startPress() {
+    _fabLongPressed = false;
+    _fabPressTimer = setTimeout(() => {
+      _fabLongPressed = true;
+      _fabPressTimer = null;
+      if ('vibrate' in navigator) try { navigator.vibrate(40); } catch(e) {}
+      showFabPopover();
+    }, LONG_PRESS_MS);
+  }
+  function cancelPress() {
+    if (_fabPressTimer) { clearTimeout(_fabPressTimer); _fabPressTimer = null; }
+  }
+
+  function init() {
+    const fab = document.getElementById('fab');
+    if (!fab) return;
+    // Перехватываем click — если был long-press, не открываем обычную модалку
+    fab.removeAttribute('onclick');
+    fab.addEventListener('click', () => {
+      if (_fabLongPressed) { _fabLongPressed = false; return; }
+      if (typeof openCreateModal === 'function') openCreateModal();
+    });
+    fab.addEventListener('touchstart', startPress, { passive: true });
+    fab.addEventListener('touchend', cancelPress);
+    fab.addEventListener('touchmove', cancelPress);
+    fab.addEventListener('touchcancel', cancelPress);
+    fab.addEventListener('mousedown', startPress);
+    fab.addEventListener('mouseup', cancelPress);
+    fab.addEventListener('mouseleave', cancelPress);
+    fab.addEventListener('contextmenu', e => e.preventDefault());
+    if (typeof _dbg === 'function') _dbg('FAB long-press ready');
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+
+
+// === FAB context-aware click + quick-create modal ===
+(function() {
+  async function loadTodoListsIntoSelect() {
+    const sel = document.getElementById('qc-list');
+    if (!sel) return;
+    try {
+      const r = await fetch('/api/todos/lists');
+      const lists = await r.json();
+      sel.innerHTML = '';
+      for (const name of (lists || ['default'])) {
+        const opt = document.createElement('option');
+        opt.value = name;
+        opt.textContent = name;
+        sel.appendChild(opt);
+      }
+      const custom = document.createElement('option');
+      custom.value = '__custom';
+      custom.textContent = 'Свой…';
+      sel.appendChild(custom);
+      sel.value = 'default';
+    } catch (e) {
+      if (typeof _dbg === 'function') _dbg('lists load error: ' + e);
+    }
+  }
+  async function qcOpen(mode) {
+    window._qcMode = mode;
+    window._qcEditNoteId = null;
+    window._qcEditTodoId = null;
+    document.getElementById('qc-text').value = '';
+    document.getElementById('qc-tags').value = '';
+    document.getElementById('qc-title').textContent =
+      mode === 'note' ? 'Новая заметка' : 'Новая задача';
+    document.getElementById('qc-tags-wrap').style.display = mode === 'note' ? '' : 'none';
+    document.getElementById('qc-list-wrap').style.display = mode === 'todo' ? '' : 'none';
+    document.getElementById('qc-list-custom').style.display = 'none';
+    document.getElementById('qc-list-custom').value = '';
+    if (mode === 'todo') {
+      await loadTodoListsIntoSelect();
+    }
+    document.getElementById('qc-overlay').classList.add('show');
+    setTimeout(() => document.getElementById('qc-text').focus(), 100);
+  }
+  window.qcOpen = qcOpen;
+  window.qcClose = function() {
+    document.getElementById('qc-overlay').classList.remove('show');
+  };
+  window.qcSave = async function() {
+    const text = document.getElementById('qc-text').value.trim();
+    if (!text) { if (typeof toast === 'function') toast('Введите текст'); return; }
+    let url, body;
+    if (window._qcMode === 'note') {
+      const tagsStr = document.getElementById('qc-tags').value.trim();
+      const tags = tagsStr ? tagsStr.split(',').map(s => s.trim()).filter(Boolean) : [];
+      if (window._qcEditNoteId) {
+        try {
+          const r = await fetch('/api/notes/' + window._qcEditNoteId, {
+            method: 'PUT', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ text, tags })
+          });
+          const d = await r.json();
+          if (d.ok) { if (typeof toast === 'function') toast('Сохранено'); window._qcEditNoteId = null; qcClose(); loadNotes(); }
+          else { if (typeof toast === 'function') toast('Ошибка: ' + (d.error || '?')); }
+        } catch (e) { if (typeof toast === 'function') toast('Ошибка: ' + e.message); }
+        return;
+      }
+      url = '/api/notes'; body = { text, tags };
+    } else {
+      let list = document.getElementById('qc-list').value;
+      if (list === '__custom') {
+        list = document.getElementById('qc-list-custom').value.trim();
+        if (!list) {
+          if (typeof toast === 'function') toast('Введите имя списка');
+          document.getElementById('qc-list-custom').focus();
+          return;
+        }
+      }
+      if (window._qcEditTodoId) {
+        try {
+          const r = await fetch('/api/todos/' + window._qcEditTodoId, {
+            method: 'PUT', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ text, list })
+          });
+          const d = await r.json();
+          if (d.ok) { if (typeof toast === 'function') toast('Сохранено'); window._qcEditTodoId = null; qcClose(); loadTodos(); }
+          else { if (typeof toast === 'function') toast('Ошибка: ' + (d.error || '?')); }
+        } catch (e) { if (typeof toast === 'function') toast('Ошибка: ' + e.message); }
+        return;
+      }
+      url = '/api/todos'; body = { text, list };
+    }
+    try {
+      const r = await fetch(url, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(body)
+      });
+      const data = await r.json();
+      if (data.ok) {
+        if (typeof toast === 'function') toast('Создано');
+        qcClose();
+        if (window._qcMode === 'note') { if (typeof loadNotes === 'function') loadNotes(); }
+        else { if (typeof loadTodos === 'function') loadTodos(); }
+      } else {
+        if (typeof toast === 'function') toast('Ошибка: ' + (data.error || '?'));
+      }
+    } catch (e) {
+      if (typeof toast === 'function') toast('Ошибка: ' + e.message);
+    }
+  };
+
+  // Переопределяем FAB click handler
+  // change handler для qc-list — показывать поле ввода для "Свой..."
+  function setupQcList() {
+    const sel = document.getElementById('qc-list');
+    const custom = document.getElementById('qc-list-custom');
+    if (!sel || !custom) return;
+    sel.addEventListener('change', () => {
+      if (sel.value === '__custom') {
+        custom.style.display = 'block';
+        setTimeout(() => custom.focus(), 50);
+      } else {
+        custom.style.display = 'none';
+      }
+    });
+  }
+
+  function bindFab() {
+    const fab = document.getElementById('fab');
+    if (!fab) return;
+    // Удалим прежние click handlers (если bindFab вызывался дважды), приклеим новый
+    // Простой путь — добавляем capture-listener который перехватывает первым
+    fab.addEventListener('click', function(e) {
+      // _fabLongPressed обрабатывается уже первым listener'ом из FAB long-press блока
+      // Перехватываем все клики, маршрутизируем по currentTab
+      const t = (typeof currentTab !== 'undefined') ? currentTab : 'reminders';
+      if (t === 'reminders') {
+        // оставляем как было — openCreateModal вызывается из старого listener
+      } else if (t === 'notes') {
+        e.stopImmediatePropagation();
+        qcOpen('note');
+      } else if (t === 'todos') {
+        e.stopImmediatePropagation();
+        qcOpen('todo');
+      } else {
+        e.stopImmediatePropagation();
+      }
+    }, true);  // capture phase — раньше bubble-handler'а
+    setupQcList();
+    if (typeof _dbg === 'function') _dbg('FAB context-aware ready');
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bindFab);
+  } else {
+    bindFab();
+  }
+})();
+</script>
+</body>
+</html>

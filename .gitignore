@@ -8,3 +8,4 @@ proxychains4.conf
 .credentials*
 __pycache__/
 *.pyc
+metrics.json
