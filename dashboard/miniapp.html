@@ -290,12 +290,19 @@ body { padding-top: 80px !important; }
   <button class="tab" data-tab="todos" onclick="showTab('todos')">✅ Задачи<span class="counter" id="todos-count"></span></button>
   <button class="tab" data-tab="checks" onclick="showTab('checks')">📋 Чек-листы<span class="counter" id="checks-count"></span></button>
   <button class="tab" data-tab="calendar" onclick="showTab('calendar')">📅 Календарь</button>
+  <button class="tab" data-tab="search" onclick="showTab('search')">🔍 Поиск</button>
 </div>
 
 <div id="reminders-list"><div class="loading">Загрузка...</div></div>
 <div id="notes-list" style="display:none"><div class="loading">Загрузка...</div></div>
 <div id="todos-list" style="display:none"><div class="loading">Загрузка...</div></div>
 <div id="checks-list" style="display:none"><div class="loading">Загрузка...</div></div>
+<div id="search-list" style="display:none">
+  <div style="padding:8px 4px;">
+    <input id="search-input" type="text" placeholder="Поиск: заметки, задачи, чек-листы, напоминания" oninput="onSearchInput()" style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid #3a3a3a;background:#1e1e1e;color:#eee;font-size:15px;">
+  </div>
+  <div id="search-results"></div>
+</div>
 <div id="calendar-list" style="display:none">
   <div class="cal-header">
     <button onclick="changeMonth(-1)">‹</button>
@@ -536,7 +543,7 @@ function showTab(tab) {
   document.querySelectorAll('.tab').forEach(t => {
     t.classList.toggle('active', t.dataset.tab === tab);
   });
-  ['reminders', 'notes', 'todos', 'checks', 'calendar'].forEach(t => {
+  ['reminders', 'notes', 'todos', 'checks', 'calendar', 'search'].forEach(t => {
     document.getElementById(t + '-list').style.display =
       tab === t ? '' : 'none';
   });
@@ -546,6 +553,7 @@ function showTab(tab) {
   else if (tab === 'notes') loadNotes();
   else if (tab === 'todos') loadTodos();
   else if (tab === 'checks') loadChecks();
+  else if (tab === 'search') loadSearch();
   else if (tab === 'calendar') loadCalendar();
 }
 
@@ -569,6 +577,64 @@ function getShowBirthdays() {
 
 function setShowBirthdays(val) {
   localStorage.setItem('showBirthdays', val ? '1' : '0');
+}
+
+let _searchTimer = null;
+function onSearchInput() {
+  clearTimeout(_searchTimer);
+  _searchTimer = setTimeout(doSearch, 350);
+}
+function loadSearch() {
+  const inp = document.getElementById('search-input');
+  if (inp) inp.focus();
+}
+async function doSearch() {
+  const q = (document.getElementById('search-input').value || '').trim();
+  const box = document.getElementById('search-results');
+  if (q.length < 2) { box.innerHTML = '<div class="empty">Введите минимум 2 символа</div>'; return; }
+  box.innerHTML = '<div class="loading">Поиск...</div>';
+  try {
+    const r = await fetch('/api/search?q=' + encodeURIComponent(q));
+    const d = await r.json();
+    renderSearch(d);
+  } catch (e) {
+    box.innerHTML = '<div class="empty">Ошибка поиска</div>';
+  }
+}
+function _hl(text, q) {
+  const tt = escHtml(text || '');
+  if (!q) return tt;
+  try {
+    const re = new RegExp('(' + q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'ig');
+    return tt.replace(re, '<mark>$1</mark>');
+  } catch (e) { return tt; }
+}
+function _grp(title) {
+  return '<div style="margin:14px 0 6px;font-weight:bold;opacity:.75;">' + title + '</div>';
+}
+function renderSearch(d) {
+  const box = document.getElementById('search-results');
+  const q = d.q || '';
+  const total = d.notes.length + d.todos.length + d.checks.length + d.reminders.length;
+  if (!total) { box.innerHTML = '<div class="empty">Ничего не найдено</div>'; return; }
+  let html = '';
+  if (d.notes.length) {
+    html += _grp('📝 Заметки (' + d.notes.length + ')');
+    html += d.notes.map(n => '<div class="card"><div class="text">' + _hl(n.text, q) + '</div><div class="meta">#' + (n.id != null ? n.id : '') + '</div></div>').join('');
+  }
+  if (d.todos.length) {
+    html += _grp('✅ Задачи (' + d.todos.length + ')');
+    html += d.todos.map(it => '<div class="card"><div class="text">' + (it.done ? '✅ ' : '☐ ') + _hl(it.text, q) + '</div><div class="meta">' + escHtml(it.list || '') + '</div></div>').join('');
+  }
+  if (d.checks.length) {
+    html += _grp('📋 Чек-листы (' + d.checks.length + ')');
+    html += d.checks.map(it => '<div class="card"><div class="text">' + (it.done ? '✅ ' : '☐ ') + _hl(it.text, q) + '</div><div class="meta">' + escHtml(it.list || '') + '</div></div>').join('');
+  }
+  if (d.reminders.length) {
+    html += _grp('🔔 Напоминания (' + d.reminders.length + ')');
+    html += d.reminders.map(r => '<div class="card"><div class="text">' + _hl(r.text, q) + '</div><div class="meta">' + escHtml(r.datetime_local || '') + ' · ' + escHtml(r.status || '') + '</div></div>').join('');
+  }
+  box.innerHTML = html;
 }
 
 async function loadReminders() {

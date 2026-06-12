@@ -469,6 +469,77 @@ async def api_checks():
     return result
 
 
+@app.get("/api/search")
+async def api_search(q: str = ""):
+    """Единый поиск по заметкам, задачам, чек-листам и напоминаниям."""
+    q = (q or "").strip().lower().replace("ё", "е")
+    res = {"q": q, "notes": [], "todos": [], "checks": [], "reminders": []}
+    if len(q) < 2:
+        return res
+    notes = _read_json(_NOTES_PATH)
+    if isinstance(notes, list):
+        for n in notes:
+            if not isinstance(n, dict):
+                continue
+            hay = (str(n.get("text", "")) + " " + " ".join(n.get("tags") or [])).lower().replace("ё", "е")
+            if q in hay:
+                res["notes"].append({
+                    "id": n.get("id"),
+                    "text": n.get("text", ""),
+                    "tags": n.get("tags") or [],
+                })
+    todos = _read_json(_TODOS_PATH)
+    if isinstance(todos, dict):
+        for lname, items in todos.items():
+            if not isinstance(items, list):
+                continue
+            for it in items:
+                if isinstance(it, dict) and q in str(it.get("text", "")).lower().replace("ё", "е"):
+                    res["todos"].append({
+                        "text": it.get("text", ""),
+                        "done": bool(it.get("done")),
+                        "list": lname,
+                    })
+    try:
+        _, u = _read_checks()
+        for name, items in u.items():
+            if not isinstance(items, list):
+                continue
+            nmatch = q in str(name).lower().replace("ё", "е")
+            for it in items:
+                if isinstance(it, dict) and (q in str(it.get("t", "")).lower().replace("ё", "е") or nmatch):
+                    res["checks"].append({
+                        "list": name,
+                        "text": it.get("t", ""),
+                        "done": bool(it.get("d")),
+                    })
+    except Exception:
+        pass
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            "SELECT * FROM reminders WHERE user_id = ? AND enabled IN (?, ?) "
+            "ORDER BY next_run_utc_ts ASC",
+            (ADMIN_USER_ID_FOR_REMINDERS, ENABLED_ACTIVE, ENABLED_PAUSED),
+        ).fetchall()
+        conn.close()
+        for r in rows:
+            d = _rem_row_to_dict(r)
+            if q in str(d.get("text", "")).lower().replace("ё", "е"):
+                res["reminders"].append({
+                    "id": d.get("id"),
+                    "text": d.get("text", ""),
+                    "status": d.get("status"),
+                    "datetime_local": d.get("datetime_local"),
+                })
+    except Exception:
+        pass
+    for k in ("notes", "todos", "checks", "reminders"):
+        res[k] = res[k][:25]
+    return res
+
+
 @app.post("/api/checks/create")
 async def api_checks_create(body: dict):
     name = (body.get("name") or "").strip()
