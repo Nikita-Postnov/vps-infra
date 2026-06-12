@@ -33,9 +33,10 @@ fi
 [ -f "$ARCHIVE" ] || fail "файл не найден: $ARCHIVE"
 
 # 2. Определить тип
-if tar -tzf "$ARCHIVE" 2>/dev/null | grep -q '^telegram_bot/'; then
+LIST=$(tar -tzf "$ARCHIVE" 2>/dev/null)
+if [[ "$LIST" == *"telegram_bot/"* ]]; then
     MODE="full"
-elif tar -tzf "$ARCHIVE" 2>/dev/null | grep -q 'reminders.db'; then
+elif [[ "$LIST" == *"reminders.db"* ]]; then
     MODE="data"
 else
     fail "не похоже на бэкап бота (нет telegram_bot/ или reminders.db)"
