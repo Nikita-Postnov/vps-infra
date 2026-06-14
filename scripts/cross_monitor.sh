@@ -26,6 +26,13 @@ SMOKE_EVERY=15
 SMOKE_COUNTER=0
 SMOKE_LAST_OK=1
 
+# ── CPU (обогащённый алерт через collect_diag) ──
+source /root/lib_diag.sh 2>/dev/null
+CPU_THRESHOLD=85
+CPU_HIGH_CYCLES=2
+CPU_HIGH_COUNT=0
+CPU_ALERTED=0
+
 send_alert() {
     curl -sS --max-time 15 --proxy "$PROXY" \
         "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" \
@@ -90,6 +97,23 @@ while true; do
         TG_API_FAILS=0
         sleep 30
     fi
+    # ── CPU: алерт при устойчивой нагрузке (с диагностикой) ──
+    CPU=$(awk '{u=$2+$4; t=$2+$4+$5; if(NR==1){pu=u;pt=t} else {print int((u-pu)*100/(t-pt))}}' \
+        <(head -1 /proc/stat; sleep 1; head -1 /proc/stat) 2>/dev/null)
+    if [ "${CPU:-0}" -ge "$CPU_THRESHOLD" ]; then
+        CPU_HIGH_COUNT=$((CPU_HIGH_COUNT + 1))
+        if [ "$CPU_HIGH_COUNT" -ge "$CPU_HIGH_CYCLES" ] && [ "$CPU_ALERTED" -eq 0 ]; then
+            send_alert "⚠️ CPU ${CPU}% (≥${CPU_THRESHOLD}%, ${CPU_HIGH_COUNT} цикла подряд)
+
+$(collect_diag)"
+            CPU_ALERTED=1
+        fi
+    else
+        [ "$CPU_ALERTED" -eq 1 ] && send_alert "✅ CPU в норме (${CPU}%)."
+        CPU_HIGH_COUNT=0
+        CPU_ALERTED=0
+    fi
+
     # Периодический smoke-тест (только алерт, без рестарта)
     SMOKE_COUNTER=$((SMOKE_COUNTER + 1))
     if [ "$SMOKE_COUNTER" -ge "$SMOKE_EVERY" ]; then
