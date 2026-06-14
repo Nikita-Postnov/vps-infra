@@ -1,4 +1,5 @@
 #!/bin/bash
+source /root/lib_diag.sh 2>/dev/null
 # ═══ Мониторинг сервера с Telegram-алертами ═══
 # Проверяет: диск, RAM, CPU, сервисы, прокси
 # Не спамит: повторный алерт по тому же поводу — не чаще раза в час
@@ -37,7 +38,7 @@ FREE_MB=$(free -m | awk 'NR==2{print $7}')
 # ── CPU (быстрая проверка через /proc) ──
 CPU=$(awk '{u=$2+$4; t=$2+$4+$5; if(NR==1){pu=u;pt=t} else {print int((u-pu)*100/(t-pt))}}' \
     <(head -1 /proc/stat; sleep 1; head -1 /proc/stat) 2>/dev/null)
-[ "${CPU:-0}" -gt 90 ] && send_alert "cpu" "⚠️ CPU: ${CPU}%"
+[ "${CPU:-0}" -gt 90 ] && send_alert "cpu" "$(printf '⚠️ CPU: %s%%\n\n%s' "$CPU" "$(collect_diag)")"
 
 # ── Сервисы ──
 for SVC in united_bot vk_bot; do
