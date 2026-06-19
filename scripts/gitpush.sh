@@ -4,6 +4,14 @@ SMOKE_OK=1
 echo "=== SMOKE TG (pre-push) ==="
 if /root/telegram_bot/venv/bin/python /root/telegram_bot/smoke_test.py; then
   echo "✅  TG smoke OK"
+  # --- regress tests (pytest) in the same TG gate ---
+  echo "=== PYTEST TG (pre-push) ==="
+  if cd /root/telegram_bot && /root/telegram_bot/venv/bin/python -m pytest -q --tb=short; then
+    echo "TG pytest OK"
+  else
+    SMOKE_OK=0
+    echo "TG PYTEST FAILED - telegram_bot NOT pushed (fix tests and retry)"
+  fi
 else
   SMOKE_OK=0
   echo "❌  TG SMOKE FAILED — telegram_bot НЕ будет запушен (почини и повтори)"
