@@ -420,6 +420,24 @@ body {
 
 <script>
 const tg = window.Telegram?.WebApp;
+
+// Глобальная обёртка fetch: ко всем запросам на /api/ добавляем подпись
+// Telegram (initData) в заголовок X-Telegram-Init-Data. Сервер проверяет
+// её и пускает только владельца. Без неё MiniApp получит 403.
+(function () {
+  const _origFetch = window.fetch.bind(window);
+  const _initData = (tg && tg.initData) ? tg.initData : "";
+  window.fetch = function (input, init) {
+    init = init || {};
+    let url = (typeof input === "string") ? input : (input && input.url) || "";
+    if (url.indexOf("/api/") !== -1) {
+      const headers = new Headers(init.headers || {});
+      headers.set("X-Telegram-Init-Data", _initData);
+      init.headers = headers;
+    }
+    return _origFetch(input, init);
+  };
+})();
 if (tg) { tg.ready(); tg.expand(); }
 
 let currentTab = 'reminders';
