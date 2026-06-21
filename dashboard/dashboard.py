@@ -15,11 +15,89 @@ from fastapi.responses import HTMLResponse
 
 app = FastAPI()
 
+
+@app.middleware("http")
+async def _admin_gate(request, call_next):
+    """Глобальный барьер: все /api/* кроме явно открытых требуют валидный
+    Telegram initData владельца. Закрывает MiniApp ото всех, кроме админа."""
+    from fastapi.responses import JSONResponse
+    path = request.url.path
+    # Открытые пути (игра NP Runner и т.п. — им initData взять неоткуда):
+    _OPEN_PREFIXES = ("/api/achievements", "/api/leaderboard")
+    needs_auth = path.startswith("/api/") and not path.startswith(_OPEN_PREFIXES)
+    if needs_auth:
+        init_data = request.headers.get("X-Telegram-Init-Data", "")
+        uid = _verify_init_data(init_data)
+        if uid != _ADMIN_USER_ID:
+            return JSONResponse(status_code=403,
+                                content={"detail": "Доступ только администратору"})
+    return await call_next(request)
+
 MSK = timezone(timedelta(hours=3))
 DB_PATH = "/root/telegram_bot/Data/reminders.db"
 TG_HC = "/root/telegram_bot/Data/healthcheck.txt"
 VK_HC = "/root/vk_bot/healthcheck.txt"
 SERVICES = ["united_bot", "vk_bot", "nginx", "fail2ban", "cross_monitor"]
+
+
+# ── Аутентификация Telegram MiniApp ──────────────────────────────────────
+import hashlib
+import hmac
+import json as _json
+from urllib.parse import parse_qsl
+
+_BOT_TOKEN_PATH = "/root/telegram_bot/Data/bot_token.txt"
+_ADMIN_USER_ID = 507121583  # доступ к MiniApp только владельцу
+
+
+def _bot_token() -> str:
+    try:
+        with open(_BOT_TOKEN_PATH, encoding="utf-8") as f:
+            return f.read().strip()
+    except Exception:
+        return ""
+
+
+def _verify_init_data(init_data: str) -> int | None:
+    """Проверяет подпись Telegram WebApp initData (HMAC-SHA256).
+    Возвращает user_id при валидной подписи, иначе None.
+    Подделать user_id нельзя: hash вычисляется из токена бота, которого
+    у клиента нет."""
+    if not init_data:
+        return None
+    token = _bot_token()
+    if not token:
+        return None
+    try:
+        pairs = dict(parse_qsl(init_data, strict_parsing=True))
+        received_hash = pairs.pop("hash", None)
+        if not received_hash:
+            return None
+        # строка для проверки: все поля кроме hash, отсортированы, k=v через \n
+        check_string = "\n".join(
+            f"{k}={pairs[k]}" for k in sorted(pairs.keys())
+        )
+        secret_key = hmac.new(b"WebAppData", token.encode(), hashlib.sha256).digest()
+        calc_hash = hmac.new(secret_key, check_string.encode(), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(calc_hash, received_hash):
+            return None
+        user_json = pairs.get("user")
+        if not user_json:
+            return None
+        uid = _json.loads(user_json).get("id")
+        return int(uid) if uid is not None else None
+    except Exception:
+        return None
+
+
+def _require_admin(request) -> None:
+    """Барьер: пускает только владельца. initData берётся из заголовка
+    X-Telegram-Init-Data. Иначе HTTPException 403."""
+    from fastapi import HTTPException
+    init_data = request.headers.get("X-Telegram-Init-Data", "")
+    uid = _verify_init_data(init_data)
+    if uid != _ADMIN_USER_ID:
+        raise HTTPException(status_code=403, detail="Доступ только администратору")
 
 
 async def _run(cmd: str) -> str:
