@@ -21,6 +21,13 @@ echo ""
 VK_OK=1
 if /root/vk_bot/venv/bin/python /root/vk_bot/smoke_vk.py; then
   echo "✅  VK smoke OK"
+  echo "=== PYTEST VK (pre-push) ==="
+  if cd /root/vk_bot && /root/vk_bot/venv/bin/python -m pytest -q; then
+    echo "✅  VK pytest OK"
+  else
+    VK_OK=0
+    echo "❌  VK PYTEST FAILED — vk_bot НЕ будет запушен (почини и повтори)"
+  fi
 else
   VK_OK=0
   echo "❌  VK SMOKE FAILED — vk_bot НЕ будет запушен (почини и повтори)"
