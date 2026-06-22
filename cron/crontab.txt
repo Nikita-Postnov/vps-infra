@@ -7,3 +7,4 @@
 */10 * * * * cd /root/telegram_bot && ./venv/bin/python3 -c "from smart_search_addon import rebuild_search_index; rebuild_search_index()" >/dev/null 2>&1
 30 4 * * 0 /usr/bin/python3 /root/cleanup_backups.py --keep 5 >> /root/cleanup_backups.log 2>&1
 0 5 * * * /root/geocode_cache_purge.sh >> /root/geocode_cache_purge.log 2>&1
+*/10 * * * * /root/monitor.sh >> /var/log/monitor.log 2>&1
