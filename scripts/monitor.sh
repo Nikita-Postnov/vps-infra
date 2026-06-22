@@ -38,7 +38,12 @@ FREE_MB=$(free -m | awk 'NR==2{print $7}')
 # ── CPU (быстрая проверка через /proc) ──
 CPU=$(awk '{u=$2+$4; t=$2+$4+$5; if(NR==1){pu=u;pt=t} else {print int((u-pu)*100/(t-pt))}}' \
     <(head -1 /proc/stat; sleep 1; head -1 /proc/stat) 2>/dev/null)
-[ "${CPU:-0}" -gt 90 ] && send_alert "cpu" "$(printf '⚠️ CPU: %s%%\n\n%s' "$CPU" "$(collect_diag)")"
+# Алертим по устойчивой нагрузке (load average за 1 мин), а не по мгновенному
+# пику CPU — иначе разовые задачи (бэкап, tar, переиндексация) шлют ложные
+# алерты. Порог load > 4 на 1-ядерном сервере = реальная перегрузка.
+LOAD1=$(awk '{print $1}' /proc/loadavg)
+LOAD_HIGH=$(awk -v l="$LOAD1" 'BEGIN{print (l+0 > 4.0) ? 1 : 0}')
+[ "$LOAD_HIGH" = "1" ] && send_alert "cpu" "$(printf '⚠️ Высокая нагрузка: load %s\n\n%s' "$LOAD1" "$(collect_diag)")"
 
 # ── Сервисы ──
 for SVC in united_bot vk_bot; do
