@@ -60,13 +60,21 @@ for SVC in united_bot vk_bot; do
 done
 
 # ── Прокси ──
-PROXY_CODE=$(proxychains4 -q curl -s -o /dev/null -w "%{http_code}" --max-time 10 https://api.telegram.org 2>/dev/null)
-if [ "$PROXY_CODE" != "200" ] && [ "$PROXY_CODE" != "404" ] && [ "$PROXY_CODE" != "302" ]; then
-    send_alert "proxy" "⚠️ Прокси не отвечает (HTTP: $PROXY_CODE)"
+# Ретрай: одиночное моргание прокси не должно слать алерт. Проверяем дважды
+# с паузой 5с, алертим только если ОБА раза прокси не ответил.
+_proxy_check() {
+    PROXY_CODE=$(proxychains4 -q curl -s -o /dev/null -w "%{http_code}" --max-time 10 https://api.telegram.org 2>/dev/null)
+    [ "$PROXY_CODE" = "200" ] || [ "$PROXY_CODE" = "404" ] || [ "$PROXY_CODE" = "302" ]
+}
+if ! _proxy_check; then
+    sleep 5
+    if ! _proxy_check; then
+        send_alert "proxy" "⚠️ Прокси не отвечает (HTTP: $PROXY_CODE)"
+    fi
 fi
 
 # ── Swap ──
 SWAP_USED=$(free -m | awk 'NR==3{print $3}')
 [ "${SWAP_USED:-0}" -gt 500 ] && send_alert "swap" "⚠️ Swap: ${SWAP_USED}MB используется"
 
-echo "[$(date '+%H:%M')] disk=${DISK}% ram_free=${FREE_MB}MB cpu=${CPU:-?}% proxy=${PROXY_CODE} swap=${SWAP_USED}MB"
+echo "[$(date '+%H:%M')] disk=${DISK}% ram_free=${FREE_MB}MB load=${LOAD1:-?} proxy=${PROXY_CODE} swap=${SWAP_USED}MB"
