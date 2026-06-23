@@ -746,6 +746,7 @@ async function loadReminders() {
           <button title="Изменить" onclick='openEditModal(${JSON.stringify({
             id: r.id, text: r.text, datetime_local: r.datetime_local,
           }).replace(/'/g, "&#39;")})'>✏️</button>
+          <button title="Перенести" onclick="convertRecord('reminder',${r.id})">↔️</button>
           <button title="Удалить" onclick="delRem(${r.id})" class="btn-del">🗑️</button>
         </div>
         <div class="text">${escHtml(r.text)}</div>
@@ -917,7 +918,7 @@ async function loadNotes() {
       const src = n.source || 'tg';
       const ed = n.edited_at ? ' · ✏️ ' + n.edited_at.replace('T', ' ').slice(0, 16) : '';
       return `<div class="card">
-        <div class="actions"><button onclick="editNote(${n.id})">✏️</button><button onclick="delNote(${n.id})" class="btn-del">🗑️</button></div>
+        <div class="actions"><button onclick="editNote(${n.id})">✏️</button><button onclick="convertRecord('note',${n.id})" title="Перенести">↔️</button><button onclick="delNote(${n.id})" class="btn-del">🗑️</button></div>
         <div class="text">${escHtml(n.text || '')}</div>
         ${tags ? '<div class="tags">' + tags + '</div>' : ''}
         <div class="meta">${escHtml(src)} · #${n.id} · ${escHtml(date)}${ed}</div>
@@ -1113,6 +1114,7 @@ async function loadTodos() {
           <div class="meta"><span class="list-label">${escHtml(t.list || 'default')}</span> · #${t.id}${ed}</div>
         </div>
         <button onclick="editTodo(${t.id})" style="background:none;border:none;font-size:20px;cursor:pointer;padding:4px 6px;">✏️</button>
+        <button onclick="convertRecord('todo',${t.id})" title="Перенести" style="background:none;border:none;font-size:20px;cursor:pointer;padding:4px 6px;">↔️</button>
         <button onclick="delTodo(${t.id})" style="background:none;border:none;font-size:20px;cursor:pointer;padding:4px 6px;color:#ff6b6b;">🗑️</button>
       </div></div>`;
     }).join('');
@@ -1688,6 +1690,116 @@ function escCal(s) {
     bindFab();
   }
 })();
+
+// ═══════════════════════════════════════════════════════════════════════
+// Перенос записи между типами (заметка ↔ задача ↔ напоминание).
+// Кнопка «↔» на карточке → выбор целевого типа → (для напоминания) дата/время
+// → POST /api/convert → перерисовка списков.
+// ═══════════════════════════════════════════════════════════════════════
+
+const _CONV_LABELS = { note: '📝 Заметка', todo: '✅ Задача', reminder: '🔔 Напоминание' };
+
+// открыть попап выбора целевого типа (исключая текущий)
+function convertRecord(fromType, id) {
+  // закрыть прежний попап, если был
+  const prev = document.getElementById('conv-modal');
+  if (prev) prev.remove();
+
+  const targets = ['note', 'todo', 'reminder'].filter(t => t !== fromType);
+  const btns = targets.map(t =>
+    `<button onclick="doConvert('${fromType}', ${id}, '${t}')"
+       style="display:block;width:100%;margin:6px 0;padding:12px;border:none;border-radius:8px;
+              background:rgba(98,163,255,0.15);color:var(--text);font-size:16px;cursor:pointer;">
+       ${_CONV_LABELS[t]}</button>`
+  ).join('');
+
+  const modal = document.createElement('div');
+  modal.id = 'conv-modal';
+  modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:1000;display:flex;align-items:center;justify-content:center;';
+  modal.innerHTML = `
+    <div style="background:var(--bg,#1e1e1e);border-radius:14px;padding:20px;width:84%;max-width:360px;">
+      <div style="font-size:17px;margin-bottom:12px;">Перенести в:</div>
+      ${btns}
+      <button onclick="closeConvModal()"
+        style="display:block;width:100%;margin-top:10px;padding:10px;border:none;border-radius:8px;
+               background:rgba(255,255,255,0.08);color:var(--text);font-size:15px;cursor:pointer;">Отмена</button>
+    </div>`;
+  modal.onclick = function(e){ if (e.target === modal) closeConvModal(); };
+  document.body.appendChild(modal);
+}
+
+function closeConvModal() {
+  const m = document.getElementById('conv-modal');
+  if (m) m.remove();
+}
+
+// выполнить перенос; для напоминания сначала спросить дату/время
+function doConvert(fromType, id, toType) {
+  if (toType === 'reminder') {
+    _showDatetimePicker(fromType, id);
+    return;
+  }
+  _postConvert(fromType, id, toType, null);
+}
+
+// модалка выбора даты/времени (datetime-local → формат "YYYY-MM-DDTHH:MM")
+function _showDatetimePicker(fromType, id) {
+  const inner = document.querySelector('#conv-modal > div');
+  // дефолт: +1 час от текущего, округлённый
+  const now = new Date(Date.now() + 60*60*1000);
+  const pad = n => String(n).padStart(2, '0');
+  const def = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}T${pad(now.getHours())}:00`;
+  inner.innerHTML = `
+    <div style="font-size:17px;margin-bottom:12px;">🔔 Когда напомнить?</div>
+    <input type="datetime-local" id="conv-dt" value="${def}"
+      style="width:100%;padding:12px;border-radius:8px;border:1px solid rgba(255,255,255,0.15);
+             background:var(--card,#2a2a2a);color:var(--text);font-size:16px;margin-bottom:12px;">
+    <button onclick="_confirmDatetime('${fromType}', ${id})"
+      style="display:block;width:100%;padding:12px;border:none;border-radius:8px;
+             background:var(--btn,#5b8cff);color:var(--btn-text,#fff);font-size:16px;cursor:pointer;">Создать напоминание</button>
+    <button onclick="closeConvModal()"
+      style="display:block;width:100%;margin-top:8px;padding:10px;border:none;border-radius:8px;
+             background:rgba(255,255,255,0.08);color:var(--text);font-size:15px;cursor:pointer;">Отмена</button>`;
+}
+
+function _confirmDatetime(fromType, id) {
+  const val = document.getElementById('conv-dt').value;  // "YYYY-MM-DDTHH:MM"
+  if (!val) { alert('Укажите дату и время'); return; }
+  _postConvert(fromType, id, 'reminder', val);
+}
+
+async function _postConvert(fromType, id, toType, datetime) {
+  try {
+    const resp = await fetch('/api/convert', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from_type: fromType, id: id, to_type: toType, datetime: datetime }),
+    });
+    const data = await resp.json();
+    closeConvModal();
+    if (!data.ok) {
+      alert('Не удалось перенести: ' + (data.error || 'ошибка'));
+      return;
+    }
+    if (data.warning) alert('Перенесено, но: ' + data.warning);
+    // перерисовать оба затронутых списка
+    _reloadType(fromType);
+    _reloadType(toType);
+  } catch (e) {
+    closeConvModal();
+    alert('Ошибка сети при переносе');
+  }
+}
+
+// перерисовать список нужного типа (имена функций — из существующего кода)
+function _reloadType(t) {
+  try {
+    if (t === 'note' && typeof loadNotes === 'function') loadNotes();
+    else if (t === 'todo' && typeof loadTodos === 'function') loadTodos();
+    else if (t === 'reminder' && typeof loadReminders === 'function') loadReminders();
+  } catch (e) {}
+}
+
 </script>
 </body>
 </html>

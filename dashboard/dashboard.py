@@ -1497,3 +1497,181 @@ async def api_places():
     finally:
         conn.close()
 
+# ─────────────────────────────────────────────────────────────────────────────
+# Перенос записи между типами (заметка ↔ задача ↔ напоминание).
+# Перемещение: создаём в целевом типе, затем удаляем из исходного.
+# АТОМАРНОСТЬ: исходную удаляем ТОЛЬКО после успешного создания цели —
+# иначе при сбое запись потеряется.
+# ─────────────────────────────────────────────────────────────────────────────
+
+class _ConvertBody(_RemBaseModel):
+    from_type: str          # "note" | "todo" | "reminder"
+    id: int
+    to_type: str            # "note" | "todo" | "reminder"
+    datetime: _RemOptional[str] = None   # для to_type="reminder": локальная строка времени
+    list: _RemOptional[str] = None       # для to_type="todo": имя списка (опц.)
+
+
+def _extract_text(from_type: str, rec_id: int) -> str | None:
+    """Достать текст записи из исходного хранилища (без удаления)."""
+    if from_type == "note":
+        notes = _read_json(_NOTES_PATH)
+        if isinstance(notes, list):
+            for n in notes:
+                if isinstance(n, dict) and n.get("id") == rec_id:
+                    return (n.get("text") or "").strip()
+        return None
+    if from_type == "todo":
+        data = _read_json(_TODOS_PATH)
+        owner = str(_ADMIN_USER_ID)
+        user_data = data.get(owner) if isinstance(data, dict) else None
+        if not isinstance(user_data, dict):
+            user_data = data if isinstance(data, dict) else {}
+        for items in user_data.values():
+            if isinstance(items, list):
+                for t in items:
+                    if isinstance(t, dict) and t.get("id") == rec_id:
+                        return (t.get("text") or "").strip()
+        return None
+    if from_type == "reminder":
+        conn = sqlite3.connect(DB_PATH)
+        try:
+            row = conn.execute(
+                "SELECT text FROM reminders WHERE id = ? AND user_id = ?",
+                (rec_id, ADMIN_USER_ID_FOR_REMINDERS),
+            ).fetchone()
+        finally:
+            conn.close()
+        return (row[0] or "").strip() if row else None
+    return None
+
+
+def _delete_source(from_type: str, rec_id: int) -> bool:
+    """Удалить исходную запись. Возвращает True при успехе."""
+    if from_type == "note":
+        notes = _read_json(_NOTES_PATH)
+        if isinstance(notes, list):
+            new = [n for n in notes if not (isinstance(n, dict) and n.get("id") == rec_id)]
+            if len(new) != len(notes):
+                _write_json(_NOTES_PATH, new)
+                return True
+        return False
+    if from_type == "todo":
+        data = _read_json(_TODOS_PATH)
+        if not isinstance(data, dict):
+            return False
+        owner = str(_ADMIN_USER_ID)
+        user_data = data.get(owner)
+        target = user_data if isinstance(user_data, dict) else data
+        removed = False
+        for lst, items in target.items():
+            if isinstance(items, list):
+                new_items = [t for t in items if not (isinstance(t, dict) and t.get("id") == rec_id)]
+                if len(new_items) != len(items):
+                    target[lst] = new_items
+                    removed = True
+        if removed:
+            _write_json(_TODOS_PATH, data)
+        return removed
+    if from_type == "reminder":
+        conn = sqlite3.connect(DB_PATH)
+        try:
+            cur = conn.execute(
+                "DELETE FROM reminders WHERE id = ? AND user_id = ?",
+                (rec_id, ADMIN_USER_ID_FOR_REMINDERS),
+            )
+            conn.commit()
+            return cur.rowcount > 0
+        finally:
+            conn.close()
+    return False
+
+
+def _create_target(to_type: str, text: str, when: str | None, list_name: str | None):
+    """Создать запись в целевом типе. Возвращает (ok, error_or_id)."""
+    if to_type == "note":
+        notes = _read_json(_NOTES_PATH)
+        if not isinstance(notes, list):
+            notes = []
+        nid = max((n.get("id", 0) for n in notes if isinstance(n, dict)), default=0) + 1
+        notes.append({
+            "id": nid, "text": text, "tags": [], "pinned": False,
+            "created_at": datetime.now(MSK).strftime("%Y-%m-%d %H:%M"),
+        })
+        _write_json(_NOTES_PATH, notes)
+        return True, nid
+    if to_type == "todo":
+        data = _read_json(_TODOS_PATH)
+        if not isinstance(data, dict):
+            data = {}
+        owner = str(_ADMIN_USER_ID)
+        # пишем в секцию владельца, если структура с user_key; иначе в плоскую
+        container = data.setdefault(owner, {}) if owner in data else data
+        if not isinstance(container, dict):
+            container = data
+        lname = (list_name or "default").strip() or "default"
+        container.setdefault(lname, [])
+        all_ids = [
+            it.get("id", 0)
+            for cont in (data.get(owner, {}), data) if isinstance(cont, dict)
+            for items in cont.values() if isinstance(items, list)
+            for it in items if isinstance(it, dict)
+        ]
+        tid = max(all_ids, default=0) + 1
+        container[lname].append({
+            "id": tid, "text": text, "done": False,
+            "created_at": datetime.now(MSK).strftime("%Y-%m-%d %H:%M"),
+        })
+        _write_json(_TODOS_PATH, data)
+        return True, tid
+    if to_type == "reminder":
+        if not when:
+            return False, "datetime required for reminder"
+        try:
+            next_ts = _rem_local_to_utc_ts(when)
+        except Exception as e:
+            return False, f"bad datetime: {e}"
+        if next_ts <= int(time.time()):
+            return False, "datetime is in the past"
+        conn = sqlite3.connect(DB_PATH)
+        try:
+            cur = conn.execute(
+                "INSERT INTO reminders ("
+                "chat_id, user_id, thread_id, text, kind, "
+                "interval_seconds, weekday_time_hhmm, next_run_utc_ts, "
+                "enabled, created_at_utc_ts, source"
+                ") VALUES (?, ?, NULL, ?, 'once', NULL, NULL, ?, ?, ?, 'tg')",
+                (ADMIN_CHAT_ID_FOR_REMINDERS, ADMIN_USER_ID_FOR_REMINDERS,
+                 text, next_ts, ENABLED_ACTIVE, int(time.time())),
+            )
+            rid = cur.lastrowid
+            conn.commit()
+        finally:
+            conn.close()
+        return True, rid
+    return False, "unknown to_type"
+
+
+@app.post("/api/convert")
+async def api_convert(body: _ConvertBody):
+    _types = {"note", "todo", "reminder"}
+    if body.from_type not in _types or body.to_type not in _types:
+        return {"ok": False, "error": "bad type"}
+    if body.from_type == body.to_type:
+        return {"ok": False, "error": "same type"}
+
+    text = _extract_text(body.from_type, body.id)
+    if not text:
+        return {"ok": False, "error": "source not found or empty"}
+
+    # 1) создаём цель
+    ok, res = _create_target(body.to_type, text, body.datetime, body.list)
+    if not ok:
+        return {"ok": False, "error": res}
+
+    # 2) только теперь удаляем исходную (атомарность: при сбое выше запись цела)
+    if not _delete_source(body.from_type, body.id):
+        # цель создана, но исходную удалить не вышло — сообщаем, чтобы не было дубля втихую
+        return {"ok": True, "id": res, "warning": "source not deleted (manual cleanup)"}
+
+    return {"ok": True, "id": res}
