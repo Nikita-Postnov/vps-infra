@@ -475,12 +475,21 @@ async def api_notes():
 @app.get("/api/todos")
 async def api_todos():
     data = _read_json(_TODOS_PATH)
+    result = []
     if isinstance(data, dict):
-        result = []
-        for list_name, items in data.items():
+        # Новая структура: {user_key: {list_name: [items]}}.
+        # Берём секцию владельца; fallback на старый формат {list_name: [items]}.
+        owner = str(_ADMIN_USER_ID)
+        user_data = data.get(owner)
+        if not isinstance(user_data, dict):
+            user_data = data
+        for list_name, items in user_data.items():
+            if not isinstance(items, list):
+                continue
             for item in items:
-                item["list"] = list_name
-                result.append(item)
+                if isinstance(item, dict):
+                    item["list"] = list_name
+                    result.append(item)
         return result
     return data if isinstance(data, list) else []
 
