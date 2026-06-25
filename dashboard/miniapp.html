@@ -110,6 +110,7 @@ body {
   padding: 10px; font-size: 14px; margin-bottom: 12px;
   font-family: inherit; resize: vertical;
 }
+.modal textarea { min-height: 180px; line-height: 1.4; }
 .modal input:focus, .modal textarea:focus {
   outline: none; border-color: var(--btn);
 }
@@ -339,7 +340,7 @@ body {
   <div class="modal">
     <h3 id="qc-title">Новый элемент</h3>
     <label for="qc-text">Текст</label>
-    <textarea id="qc-text" rows="3" placeholder="Что записать?"></textarea>
+    <textarea id="qc-text" rows="8" placeholder="Что записать?"></textarea>
     <div id="qc-tags-wrap" style="display:none">
       <label for="qc-tags">Теги (через запятую)</label>
       <input id="qc-tags" type="text" placeholder="пример: работа, важное">
@@ -387,7 +388,7 @@ body {
   <div class="modal">
     <h3 id="modal-title">Новое напоминание</h3>
     <label for="rem-text">Текст</label>
-    <textarea id="rem-text" rows="3" placeholder="Что напомнить?"></textarea>
+    <textarea id="rem-text" rows="8" placeholder="Что напомнить?"></textarea>
     <label for="rem-datetime">Когда (Москва)</label>
     <input id="rem-datetime" type="datetime-local">
 
@@ -694,9 +695,32 @@ async function snoozeTomorrow(id) {
     loadReminders();
   } catch (e) {}
 }
+// Сохраняет позицию прокрутки при перерисовке списка.
+// Список рендерится после await (fetch), поэтому ждём реального изменения
+// содержимого контейнера через MutationObserver, затем возвращаем scrollY.
+function _keepScroll(containerId) {
+  const y = window.scrollY;
+  const el = document.getElementById(containerId);
+  if (!el) return;
+  let restored = false;
+  const restore = () => {
+    if (restored) return;
+    restored = true;
+    window.scrollTo(0, y);
+  };
+  const obs = new MutationObserver(() => {
+    requestAnimationFrame(restore);
+    obs.disconnect();
+  });
+  obs.observe(el, { childList: true, subtree: true });
+  // страховка: если за 1с мутации не было — снять наблюдатель
+  setTimeout(() => { obs.disconnect(); }, 1000);
+}
+
 async function loadReminders() {
   const el = document.getElementById('reminders-list');
-  el.innerHTML = '<div class="loading">Загрузка...</div>';
+  _keepScroll('reminders-list');
+  if (!el.querySelector('.card')) el.innerHTML = '<div class="loading">Загрузка...</div>';
   try {
     const res = await fetch('/api/reminders');
     const data = await res.json();
@@ -899,7 +923,8 @@ function onToggleBdaysCal(checked) {
 // ─────── NOTES ───────
 async function loadNotes() {
   const el = document.getElementById('notes-list');
-  el.innerHTML = '<div class="loading">Загрузка...</div>';
+  _keepScroll('notes-list');
+  if (!el.querySelector('.card')) el.innerHTML = '<div class="loading">Загрузка...</div>';
   try {
     const res = await fetch('/api/notes');
     const data = await res.json();
@@ -1089,7 +1114,8 @@ window.deleteList = deleteList;
 // ─────── TODOS ───────
 async function loadTodos() {
   const el = document.getElementById('todos-list');
-  el.innerHTML = '<div class="loading">Загрузка...</div>';
+  _keepScroll('todos-list');
+  if (!el.querySelector('.card')) el.innerHTML = '<div class="loading">Загрузка...</div>';
   try {
     const res = await fetch('/api/todos');
     const data = await res.json();
