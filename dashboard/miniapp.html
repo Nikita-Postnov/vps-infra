@@ -297,6 +297,7 @@ body {
   <button class="tab" data-tab="checks" onclick="showTab('checks')">📋 Чек-листы<span class="counter" id="checks-count"></span></button>
   <button class="tab" data-tab="calendar" onclick="showTab('calendar')">📅 Календарь</button>
   <button class="tab" data-tab="search" onclick="showTab('search')">🔍 Поиск</button>
+  <button class="tab" data-tab="game" onclick="openGame()">🎮 Игра</button>
 </div>
 
 <div id="reminders-list"><div class="loading">Загрузка...</div></div>
@@ -562,6 +563,18 @@ async function dropCheck(li) {
   await fetch('/api/checks?name=' + encodeURIComponent(cl.name), {method:'DELETE'});
   loadChecks();
 }
+function openGame() {
+  // Игра NP Runner хостится на корне того же туннеля (nginx location /).
+  var url = window.location.origin + '/';
+  try {
+    if (window.Telegram && Telegram.WebApp && Telegram.WebApp.openLink) {
+      Telegram.WebApp.openLink(url);
+      return;
+    }
+  } catch (e) {}
+  window.open(url, '_blank');
+}
+
 function showTab(tab) {
   currentTab = tab;
   document.querySelectorAll('.tab').forEach(t => {
