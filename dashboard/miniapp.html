@@ -773,7 +773,7 @@ async function loadReminders() {
           <button title="Перенести" onclick="convertRecord('reminder',${r.id})">↔️</button>
           <button title="Удалить" onclick="delRem(${r.id})" class="btn-del">🗑️</button>
         </div>
-        <div class="text">${escHtml(r.text)}</div>
+        <div class="text" style="cursor:pointer" onclick='openEditModal(${JSON.stringify({id: r.id, text: r.text, datetime_local: r.datetime_local}).replace(/'/g, "&#39;")})'>${escHtml(r.text)}</div>
         <div class="meta">
           <span class="rem-status ${r.status}">${statusLabel}</span>
           ${dtFmt} · #${r.id} · ${escHtml(r.kind)}
@@ -944,7 +944,7 @@ async function loadNotes() {
       const ed = n.edited_at ? ' · ✏️ ' + n.edited_at.replace('T', ' ').slice(0, 16) : '';
       return `<div class="card">
         <div class="actions"><button onclick="editNote(${n.id})">✏️</button><button onclick="convertRecord('note',${n.id})" title="Перенести">↔️</button><button onclick="delNote(${n.id})" class="btn-del">🗑️</button></div>
-        <div class="text">${escHtml(n.text || '')}</div>
+        <div class="text" style="cursor:pointer" onclick="editNote(${n.id})">${escHtml(n.text || '')}</div>
         ${tags ? '<div class="tags">' + tags + '</div>' : ''}
         <div class="meta">${escHtml(src)} · #${n.id} · ${escHtml(date)}${ed}</div>
       </div>`;
@@ -1136,7 +1136,7 @@ async function loadTodos() {
       return `<div class="card ${pr}"><div class="todo-item ${isDone ? 'done' : ''}">
         <div class="check ${isDone ? 'done' : ''}" onclick="doneTodo(${t.id})"></div>
         <div style="flex:1">
-          <div class="text">${escHtml(text)}</div>
+          <div class="text" style="cursor:pointer" onclick="editTodo(${t.id})">${escHtml(text)}</div>
           <div class="meta"><span class="list-label">${escHtml(t.list || 'default')}</span> · #${t.id}${ed}</div>
         </div>
         <button onclick="editTodo(${t.id})" style="background:none;border:none;font-size:20px;cursor:pointer;padding:4px 6px;">✏️</button>
