@@ -9,3 +9,4 @@ proxychains4.conf
 __pycache__/
 *.pyc
 metrics.json
+*.bak.*
