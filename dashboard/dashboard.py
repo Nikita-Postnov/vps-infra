@@ -843,16 +843,19 @@ async def api_list_rename(name: str, payload: dict):
     data = _read_json(_TODOS_PATH)
     if not isinstance(data, dict):
         return {"ok": False, "error": "todos.json not dict"}
-    if name not in data:
+    cont = _todos_container(data)
+    if name not in cont:
         return {"ok": False, "error": "list not found"}
     if new_name == name:
         return {"ok": True}
-    if new_name in data:
+    if new_name in cont:
         return {"ok": False, "error": "already exists"}
-    new_data = {}
-    for k, v in data.items():
-        new_data[new_name if k == name else k] = v
-    _write_json(_TODOS_PATH, new_data)
+    new_cont = {}
+    for k, v in cont.items():
+        new_cont[new_name if k == name else k] = v
+    cont.clear()
+    cont.update(new_cont)
+    _write_json(_TODOS_PATH, data)
     return {"ok": True}
 
 
@@ -861,18 +864,19 @@ async def api_list_delete(name: str, move_to_default: bool = False):
     data = _read_json(_TODOS_PATH)
     if not isinstance(data, dict):
         return {"ok": False, "error": "todos.json not dict"}
-    if name not in data:
+    cont = _todos_container(data)
+    if name not in cont:
         return {"ok": False, "error": "list not found"}
-    items = data[name] if isinstance(data[name], list) else []
+    items = cont[name] if isinstance(cont[name], list) else []
     deleted_count = len(items)
     moved = 0
     if move_to_default and items:
-        if "default" not in data or not isinstance(data.get("default"), list):
-            data["default"] = []
-        data["default"].extend(items)
+        if "default" not in cont or not isinstance(cont.get("default"), list):
+            cont["default"] = []
+        cont["default"].extend(items)
         moved = len(items)
         deleted_count = 0
-    del data[name]
+    del cont[name]
     _write_json(_TODOS_PATH, data)
     return {"ok": True, "deleted_todos": deleted_count, "moved_to_default": moved}
 
@@ -883,7 +887,7 @@ async def api_todos_lists():
     data = _read_json(_TODOS_PATH)
     if not isinstance(data, dict):
         return ["default"]
-    keys = list(data.keys())
+    keys = list(_todos_container(data).keys())
     if "default" in keys:
         keys.remove("default")
         return ["default"] + keys
