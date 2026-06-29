@@ -53,7 +53,8 @@ done
 echo ""
 echo "=== SMOKE DASHBOARD (pre-push) ==="
 DASH_OK=1
-if python3 /root/dashboard/test_convert.py >/dev/null 2>&1; then
+if python3 /root/dashboard/test_convert.py >/dev/null 2>&1 && \
+   python3 /root/dashboard/test_birthdays.py >/dev/null 2>&1; then
   echo "DASHBOARD OK"
 else
   DASH_OK=0

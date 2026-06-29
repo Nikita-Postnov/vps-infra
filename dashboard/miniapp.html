@@ -296,6 +296,7 @@ body {
   <button class="tab" data-tab="todos" onclick="showTab('todos')">✅ Задачи<span class="counter" id="todos-count"></span></button>
   <button class="tab" data-tab="checks" onclick="showTab('checks')">📋 Чек-листы<span class="counter" id="checks-count"></span></button>
   <button class="tab" data-tab="calendar" onclick="showTab('calendar')">📅 Календарь</button>
+  <button class="tab" data-tab="birthdays" onclick="showTab('birthdays')">🎂 Дни рождения<span class="counter" id="birthdays-count"></span></button>
   <button class="tab" data-tab="search" onclick="showTab('search')">🔍 Поиск</button>
   <button class="tab" data-tab="game" onclick="openGame()">🎮 Игра</button>
 </div>
@@ -304,6 +305,7 @@ body {
 <div id="notes-list" style="display:none"><div class="loading">Загрузка...</div></div>
 <div id="todos-list" style="display:none"><div class="loading">Загрузка...</div></div>
 <div id="checks-list" style="display:none"><div class="loading">Загрузка...</div></div>
+<div id="birthdays-list" style="display:none"><div class="loading">Загрузка...</div></div>
 <div id="search-list" style="display:none">
   <div style="padding:8px 4px;">
     <input id="search-input" type="text" placeholder="Поиск: заметки, задачи, чек-листы, напоминания" oninput="onSearchInput()" style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid #3a3a3a;background:#1e1e1e;color:#eee;font-size:15px;">
@@ -359,6 +361,39 @@ body {
     <div style="display:flex; gap:8px; margin-top:12px; justify-content:flex-end">
       <button onclick="qcClose()">Отмена</button>
       <button class="btn-primary" onclick="qcSave()">Сохранить</button>
+    </div>
+  </div>
+</div>
+
+<div id="bday-overlay" class="modal-overlay">
+  <div class="modal">
+    <h3 id="bday-title">🎂 Новый день рождения</h3>
+    <label for="bday-name">Имя</label>
+    <input id="bday-name" type="text" placeholder="например: Мама" autocomplete="off">
+    <div style="display:flex; gap:8px; margin-top:8px;">
+      <div style="flex:1">
+        <label for="bday-day">День</label>
+        <input id="bday-day" type="number" min="1" max="31" inputmode="numeric" placeholder="ДД">
+      </div>
+      <div style="flex:1">
+        <label for="bday-month">Месяц</label>
+        <select id="bday-month">
+          <option value="1">января</option><option value="2">февраля</option>
+          <option value="3">марта</option><option value="4">апреля</option>
+          <option value="5">мая</option><option value="6">июня</option>
+          <option value="7">июля</option><option value="8">августа</option>
+          <option value="9">сентября</option><option value="10">октября</option>
+          <option value="11">ноября</option><option value="12">декабря</option>
+        </select>
+      </div>
+      <div style="flex:1">
+        <label for="bday-year">Год</label>
+        <input id="bday-year" type="number" min="1900" max="2100" inputmode="numeric" placeholder="—">
+      </div>
+    </div>
+    <div style="display:flex; gap:8px; margin-top:12px; justify-content:flex-end">
+      <button onclick="closeBdayModal()">Отмена</button>
+      <button class="btn-primary" onclick="saveBirthday()">Сохранить</button>
     </div>
   </div>
 </div>
@@ -581,7 +616,7 @@ function showTab(tab) {
   document.querySelectorAll('.tab').forEach(t => {
     t.classList.toggle('active', t.dataset.tab === tab);
   });
-  ['reminders', 'notes', 'todos', 'checks', 'calendar', 'search'].forEach(t => {
+  ['reminders', 'notes', 'todos', 'checks', 'calendar', 'search', 'birthdays'].forEach(t => {
     document.getElementById(t + '-list').style.display =
       tab === t ? '' : 'none';
   });
@@ -593,6 +628,7 @@ function showTab(tab) {
   else if (tab === 'checks') loadChecks();
   else if (tab === 'search') loadSearch();
   else if (tab === 'calendar') loadCalendar();
+  else if (tab === 'birthdays') loadBirthdays();
 }
 
 function toast(msg) {
@@ -739,29 +775,16 @@ async function loadReminders() {
     const res = await fetch('/api/reminders');
     const data = await res.json();
     let items = data.items || [];
-    const showBdays = getShowBirthdays();
-    const totalCount = items.length;
-    const bdayCount = items.filter(r => isBirthdayReminder(r.text)).length;
-    if (!showBdays) {
-      items = items.filter(r => !isBirthdayReminder(r.text));
-    }
+    // ДР вынесены в отдельную вкладку 🎂 — здесь их не показываем
+    items = items.filter(r => !isBirthdayReminder(r.text));
     document.getElementById('reminders-count').textContent =
       items.length ? items.length : '';
 
-    // toolbar: фильтр ДР
-    const toolbar = `<div class="rem-toolbar">
-      <label>
-        <input type="checkbox" id="cb-show-bdays" ${showBdays ? 'checked' : ''}
-          onchange="onToggleBdays(this.checked)">
-        🎂 Показывать ДР${bdayCount ? ` (${bdayCount})` : ''}
-      </label>
-    </div>`;
-
     if (!items.length) {
-      el.innerHTML = toolbar + '<div class="empty">Напоминаний нет</div>';
+      el.innerHTML = '<div class="empty">Напоминаний нет</div>';
       return;
     }
-    el.innerHTML = toolbar + items.map(r => {
+    el.innerHTML = items.map(r => {
       const dt = new Date(r.next_run_utc_ts * 1000);
       const dtFmt = dt.toLocaleString('ru-RU', {
         timeZone: 'Europe/Moscow',
@@ -924,14 +947,140 @@ async function delRem(id) {
 }
 
 
-function onToggleBdays(checked) {
-  setShowBirthdays(checked);
-  loadReminders();
-}
-
 function onToggleBdaysCal(checked) {
   setShowBirthdays(checked);
   renderCalGrid();
+}
+
+// ─────── BIRTHDAYS ───────
+const _BDAY_MONTHS = ['', 'января','февраля','марта','апреля','мая','июня',
+  'июля','августа','сентября','октября','ноября','декабря'];
+let _bdayCache = [];
+let _editingBdayIdx = null;
+
+function _daysUntil(day, month) {
+  const now = new Date();
+  const y = now.getFullYear();
+  let next = new Date(y, month - 1, day);
+  const today = new Date(y, now.getMonth(), now.getDate());
+  if (next < today) next = new Date(y + 1, month - 1, day);
+  return Math.round((next - today) / 86400000);
+}
+
+async function loadBirthdays() {
+  const el = document.getElementById('birthdays-list');
+  _keepScroll('birthdays-list');
+  if (!el.querySelector('.card')) el.innerHTML = '<div class="loading">Загрузка...</div>';
+  try {
+    const res = await fetch('/api/birthdays');
+    const data = await res.json();
+    _bdayCache = Array.isArray(data) ? data : [];
+    document.getElementById('birthdays-count').textContent =
+      _bdayCache.length ? _bdayCache.length : '';
+    renderBirthdays();
+  } catch (e) {
+    el.innerHTML = '<div class="empty">Ошибка загрузки</div>';
+  }
+}
+
+function renderBirthdays() {
+  const el = document.getElementById('birthdays-list');
+  const addBtn = `<div style="padding:4px 4px 10px;">
+    <button class="btn-primary" style="width:100%;padding:10px;border-radius:10px;cursor:pointer;"
+      onclick="openBdayModal()">🎂 Добавить день рождения</button></div>`;
+  if (!_bdayCache.length) {
+    el.innerHTML = addBtn + '<div class="empty">Дней рождения нет</div>';
+    return;
+  }
+  // ближайшие сверху
+  const sorted = _bdayCache.slice().sort((a, b) =>
+    _daysUntil(a.day, a.month) - _daysUntil(b.day, b.month));
+  el.innerHTML = addBtn + sorted.map(b => {
+    const du = _daysUntil(b.day, b.month);
+    const when = du === 0 ? 'сегодня 🎉' : du === 1 ? 'завтра' : `через ${du} дн.`;
+    const dateStr = `${b.day} ${_BDAY_MONTHS[b.month] || ''}`;
+    return `<div class="card">
+      <div class="actions">
+        <button title="Изменить" onclick="editBirthday(${b.idx})">✏️</button>
+        <button title="Удалить" onclick="delBirthday(${b.idx})" class="btn-del">🗑️</button>
+      </div>
+      <div class="text" style="padding-right:0">${escHtml(b.name)}</div>
+      <div class="meta">📅 ${dateStr} · ${when}</div>
+    </div>`;
+  }).join('');
+}
+
+function openBdayModal() {
+  _editingBdayIdx = null;
+  document.getElementById('bday-title').textContent = '🎂 Новый день рождения';
+  document.getElementById('bday-name').value = '';
+  document.getElementById('bday-day').value = '';
+  document.getElementById('bday-month').value = '1';
+  document.getElementById('bday-year').value = '';
+  document.getElementById('bday-overlay').classList.add('show');
+}
+
+function editBirthday(idx) {
+  const b = _bdayCache.find(x => x.idx === idx);
+  if (!b) { toast('Не найдено'); return; }
+  _editingBdayIdx = idx;
+  document.getElementById('bday-title').textContent = '🎂 Изменить';
+  document.getElementById('bday-name').value = b.name || '';
+  document.getElementById('bday-day').value = b.day || '';
+  document.getElementById('bday-month').value = String(b.month || 1);
+  document.getElementById('bday-year').value = b.birth_year || '';
+  document.getElementById('bday-overlay').classList.add('show');
+}
+
+function closeBdayModal() {
+  document.getElementById('bday-overlay').classList.remove('show');
+  _editingBdayIdx = null;
+}
+
+async function saveBirthday() {
+  const name = document.getElementById('bday-name').value.trim();
+  const day = parseInt(document.getElementById('bday-day').value);
+  const month = parseInt(document.getElementById('bday-month').value);
+  const yearRaw = document.getElementById('bday-year').value.trim();
+  const birth_year = yearRaw ? parseInt(yearRaw) : null;
+  if (!name) { toast('Укажи имя'); return; }
+  if (!day || day < 1 || day > 31) { toast('Неверный день'); return; }
+  const payload = { name, day, month, birth_year };
+  try {
+    let res;
+    if (_editingBdayIdx !== null) {
+      res = await fetch(`/api/birthdays/${_editingBdayIdx}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+    } else {
+      res = await fetch('/api/birthdays', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+    }
+    const j = await res.json();
+    if (j.ok) {
+      toast(_editingBdayIdx !== null ? '✅ Изменено' : '✅ Добавлено');
+      closeBdayModal();
+      loadBirthdays();
+    } else {
+      toast('Ошибка: ' + (j.error || 'unknown'));
+    }
+  } catch (e) {
+    toast('Ошибка сети');
+  }
+}
+
+async function delBirthday(idx) {
+  const b = _bdayCache.find(x => x.idx === idx);
+  if (!confirm('Удалить день рождения' + (b ? ` «${b.name}»` : '') + '?')) return;
+  try {
+    const res = await fetch(`/api/birthdays/${idx}`, { method: 'DELETE' });
+    const j = await res.json();
+    if (j.ok) { toast('🗑 Удалено'); loadBirthdays(); }
+    else toast('Ошибка: ' + (j.error || 'unknown'));
+  } catch (e) { toast('Ошибка сети'); }
 }
 
 // ─────── NOTES ───────
