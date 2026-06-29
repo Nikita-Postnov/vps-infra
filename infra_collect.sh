@@ -42,7 +42,7 @@ crontab -l 2>/dev/null | mask > "$REPO/cron/crontab.txt" || true
 
 # dashboard (FastAPI + Mini App)
 mkdir -p "$REPO/dashboard"
-for f in dashboard.py miniapp.html collect_metrics.py; do
+for f in dashboard.py miniapp.html collect_metrics.py test_convert.py; do
   [ -f "/root/dashboard/$f" ] && cp -p "/root/dashboard/$f" "$REPO/dashboard/$f"
 done
 echo "collected $(date -Is)"

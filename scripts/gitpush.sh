@@ -51,7 +51,20 @@ for d in ~/telegram_bot ~/vk_bot /var/www/nprunner; do
 done
 
 echo ""
+echo "=== SMOKE DASHBOARD (pre-push) ==="
+DASH_OK=1
+if python3 /root/dashboard/test_convert.py >/dev/null 2>&1; then
+  echo "DASHBOARD OK"
+else
+  DASH_OK=0
+  echo "DASHBOARD FAILED - vps-infra NOT pushed (fix tests and retry)"
+fi
+echo ""
 echo "=== /root/vps-infra ==="
+if [ "$DASH_OK" -eq 0 ]; then
+  echo "SKIPPED (DASHBOARD smoke failed)"
+  exit 1
+fi
 if [ -x /root/vps-infra/infra_collect.sh ]; then
   bash /root/vps-infra/infra_collect.sh >/dev/null 2>&1  # пересобрать копии (маскирует секреты)
   cd /root/vps-infra || true
