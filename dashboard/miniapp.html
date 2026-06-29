@@ -448,6 +448,7 @@ let editingRemId = null;
 const escHtml = (s) => String(s ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
+const listLabel = (name) => (name || 'default') === 'default' ? 'Обычный' : name;
 async function loadChecks() {
   const el = document.getElementById('checks-list');
   el.innerHTML = '<div class="loading">Загрузка...</div>';
@@ -1035,13 +1036,14 @@ async function openListsManager() {
     const html = lists.map(name => {
       const n = counts[name] || 0;
       const safe = escHtml(name);
+      const safeLabel = escHtml(listLabel(name));
       const isSystem = (name === 'default');
       const delBtn = isSystem ? '<span style="width:34px;display:inline-block;" title="Системный, нельзя удалить"></span>' :
         `<button class="lm-del" data-name="${safe}" data-count="${n}" style="background:none;border:none;font-size:20px;cursor:pointer;padding:4px 6px;color:#ff6b6b;">🗑️</button>`;
       const sysLabel = isSystem ? ' <span style="font-size:10px;color:var(--hint);">· системный</span>' : '';
       return `<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,0.08);">
         <div style="flex:1;">
-          <div>${safe}${sysLabel}</div>
+          <div>${safeLabel}${sysLabel}</div>
           <div style="font-size:11px;color:var(--hint);">${n} задач</div>
         </div>
         <button class="lm-rename" data-name="${safe}" style="background:none;border:none;font-size:20px;cursor:pointer;padding:4px 6px;">✏️</button>
@@ -1149,8 +1151,8 @@ async function loadTodos() {
       return `<div class="card ${pr}"><div class="todo-item ${isDone ? 'done' : ''}">
         <div class="check ${isDone ? 'done' : ''}" onclick="doneTodo(${t.id})"></div>
         <div style="flex:1">
-          <div class="text" style="cursor:pointer" onclick="editTodo(${t.id})">${escHtml(text)}</div>
-          <div class="meta"><span class="list-label">${escHtml(t.list || 'default')}</span> · #${t.id}${ed}</div>
+          <div class="text" style="cursor:pointer;padding-right:0" onclick="editTodo(${t.id})">${escHtml(text)}</div>
+          <div class="meta"><span class="list-label">${escHtml(listLabel(t.list))}</span> · #${t.id}${ed}</div>
         </div>
         <button onclick="editTodo(${t.id})" style="background:none;border:none;font-size:20px;cursor:pointer;padding:4px 6px;">✏️</button>
         <button onclick="convertRecord('todo',${t.id})" title="Перенести" style="background:none;border:none;font-size:20px;cursor:pointer;padding:4px 6px;">↔️</button>
