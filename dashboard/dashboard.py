@@ -472,6 +472,20 @@ async def api_notes():
     return []
 
 
+def _todos_container(data):
+    """Единый owner-keyed контейнер todo. {owner:{list:[...]}} либо легаси-плоский {list:[...]}."""
+    owner = str(_ADMIN_USER_ID)
+    if not isinstance(data, dict):
+        return {}
+    if isinstance(data.get(owner), dict):
+        return data[owner]
+    # легаси-плоский с данными → возвращаем как есть
+    if any(isinstance(v, list) for v in data.values()):
+        return data
+    # пусто → создаём owner-keyed
+    return data.setdefault(owner, {})
+
+
 @app.get("/api/todos")
 async def api_todos():
     data = _read_json(_TODOS_PATH)
@@ -887,8 +901,9 @@ async def api_todo_update(todo_id: int, payload: dict):
     data = _read_json(_TODOS_PATH)
     if not isinstance(data, dict):
         return {"ok": False, "error": "todos.json not dict"}
+    cont = _todos_container(data)
     found_list, found_idx, found_todo = None, None, None
-    for list_name, items in data.items():
+    for list_name, items in cont.items():
         if not isinstance(items, list):
             continue
         for i, item in enumerate(items):
@@ -902,12 +917,12 @@ async def api_todo_update(todo_id: int, payload: dict):
     found_todo["text"] = text
     found_todo["edited_at"] = _dt.now().strftime("%Y-%m-%dT%H:%M:%S")
     if new_list == found_list:
-        data[found_list][found_idx] = found_todo
+        cont[found_list][found_idx] = found_todo
     else:
-        del data[found_list][found_idx]
-        if new_list not in data:
-            data[new_list] = []
-        data[new_list].append(found_todo)
+        del cont[found_list][found_idx]
+        if new_list not in cont:
+            cont[new_list] = []
+        cont[new_list].append(found_todo)
     _write_json(_TODOS_PATH, data)
     return {"ok": True, "id": todo_id, "old_list": found_list, "new_list": new_list}
 
@@ -922,12 +937,13 @@ async def api_todos_create(body: dict):
     data = _read_json(_TODOS_PATH)
     if not isinstance(data, dict):
         data = {}
-    if list_name not in data:
-        data[list_name] = []
+    cont = _todos_container(data)
+    if list_name not in cont:
+        cont[list_name] = []
 
     all_ids = [
         item.get("id", 0)
-        for items in data.values() if isinstance(items, list)
+        for items in cont.values() if isinstance(items, list)
         for item in items if isinstance(item, dict)
     ]
     next_id = max(all_ids, default=0) + 1
@@ -938,7 +954,7 @@ async def api_todos_create(body: dict):
         "done": False,
         "created_at": datetime.now(MSK).strftime("%Y-%m-%d %H:%M"),
     }
-    data[list_name].append(item)
+    cont[list_name].append(item)
     _write_json(_TODOS_PATH, data)
     return {"ok": True, "id": next_id, "list": list_name}
 
@@ -947,22 +963,31 @@ async def api_todos_create(body: dict):
 @app.post("/api/todo_done/{todo_id}")
 async def api_todo_done(todo_id: int):
     data = _read_json(_TODOS_PATH)
-    if isinstance(data, dict):
-        for list_name, items in data.items():
-            for item in items:
-                if item.get("id") == todo_id:
-                    item["done"] = True
-                    _write_json(_TODOS_PATH, data)
-                    return {"ok": True}
+    cont = _todos_container(data)
+    for list_name, items in cont.items():
+        if not isinstance(items, list):
+            continue
+        for item in items:
+            if isinstance(item, dict) and item.get("id") == todo_id:
+                item["done"] = not item.get("done", False)
+                _write_json(_TODOS_PATH, data)
+                return {"ok": True}
     return {"ok": False}
 
 
 @app.delete("/api/todo/{todo_id}")
 async def api_todo_delete(todo_id: int):
     data = _read_json(_TODOS_PATH)
-    if isinstance(data, dict):
-        for list_name, items in data.items():
-            data[list_name] = [i for i in items if i.get("id") != todo_id]
+    cont = _todos_container(data)
+    changed = False
+    for list_name, items in list(cont.items()):
+        if not isinstance(items, list):
+            continue
+        new_items = [i for i in items if not (isinstance(i, dict) and i.get("id") == todo_id)]
+        if len(new_items) != len(items):
+            cont[list_name] = new_items
+            changed = True
+    if changed:
         _write_json(_TODOS_PATH, data)
         return {"ok": True}
     return {"ok": False}
