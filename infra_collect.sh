@@ -8,6 +8,7 @@ INFRA_SCRIPTS=(
   bot_exporter.py cleanup_backups.py cleanup.sh cross_monitor.sh
   diagnose_all.sh geocode_cache_purge.sh gitpush.sh monitor.sh
   safe-deploy.sh smoke_test.sh tunnel_url.sh weekly_report.sh
+  cleanup_baks.sh
 )
 UNITS=(united_bot vk_bot cross_monitor alert_monitor bot_exporter)
 
