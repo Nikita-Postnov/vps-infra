@@ -1701,3 +1701,134 @@ async def api_convert(body: _ConvertBody):
         return {"ok": True, "id": res, "warning": "source not deleted (manual cleanup)"}
 
     return {"ok": True, "id": res}
+
+
+# ───────────────────────── Дни рождения (CRUD) ─────────────────────────
+# Работает ТОЛЬКО с birthdays.json — авто-рассылка (бот, check_birthdays_daily)
+# читает тот же файл и подхватит изменения. Shared с VK: читаем весь файл,
+# меняем только записи владельца, чужие не трогаем.
+_BDAY_PATH = "/root/telegram_bot/Data/birthdays.json"
+_MONTHS_RU_GEN = {
+    1: "января", 2: "февраля",
+    3: "марта", 4: "апреля",
+    5: "мая", 6: "июня", 7: "июля",
+    8: "августа", 9: "сентября",
+    10: "октября", 11: "ноября",
+    12: "декабря",
+}
+_DAYS_IN_MONTH = {1:31,2:29,3:31,4:30,5:31,6:30,7:31,8:31,9:30,10:31,11:30,12:31}
+
+
+def _read_birthdays():
+    try:
+        data = _mjson.loads(Path(_BDAY_PATH).read_text(encoding="utf-8"))
+        return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+
+def _write_birthdays(data):
+    Path(_BDAY_PATH).write_text(
+        _mjson.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def _owner_bday_context(data):
+    for b in data:
+        if isinstance(b, dict) and b.get("user_id") == _ADMIN_USER_ID:
+            return b.get("chat_id"), b.get("thread_id")
+    return ADMIN_CHAT_ID_FOR_REMINDERS, None
+
+
+def _bday_reminder_text(name, day, month, birth_year=None):
+    return "\U0001f382 День рождения: " + f"{name} — {day} " + _MONTHS_RU_GEN.get(month, "")
+
+
+def _owner_bday_indices(data):
+    return [i for i, b in enumerate(data)
+            if isinstance(b, dict) and b.get("user_id") == _ADMIN_USER_ID]
+
+
+def _validate_bday(name, day, month, birth_year):
+    name = (name or "").strip()
+    if not name:
+        return None, "empty name"
+    try:
+        day = int(day); month = int(month)
+    except (TypeError, ValueError):
+        return None, "day/month must be int"
+    if not (1 <= month <= 12):
+        return None, "month out of range"
+    if not (1 <= day <= _DAYS_IN_MONTH.get(month, 31)):
+        return None, "day out of range for month"
+    by = None
+    if birth_year not in (None, "", 0):
+        try:
+            by = int(birth_year)
+        except (TypeError, ValueError):
+            return None, "birth_year must be int"
+        if not (1900 <= by <= 2100):
+            return None, "birth_year out of range"
+    return {"name": name, "day": day, "month": month, "birth_year": by}, None
+
+
+@app.get("/api/birthdays")
+async def api_birthdays_list():
+    data = _read_birthdays()
+    out = []
+    for oi, fi in enumerate(_owner_bday_indices(data)):
+        b = data[fi]
+        out.append({"idx": oi, "name": b.get("name", ""), "day": b.get("day"),
+                    "month": b.get("month"), "birth_year": b.get("birth_year")})
+    out.sort(key=lambda x: (x["month"] or 0, x["day"] or 0))
+    return out
+
+
+@app.post("/api/birthdays")
+async def api_birthday_create(body: dict):
+    entry, err = _validate_bday(body.get("name"), body.get("day"),
+                                body.get("month"), body.get("birth_year"))
+    if err:
+        return {"ok": False, "error": err}
+    data = _read_birthdays()
+    chat_id, thread_id = _owner_bday_context(data)
+    entry.update({
+        "reminder_text": _bday_reminder_text(entry["name"], entry["day"],
+                                             entry["month"], entry["birth_year"]),
+        "chat_id": chat_id, "thread_id": thread_id, "user_id": _ADMIN_USER_ID,
+    })
+    data.append(entry)
+    _write_birthdays(data)
+    return {"ok": True}
+
+
+@app.put("/api/birthdays/{idx}")
+async def api_birthday_update(idx: int, payload: dict):
+    data = _read_birthdays()
+    owner = _owner_bday_indices(data)
+    if not (0 <= idx < len(owner)):
+        return {"ok": False, "error": "not found"}
+    cur = data[owner[idx]]
+    entry, err = _validate_bday(payload.get("name", cur.get("name")),
+                                payload.get("day", cur.get("day")),
+                                payload.get("month", cur.get("month")),
+                                payload.get("birth_year", cur.get("birth_year")))
+    if err:
+        return {"ok": False, "error": err}
+    cur["name"] = entry["name"]; cur["day"] = entry["day"]
+    cur["month"] = entry["month"]; cur["birth_year"] = entry["birth_year"]
+    cur["reminder_text"] = _bday_reminder_text(entry["name"], entry["day"],
+                                               entry["month"], entry["birth_year"])
+    cur["user_id"] = _ADMIN_USER_ID
+    _write_birthdays(data)
+    return {"ok": True}
+
+
+@app.delete("/api/birthdays/{idx}")
+async def api_birthday_delete(idx: int):
+    data = _read_birthdays()
+    owner = _owner_bday_indices(data)
+    if not (0 <= idx < len(owner)):
+        return {"ok": False, "error": "not found"}
+    del data[owner[idx]]
+    _write_birthdays(data)
+    return {"ok": True}
