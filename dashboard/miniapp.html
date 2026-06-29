@@ -351,7 +351,7 @@ body {
     <div id="qc-list-wrap" style="display:none">
       <label for="qc-list">Список</label>
       <select id="qc-list">
-        <option value="default">default</option>
+        <option value="default">Обычный</option>
         <option value="главный">главный</option>
         <option value="работа">работа</option>
         <option value="__custom">Свой…</option>
@@ -698,7 +698,7 @@ function renderSearch(d) {
   }
   if (d.todos.length) {
     html += _grp('✅ Задачи (' + d.todos.length + ')');
-    html += d.todos.map(it => '<div class="card"><div class="text">' + (it.done ? '✅ ' : '☐ ') + _hl(it.text, q) + '</div><div class="meta">' + escHtml(it.list || '') + '</div></div>').join('');
+    html += d.todos.map(it => '<div class="card"><div class="text">' + (it.done ? '✅ ' : '☐ ') + _hl(it.text, q) + '</div><div class="meta">' + escHtml(listLabel(it.list)) + '</div></div>').join('');
   }
   if (d.checks.length) {
     html += _grp('📋 Чек-листы (' + d.checks.length + ')');
@@ -1165,7 +1165,7 @@ async function editTodo(id) {
   if (!found) {
     // добавить option если нет в списке
     const opt = document.createElement('option');
-    opt.value = cur; opt.textContent = cur;
+    opt.value = cur; opt.textContent = listLabel(cur);
     sel.insertBefore(opt, sel.firstChild);
     sel.selectedIndex = 0;
   }
