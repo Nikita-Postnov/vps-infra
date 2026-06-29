@@ -1606,7 +1606,8 @@ def _create_target(to_type: str, text: str, when: str | None, list_name: str | N
             data = {}
         owner = str(_ADMIN_USER_ID)
         # пишем в секцию владельца, если структура с user_key; иначе в плоскую
-        container = data.setdefault(owner, {}) if owner in data else data
+        is_legacy_flat = owner not in data and any(isinstance(v, list) for v in data.values())
+        container = data if is_legacy_flat else data.setdefault(owner, {})
         if not isinstance(container, dict):
             container = data
         lname = (list_name or "default").strip() or "default"
