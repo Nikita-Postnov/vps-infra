@@ -955,6 +955,7 @@ async function pauseRem(id) {
 }
 
 async function skipRem(id) {
+  if (!confirm('Пропустить ближайшее срабатывание?')) return;
   try {
     const res = await fetch(`/api/reminders/${id}/skip`, { method: 'POST' });
     const j = await res.json();
