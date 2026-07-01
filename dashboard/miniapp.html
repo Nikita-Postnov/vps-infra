@@ -1279,7 +1279,7 @@ async function deleteList(name, count) {
     <div style="padding:14px;background:rgba(255,107,107,0.08);border-radius:8px;">
       <div style="margin-bottom:12px;">Список "<b>${safe}</b>" содержит <b>${count}</b> задач. Что сделать?</div>
       <div style="display:flex;flex-direction:column;gap:8px;">
-        <button id="lm-move-default" style="${btnStyle}">📤 Переместить задачи в default и удалить список</button>
+        <button id="lm-move-default" style="${btnStyle}">📤 Переместить задачи в Обычный и удалить список</button>
         <button id="lm-delete-with-tasks" style="${btnStyle}color:#ff6b6b;">🗑️ Удалить список вместе с задачами</button>
         <button id="lm-cancel" style="${btnStyle}">Аннулировать</button>
       </div>
@@ -1776,7 +1776,7 @@ function escCal(s) {
       for (const name of (lists || ['default'])) {
         const opt = document.createElement('option');
         opt.value = name;
-        opt.textContent = name;
+        opt.textContent = listLabel(name);
         sel.appendChild(opt);
       }
       const custom = document.createElement('option');
