@@ -48,7 +48,8 @@ body {
   padding: 4px 6px; font-size: 20px; cursor: pointer; line-height: 1;
 }
 .card .actions button:hover { background: rgba(255,255,255,0.08); border-radius: 6px; }
-.card .actions button.btn-del { color: #ff6b6b; }
+.card .actions button.btn-del { /* dimmed delete */ color: #ff6b6b; opacity: 0.4; filter: grayscale(0.5); transition: opacity .12s, filter .12s; }
+.card .actions button.btn-del:hover, .card .actions button.btn-del:active { opacity: 1; filter: none; }
 .rem-snooze { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
 .rem-snooze button {
   background: rgba(255,255,255,0.06); border: none; color: var(--text);
