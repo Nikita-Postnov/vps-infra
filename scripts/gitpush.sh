@@ -57,7 +57,8 @@ if python3 /root/dashboard/test_convert.py >/dev/null 2>&1 && \
    python3 /root/dashboard/test_birthdays.py >/dev/null 2>&1 && \
    python3 /root/dashboard/test_rrule.py >/dev/null 2>&1 && \
    python3 /root/dashboard/test_recurring_insert.py >/dev/null 2>&1 && \
-   python3 /root/dashboard/test_occurrences.py >/dev/null 2>&1; then
+   python3 /root/dashboard/test_occurrences.py >/dev/null 2>&1 && \
+   python3 /root/dashboard/test_skip.py >/dev/null 2>&1; then
   echo "DASHBOARD OK"
 else
   DASH_OK=0
