@@ -484,6 +484,19 @@ if (tg) { tg.ready(); tg.expand(); }
 let currentTab = 'reminders';
 let editingRemId = null;
 
+const KIND_LABELS = {
+
+  once:'разовое', every:'интервал', weekdays:'по будням',
+
+  weekly:'еженедельно', multi_weekly:'по дням недели',
+
+  monthly:'ежемесячно', yearly:'ежегодно', cron:'расписание', geo:'по месту'
+
+};
+
+const kindLabel = k => KIND_LABELS[k] || k;
+
+
 const escHtml = (s) => String(s ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -817,7 +830,7 @@ async function loadReminders() {
         <div class="text" style="cursor:pointer" onclick='openEditModal(${JSON.stringify({id: r.id, text: r.text, datetime_local: r.datetime_local}).replace(/'/g, "&#39;")})'>${escHtml(r.text)}</div>
         <div class="meta">
           <span class="rem-status ${r.status}">${statusLabel}</span>
-          ${dtFmt} · #${r.id} · ${escHtml(r.kind)}${(r.next_runs && r.next_runs.length) ? `<div class="rem-nextruns" style="margin-top:4px;font-size:12px;opacity:0.6;">🔁 след.: ${r.next_runs.map(escHtml).join(' · ')}</div>` : ''}
+          ${dtFmt} · #${r.id} · ${escHtml(kindLabel(r.kind))}${(r.next_runs && r.next_runs.length) ? `<div class="rem-nextruns" style="margin-top:4px;font-size:12px;opacity:0.6;">🔁 след.: ${r.next_runs.map(escHtml).join(' · ')}</div>` : ''}
         </div>
         ${snoozeBtns ? `<div class="rem-snooze">${snoozeBtns}</div>` : ''}
       </div>`;
