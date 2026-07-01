@@ -817,7 +817,7 @@ async function loadReminders() {
         <div class="text" style="cursor:pointer" onclick='openEditModal(${JSON.stringify({id: r.id, text: r.text, datetime_local: r.datetime_local}).replace(/'/g, "&#39;")})'>${escHtml(r.text)}</div>
         <div class="meta">
           <span class="rem-status ${r.status}">${statusLabel}</span>
-          ${dtFmt} · #${r.id} · ${escHtml(r.kind)}
+          ${dtFmt} · #${r.id} · ${escHtml(r.kind)}${(r.next_runs && r.next_runs.length) ? `<div class="rem-nextruns" style="margin-top:4px;font-size:12px;opacity:0.6;">🔁 след.: ${r.next_runs.map(escHtml).join(' · ')}</div>` : ''}
         </div>
         ${snoozeBtns ? `<div class="rem-snooze">${snoozeBtns}</div>` : ''}
       </div>`;

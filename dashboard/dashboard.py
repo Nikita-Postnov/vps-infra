@@ -1288,6 +1288,15 @@ def _rem_row_to_dict(row) -> dict:
         status = "paused"
     else:
         status = "disabled"
+    _nr = []
+    _kind = row["kind"]
+    if _kind and _kind != "once" and row["weekday_time_hhmm"]:
+        try:
+            _RU_MON = ["янв","фев","мар","апр","май","июн","июл","авг","сен","окт","ноя","дек"]
+            _occ = _rr.next_occurrences(_kind, row["weekday_time_hhmm"], 3)
+            _nr = [f"{d.day} {_RU_MON[d.month-1]} {d.strftime('%H:%M')}" for d in _occ]
+        except Exception:
+            _nr = []
     return {
         "id": row["id"],
         "text": row["text"],
@@ -1296,6 +1305,7 @@ def _rem_row_to_dict(row) -> dict:
         "datetime_iso": dt_local.isoformat(),
         "next_run_utc_ts": next_ts,
         "status": status,
+        "next_runs": _nr,
         "enabled": enabled,
         "interval_seconds": row["interval_seconds"],
         "geo_lat": row["geo_lat"] if "geo_lat" in row.keys() else None,
