@@ -495,6 +495,15 @@ const KIND_LABELS = {
 };
 
 const kindLabel = k => KIND_LABELS[k] || k;
+function recurLabel(kind, spec) {
+  if (kind === 'multi_weekly' && spec) {
+    const head = String(spec).split('|')[0];
+    const days = head.split(',').filter(x => x !== '');
+    const set = new Set(days.map(Number));
+    if (set.size === 7 && [0,1,2,3,4,5,6].every(d => set.has(d))) return 'ежедневно';
+  }
+  return kindLabel(kind);
+}
 
 
 const escHtml = (s) => String(s ?? '')
@@ -834,7 +843,7 @@ async function loadReminders() {
         <div class="text" style="cursor:pointer" onclick='openEditModal(${JSON.stringify({id: r.id, text: r.text, datetime_local: r.datetime_local}).replace(/'/g, "&#39;")})'>${escHtml(r.text)}</div>
         <div class="meta">
           <span class="rem-status ${r.status}">${statusLabel}</span>
-          ${dtFmt} · #${r.id} · ${escHtml(kindLabel(r.kind))}${(r.next_runs && r.next_runs.length) ? `<div class="rem-nextruns" style="margin-top:4px;font-size:12px;opacity:0.6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;">🔁 след.: ${r.next_runs.map(escHtml).join(' · ')}</div>` : ''}
+          ${dtFmt} · #${r.id} · ${escHtml(recurLabel(r.kind, r.weekday_time_hhmm))}${(r.next_runs && r.next_runs.length) ? `<div class="rem-nextruns" style="margin-top:4px;font-size:12px;opacity:0.6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;">🔁 след.: ${r.next_runs.map(escHtml).join(' · ')}</div>` : ''}
         </div>
         ${snoozeBtns ? `<div class="rem-snooze">${snoozeBtns}</div>` : ''}
       </div>`;
@@ -2020,6 +2029,7 @@ function recurringFieldsHTML(prefix) {
   return `
     <label for="${prefix}-kind">Повторение</label>
     <select id="${prefix}-kind" onchange="onRecurringKindChange('${prefix}')">
+      <option value="daily">Ежедневно</option>
       <option value="yearly">Ежегодно</option>
       <option value="monthly">Ежемесячно</option>
       <option value="weekly">Еженедельно</option>
@@ -2051,7 +2061,7 @@ function recurringFieldsHTML(prefix) {
 function onRecurringKindChange(prefix) {
   const kind = document.getElementById(prefix+'-kind').value;
   const map = {yearly:'yearly', monthly:'monthly', weekly:'weekly',
-               multi_weekly:'multi', weekdays:null};
+               multi_weekly:'multi', weekdays:null, daily:null};
   document.getElementById(prefix+'-f-yearly').style.display = 'none';
   document.getElementById(prefix+'-f-monthly').style.display = 'none';
   document.getElementById(prefix+'-f-weekly').style.display = 'none';
@@ -2069,7 +2079,10 @@ function readRecurring(prefix) {
   const hhmm = document.getElementById(prefix+'-time').value;
   if (!/^([01]?\d|2[0-3]):[0-5]\d$/.test(hhmm)) { alert('Укажите время'); return null; }
   const out = {kind, hhmm};
-  if (kind === 'yearly') {
+  if (kind === 'daily') {
+    out.kind = 'multi_weekly';
+    out.weekdays = [0,1,2,3,4,5,6];
+  } else if (kind === 'yearly') {
     const d = parseInt(document.getElementById(prefix+'-y-day').value,10);
     const m = parseInt(document.getElementById(prefix+'-y-month').value,10);
     if (!(d>=1&&d<=31)) { alert('Укажите день (1–31)'); return null; }
