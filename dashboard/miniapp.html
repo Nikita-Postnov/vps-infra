@@ -365,6 +365,9 @@ body {
   </div>
 </div>
 
+<div id="rec-overlay" class="modal-overlay">
+  <div class="modal"></div>
+</div>
 <div id="bday-overlay" class="modal-overlay">
   <div class="modal">
     <h3 id="bday-title">🎂 Новый день рождения</h3>
@@ -427,6 +430,7 @@ body {
     <textarea id="rem-text" rows="8" placeholder="Что напомнить?"></textarea>
     <label for="rem-datetime">Когда (Москва)</label>
     <input id="rem-datetime" type="datetime-local">
+    <button type="button" onclick="closeRemModalToRecurring()" style="margin-top:8px;background:rgba(255,255,255,0.08);color:var(--text);border:none;padding:8px 12px;border-radius:8px;cursor:pointer;font-size:14px;">🔁 Сделать повторяющимся…</button>
 
       <div id="edit-geo-section" style="margin-top:14px;border-top:1px solid var(--sep,#444);padding-top:12px;">
         <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:normal;">
@@ -1933,24 +1937,6 @@ function doConvert(fromType, id, toType) {
 }
 
 // модалка выбора даты/времени (datetime-local → формат "YYYY-MM-DDTHH:MM")
-function _showDatetimePicker(fromType, id) {
-  const inner = document.querySelector('#conv-modal > div');
-  // дефолт: +1 час от текущего, округлённый
-  const now = new Date(Date.now() + 60*60*1000);
-  const pad = n => String(n).padStart(2, '0');
-  const def = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}T${pad(now.getHours())}:00`;
-  inner.innerHTML = `
-    <div style="font-size:17px;margin-bottom:12px;">🔔 Когда напомнить?</div>
-    <input type="datetime-local" id="conv-dt" value="${def}"
-      style="width:100%;padding:12px;border-radius:8px;border:1px solid rgba(255,255,255,0.15);
-             background:var(--card,#2a2a2a);color:var(--text);font-size:16px;margin-bottom:12px;">
-    <button onclick="_confirmDatetime('${fromType}', ${id})"
-      style="display:block;width:100%;padding:12px;border:none;border-radius:8px;
-             background:var(--btn,#5b8cff);color:var(--btn-text,#fff);font-size:16px;cursor:pointer;">Создать напоминание</button>
-    <button onclick="closeConvModal()"
-      style="display:block;width:100%;margin-top:8px;padding:10px;border:none;border-radius:8px;
-             background:rgba(255,255,255,0.08);color:var(--text);font-size:15px;cursor:pointer;">Отмена</button>`;
-}
 
 function _confirmDatetime(fromType, id) {
   const val = document.getElementById('conv-dt').value;  // "YYYY-MM-DDTHH:MM"
@@ -1988,6 +1974,195 @@ function _reloadType(t) {
     else if (t === 'todo' && typeof loadTodos === 'function') loadTodos();
     else if (t === 'reminder' && typeof loadReminders === 'function') loadReminders();
   } catch (e) {}
+}
+
+
+// ===== recurring reminders (injected) =====
+// ─────────────── Повторяющиеся напоминания (recurring) ───────────────
+// Общий конструктор полей: тип повторения + условные поля + время.
+// prefix — чтобы id не конфликтовали между модалками (Напоминания / convert).
+const _REC_WD = ['Пн','Вт','Ср','Чт','Пт','Сб','Вс']; // индекс = 0..6 (как в боте)
+const _REC_MONTHS = ['января','февраля','марта','апреля','мая','июня','июля',
+  'августа','сентября','октября','ноября','декабря'];
+
+function recurringFieldsHTML(prefix) {
+  const mopts = _REC_MONTHS.map((m,i)=>`<option value="${i+1}">${m}</option>`).join('');
+  const wopts = _REC_WD.map((w,i)=>`<option value="${i}">${w}</option>`).join('');
+  const wchecks = _REC_WD.map((w,i)=>
+    `<label style="display:inline-flex;align-items:center;gap:4px;margin:2px 6px 2px 0;font-weight:normal;">
+       <input type="checkbox" class="${prefix}-mwd" value="${i}" style="width:auto;margin:0;">${w}</label>`).join('');
+  return `
+    <label for="${prefix}-kind">Повторение</label>
+    <select id="${prefix}-kind" onchange="onRecurringKindChange('${prefix}')">
+      <option value="yearly">Ежегодно</option>
+      <option value="monthly">Ежемесячно</option>
+      <option value="weekly">Еженедельно</option>
+      <option value="multi_weekly">Несколько дней недели</option>
+      <option value="weekdays">По будням (Пн–Пт)</option>
+    </select>
+    <div id="${prefix}-f-yearly" class="${prefix}-fields" style="display:flex;gap:8px;margin-top:8px;">
+      <div style="flex:1"><label>День</label>
+        <input id="${prefix}-y-day" type="number" min="1" max="31" inputmode="numeric" placeholder="ДД"></div>
+      <div style="flex:2"><label>Месяц</label>
+        <select id="${prefix}-y-month">${mopts}</select></div>
+    </div>
+    <div id="${prefix}-f-monthly" class="${prefix}-fields" style="display:none;margin-top:8px;">
+      <label>Число месяца</label>
+      <input id="${prefix}-m-day" type="number" min="1" max="31" inputmode="numeric" placeholder="1–31">
+    </div>
+    <div id="${prefix}-f-weekly" class="${prefix}-fields" style="display:none;margin-top:8px;">
+      <label>День недели</label>
+      <select id="${prefix}-w-day">${wopts}</select>
+    </div>
+    <div id="${prefix}-f-multi" class="${prefix}-fields" style="display:none;margin-top:8px;">
+      <label>Дни недели</label>
+      <div>${wchecks}</div>
+    </div>
+    <label style="margin-top:10px;">Время (Москва)</label>
+    <input id="${prefix}-time" type="time" value="09:00">`;
+}
+
+function onRecurringKindChange(prefix) {
+  const kind = document.getElementById(prefix+'-kind').value;
+  const map = {yearly:'yearly', monthly:'monthly', weekly:'weekly',
+               multi_weekly:'multi', weekdays:null};
+  document.getElementById(prefix+'-f-yearly').style.display = 'none';
+  document.getElementById(prefix+'-f-monthly').style.display = 'none';
+  document.getElementById(prefix+'-f-weekly').style.display = 'none';
+  document.getElementById(prefix+'-f-multi').style.display = 'none';
+  const show = map[kind];
+  if (show === 'yearly') document.getElementById(prefix+'-f-yearly').style.display = 'flex';
+  else if (show === 'monthly') document.getElementById(prefix+'-f-monthly').style.display = 'block';
+  else if (show === 'weekly') document.getElementById(prefix+'-f-weekly').style.display = 'block';
+  else if (show === 'multi') document.getElementById(prefix+'-f-multi').style.display = 'block';
+}
+
+// Читает поля → {kind, hhmm, ...} или null (с alert при ошибке).
+function readRecurring(prefix) {
+  const kind = document.getElementById(prefix+'-kind').value;
+  const hhmm = document.getElementById(prefix+'-time').value;
+  if (!/^([01]?\d|2[0-3]):[0-5]\d$/.test(hhmm)) { alert('Укажите время'); return null; }
+  const out = {kind, hhmm};
+  if (kind === 'yearly') {
+    const d = parseInt(document.getElementById(prefix+'-y-day').value,10);
+    const m = parseInt(document.getElementById(prefix+'-y-month').value,10);
+    if (!(d>=1&&d<=31)) { alert('Укажите день (1–31)'); return null; }
+    out.day = d; out.month = m;
+  } else if (kind === 'monthly') {
+    const d = parseInt(document.getElementById(prefix+'-m-day').value,10);
+    if (!(d>=1&&d<=31)) { alert('Укажите число месяца (1–31)'); return null; }
+    out.day = d;
+  } else if (kind === 'weekly') {
+    out.weekday = parseInt(document.getElementById(prefix+'-w-day').value,10);
+  } else if (kind === 'multi_weekly') {
+    const wd = Array.from(document.querySelectorAll('.'+prefix+'-mwd:checked')).map(c=>parseInt(c.value,10));
+    if (!wd.length) { alert('Выберите хотя бы один день'); return null; }
+    out.weekdays = wd.sort((a,b)=>a-b);
+  }
+  return out;
+}
+
+// ── Модалка «повторяющееся напоминание» (вкладка Напоминания) ──
+function openRecurringModal() {
+  const inner = document.querySelector('#rec-overlay > div');
+  inner.innerHTML = `
+    <h3>🔁 Повторяющееся напоминание</h3>
+    <label for="rec-text">Текст</label>
+    <textarea id="rec-text" rows="4" placeholder="Что напомнить?"></textarea>
+    ${recurringFieldsHTML('rec')}
+    <div style="display:flex; gap:8px; margin-top:12px; justify-content:flex-end">
+      <button onclick="closeRecurringModal()">Отмена</button>
+      <button class="btn-primary" onclick="saveRecurring()">Создать</button>
+    </div>`;
+  document.getElementById('rec-overlay').style.display = 'flex';
+}
+function closeRecurringModal() {
+  document.getElementById('rec-overlay').style.display = 'none';
+}
+async function saveRecurring() {
+  const text = (document.getElementById('rec-text').value || '').trim();
+  if (!text) { alert('Введите текст'); return; }
+  const rec = readRecurring('rec');
+  if (!rec) return;
+  try {
+    const res = await fetch('/api/reminders/recurring', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({text, ...rec}),
+    });
+    const j = await res.json();
+    if (j.ok) { closeRecurringModal(); (typeof toast==='function'?toast('🔁 Создано'):0); loadReminders(); }
+    else alert('Ошибка: ' + (j.error||'?'));
+  } catch(e) { alert('Сбой: '+e); }
+}
+
+// Расширённая convert-модалка: радио разовое/повторяющееся.
+// Заменяет тело _showDatetimePicker (тот же id conv-dt для разового режима).
+function _showDatetimePicker(fromType, id) {
+  const inner = document.querySelector('#conv-modal > div');
+  const now = new Date(Date.now() + 60*60*1000);
+  const pad = n => String(n).padStart(2, '0');
+  const def = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}T${pad(now.getHours())}:00`;
+  inner.innerHTML = `
+    <div style="font-size:17px;margin-bottom:12px;">🔔 В напоминание</div>
+    <div style="display:flex;gap:12px;margin-bottom:12px;">
+      <label style="display:inline-flex;align-items:center;gap:6px;font-weight:normal;cursor:pointer;">
+        <input type="radio" name="conv-mode" value="once" checked onchange="onConvModeChange()" style="width:auto;margin:0;">Разовое</label>
+      <label style="display:inline-flex;align-items:center;gap:6px;font-weight:normal;cursor:pointer;">
+        <input type="radio" name="conv-mode" value="recurring" onchange="onConvModeChange()" style="width:auto;margin:0;">Повторяющееся</label>
+    </div>
+    <div id="conv-once">
+      <input type="datetime-local" id="conv-dt" value="${def}"
+        style="width:100%;padding:12px;border-radius:8px;border:1px solid rgba(255,255,255,0.15);
+               background:var(--card,#2a2a2a);color:var(--text);font-size:16px;margin-bottom:12px;">
+    </div>
+    <div id="conv-rec" style="display:none;margin-bottom:12px;">
+      ${recurringFieldsHTML('convrec')}
+    </div>
+    <button onclick="_confirmConvert('${fromType}', ${id})"
+      style="display:block;width:100%;padding:12px;border:none;border-radius:8px;
+             background:var(--btn,#5b8cff);color:var(--btn-text,#fff);font-size:16px;cursor:pointer;">Создать напоминание</button>
+    <button onclick="closeConvModal()"
+      style="display:block;width:100%;margin-top:8px;padding:10px;border:none;border-radius:8px;
+             background:rgba(255,255,255,0.08);color:var(--text);font-size:15px;cursor:pointer;">Отмена</button>`;
+}
+function onConvModeChange() {
+  const mode = document.querySelector('input[name="conv-mode"]:checked').value;
+  document.getElementById('conv-once').style.display = mode==='once' ? 'block' : 'none';
+  document.getElementById('conv-rec').style.display = mode==='recurring' ? 'block' : 'none';
+}
+function _confirmConvert(fromType, id) {
+  const mode = document.querySelector('input[name="conv-mode"]:checked').value;
+  if (mode === 'once') {
+    const val = document.getElementById('conv-dt').value;
+    if (!val) { alert('Укажите дату и время'); return; }
+    _postConvert(fromType, id, 'reminder', val);
+  } else {
+    const rec = readRecurring('convrec');
+    if (!rec) return;
+    _postConvertRecurring(fromType, id, rec);
+  }
+}
+async function _postConvertRecurring(fromType, id, rec) {
+  try {
+    const resp = await fetch('/api/convert', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({from_type: fromType, id, to_type: 'reminder', recurring: rec}),
+    });
+    const j = await resp.json();
+    if (j.ok) {
+      closeConvModal();
+      (typeof toast==='function'?toast('🔁 Перенесено'):0);
+      if (typeof loadNotes==='function') loadNotes();
+      if (typeof loadTodos==='function') loadTodos();
+      if (typeof loadReminders==='function') loadReminders();
+    } else alert('Ошибка: ' + (j.error||'?'));
+  } catch(e) { alert('Сбой: '+e); }
+}
+
+// мост: из модалки Напоминания открыть повторяющееся
+function closeRemModalToRecurring() {
+  try { document.getElementById('modal-overlay').style.display='none'; } catch(e){}
+  openRecurringModal();
 }
 
 </script>
