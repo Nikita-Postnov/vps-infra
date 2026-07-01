@@ -1539,6 +1539,7 @@ class _ConvertBody(_RemBaseModel):
     to_type: str            # "note" | "todo" | "reminder"
     datetime: _RemOptional[str] = None   # для to_type="reminder": локальная строка времени
     list: _RemOptional[str] = None       # для to_type="todo": имя списка (опц.)
+    recurring: _RemOptional[dict] = None  # для to_type="reminder": повторяющееся
 
 
 def _extract_text(from_type: str, rec_id: int) -> str | None:
@@ -1616,7 +1617,7 @@ def _delete_source(from_type: str, rec_id: int) -> bool:
     return False
 
 
-def _create_target(to_type: str, text: str, when: str | None, list_name: str | None):
+def _create_target(to_type: str, text: str, when: str | None, list_name: str | None, recurring: dict | None = None):
     """Создать запись в целевом типе. Возвращает (ok, error_or_id)."""
     if to_type == "note":
         notes = _read_json(_NOTES_PATH)
@@ -1655,6 +1656,8 @@ def _create_target(to_type: str, text: str, when: str | None, list_name: str | N
         _write_json(_TODOS_PATH, data)
         return True, tid
     if to_type == "reminder":
+        if recurring:
+            return _create_recurring_reminder(text, recurring.get("kind"), {k: recurring[k] for k in ("hhmm", "month", "day", "weekday", "weekdays") if k in recurring})
         if not when:
             return False, "datetime required for reminder"
         try:
@@ -1682,6 +1685,51 @@ def _create_target(to_type: str, text: str, when: str | None, list_name: str | N
     return False, "unknown to_type"
 
 
+import rrule_helpers as _rr
+
+_REC_KINDS = {"yearly", "monthly", "weekly", "multi_weekly", "weekdays"}
+
+
+def _create_recurring_reminder(text: str, kind: str, params: dict):
+    if kind not in _REC_KINDS:
+        return False, f"bad kind: {kind}"
+    if not (text or "").strip():
+        return False, "empty text"
+    try:
+        k, spec, next_ts = _rr.build_recurring(kind, params)
+    except (KeyError, ValueError) as e:
+        return False, f"bad params: {e}"
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        cur = conn.execute(
+            "INSERT INTO reminders ("
+            "chat_id, user_id, thread_id, text, kind, "
+            "interval_seconds, weekday_time_hhmm, next_run_utc_ts, "
+            "enabled, created_at_utc_ts, source"
+            ") VALUES (?, ?, NULL, ?, ?, NULL, ?, ?, ?, ?, 'tg')",
+            (ADMIN_CHAT_ID_FOR_REMINDERS, ADMIN_USER_ID_FOR_REMINDERS,
+             text.strip(), k, spec, next_ts, ENABLED_ACTIVE, int(time.time())),
+        )
+        rid = cur.lastrowid
+        conn.commit()
+    finally:
+        conn.close()
+    return True, rid
+
+
+@app.post("/api/reminders/recurring")
+async def api_reminder_recurring(body: dict):
+    kind = body.get("kind")
+    params = {"hhmm": body.get("hhmm", "09:00")}
+    for key in ("month", "day", "weekday", "weekdays"):
+        if key in body:
+            params[key] = body[key]
+    ok, res = _create_recurring_reminder(body.get("text", ""), kind, params)
+    if not ok:
+        return {"ok": False, "error": res}
+    return {"ok": True, "id": res}
+
+
 @app.post("/api/convert")
 async def api_convert(body: _ConvertBody):
     _types = {"note", "todo", "reminder"}
@@ -1695,7 +1743,7 @@ async def api_convert(body: _ConvertBody):
         return {"ok": False, "error": "source not found or empty"}
 
     # 1) создаём цель
-    ok, res = _create_target(body.to_type, text, body.datetime, body.list)
+    ok, res = _create_target(body.to_type, text, body.datetime, body.list, body.recurring)
     if not ok:
         return {"ok": False, "error": res}
 
