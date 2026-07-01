@@ -301,7 +301,7 @@ body {
   <button class="tab" data-tab="game" onclick="openGame()">🎮 Игра</button>
 </div>
 
-<div id="reminders-list"><div class="loading">Загрузка...</div></div>
+<div id="reminders-list" style="padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
 <div id="notes-list" style="display:none"><div class="loading">Загрузка...</div></div>
 <div id="todos-list" style="display:none"><div class="loading">Загрузка...</div></div>
 <div id="checks-list" style="display:none"><div class="loading">Загрузка...</div></div>
@@ -830,7 +830,7 @@ async function loadReminders() {
         <div class="text" style="cursor:pointer" onclick='openEditModal(${JSON.stringify({id: r.id, text: r.text, datetime_local: r.datetime_local}).replace(/'/g, "&#39;")})'>${escHtml(r.text)}</div>
         <div class="meta">
           <span class="rem-status ${r.status}">${statusLabel}</span>
-          ${dtFmt} · #${r.id} · ${escHtml(kindLabel(r.kind))}${(r.next_runs && r.next_runs.length) ? `<div class="rem-nextruns" style="margin-top:4px;font-size:12px;opacity:0.6;">🔁 след.: ${r.next_runs.map(escHtml).join(' · ')}</div>` : ''}
+          ${dtFmt} · #${r.id} · ${escHtml(kindLabel(r.kind))}${(r.next_runs && r.next_runs.length) ? `<div class="rem-nextruns" style="margin-top:4px;font-size:12px;opacity:0.6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;">🔁 след.: ${r.next_runs.map(escHtml).join(' · ')}</div>` : ''}
         </div>
         ${snoozeBtns ? `<div class="rem-snooze">${snoozeBtns}</div>` : ''}
       </div>`;
