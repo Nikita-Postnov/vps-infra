@@ -1410,6 +1410,64 @@ async def api_reminders_patch(rid: int, body: _RemPatchBody):
     return {"ok": affected > 0}
 
 
+from datetime import datetime as _dt_skip
+from zoneinfo import ZoneInfo as _ZI_skip
+
+_SKIP_CALENDAR_KINDS = {"weekdays", "weekly", "monthly", "yearly", "multi_weekly"}
+
+
+def _compute_skip_ts(kind, weekday_time_hhmm, interval_seconds, cur_next_run_utc_ts):
+    """Следующий next_run для пропуска ближайшего срабатывания. (ok, ts|error)."""
+    if kind in ("once", "geo"):
+        return False, "нельзя пропустить разовое"
+    if kind == "every":
+        if not interval_seconds:
+            return False, "no interval"
+        return True, int(cur_next_run_utc_ts) + int(interval_seconds)
+    if kind == "cron":
+        return False, "cron не поддерживается"
+    if kind in _SKIP_CALENDAR_KINDS:
+        if not weekday_time_hhmm:
+            return False, "no spec"
+        _utc = _ZI_skip("UTC"); _msk = _ZI_skip("Europe/Moscow")
+        cur_local = _dt_skip.fromtimestamp(int(cur_next_run_utc_ts), tz=_utc).astimezone(_msk)
+        try:
+            nxt = _rr.next_occurrences(kind, weekday_time_hhmm, 1, now_local=cur_local)[0]
+        except (ValueError, KeyError) as e:
+            return False, f"spec error: {e}"
+        return True, int(nxt.astimezone(_utc).timestamp())
+    return False, f"unknown kind: {kind}"
+
+
+@app.post("/api/reminders/{rid}/skip")
+async def api_reminder_skip(rid: int):
+    """Пропустить ближайшее срабатывание повторяющегося: сдвинуть next_run на итерацию вперёд."""
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        row = conn.execute(
+            "SELECT kind, weekday_time_hhmm, interval_seconds, next_run_utc_ts "
+            "FROM reminders WHERE id = ? AND user_id = ? AND enabled IN (?, ?)",
+            (rid, ADMIN_USER_ID_FOR_REMINDERS, ENABLED_ACTIVE, ENABLED_PAUSED),
+        ).fetchone()
+        if not row:
+            return {"ok": False, "error": "not found"}
+        kind, wt, interval, cur_ts = row[0], row[1], row[2], row[3]
+        ok, res = _compute_skip_ts(kind, wt, interval, cur_ts)
+        if not ok:
+            return {"ok": False, "error": res}
+        cur = conn.execute(
+            "UPDATE reminders SET next_run_utc_ts = ?, enabled = ? WHERE id = ? AND user_id = ?",
+            (int(res), ENABLED_ACTIVE, rid, ADMIN_USER_ID_FOR_REMINDERS),
+        )
+        conn.commit()
+        affected = cur.rowcount
+    finally:
+        conn.close()
+    if not affected:
+        return {"ok": False, "error": "not updated"}
+    return {"ok": True, "next_run": int(res)}
+
+
 @app.post("/api/reminders/{rid}/pause")
 async def api_reminders_pause(rid: int):
     conn = sqlite3.connect(DB_PATH)

@@ -818,9 +818,13 @@ async function loadReminders() {
           + `<button title="Отложить на 3 часа" onclick="snoozeMin(${r.id},180,${r.next_run_utc_ts})">+3ч</button>`
           + `<button title="Завтра в 9:00" onclick="snoozeTomorrow(${r.id})">Завтра</button>`
         : '';
+      const skipBtn = (r.kind !== 'once' && r.kind !== 'geo' && r.status === 'active')
+        ? `<button title="Пропустить ближайшее" onclick="skipRem(${r.id})">⏭</button>`
+        : '';
       return `<div class="card ${r.status === 'paused' ? 'paused' : ''}">
         <div class="actions">
           ${pauseBtn}
+          ${skipBtn}
           <button title="Изменить" onclick='openEditModal(${JSON.stringify({
             id: r.id, text: r.text, datetime_local: r.datetime_local,
           }).replace(/'/g, "&#39;")})'>✏️</button>
@@ -950,6 +954,14 @@ async function pauseRem(id) {
   loadReminders();
 }
 
+async function skipRem(id) {
+  try {
+    const res = await fetch(`/api/reminders/${id}/skip`, { method: 'POST' });
+    const j = await res.json();
+    if (j.ok) { (typeof toast==='function'?toast('⏭ Пропущено'):0); loadReminders(); }
+    else alert('Ошибка: ' + (j.error||'?'));
+  } catch(e) { alert('Сбой: '+e); }
+}
 async function resumeRem(id) {
   await fetch(`/api/reminders/${id}/resume`, { method: 'POST' });
   toast('▶️ Возобновлено');
