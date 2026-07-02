@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+"""
+proxy_failover.py — приоритетный failover SOCKS5 для proxychains (Telegram-канал).
+
+Модель: в [ProxyList] две строки — активная и резервная с маркером '#FAILOVER '.
+Ровно одна активна (strict_chain, одиночный хоп). Скрипт проверяет активный прокси
+через curl к api.telegram.org; если мёртв, а резервный жив — свапает маркер
+и рестартит united_bot. Приоритет основного: как только основной оживёт и окажется
+активным — остаёмся на нём; свап происходит только когда активный мёртв.
+
+Cron: */2 * * * * /usr/bin/python3 /root/vps-infra/scripts/proxy_failover.py >> /var/log/proxy_failover.log 2>&1
+
+Формат строк прокси (как в proxychains): 'socks5 IP PORT [USER PASS]'.
+Креды живут только в конфиге на сервере — скрипт их читает, никуда не пишет наружу.
+"""
+from __future__ import annotations
+import re
+import subprocess
+import sys
+import shutil
+import time
+from datetime import datetime
+from pathlib import Path
+
+CONF = Path("/etc/proxychains4.conf")
+TEST_URL = "https://api.telegram.org"
+CURL_TIMEOUT = 8
+RESTART_CMD = ["systemctl", "restart", "united_bot"]
+MARKER = "#FAILOVER "  # префикс для НЕактивной (резервной) socks-строки
+
+_SOCKS_RE = re.compile(r'^\s*(socks[45]|http)\s+\S+', re.I)
+_ACTIVE_RE = re.compile(r'^\s*(socks[45]|http)\s+(.+?)\s*$', re.I)
+_BACKUP_RE = re.compile(r'^\s*' + re.escape(MARKER) + r'(socks[45]|http)\s+(.+?)\s*$', re.I)
+
+
+def _log(msg: str) -> None:
+    print(f"{datetime.now().isoformat(timespec='seconds')} | {msg}", flush=True)
+
+
+def parse_lines(conf_text: str):
+    """Возвращает (active_line_stripped, backup_line_stripped) — тела строк без маркера.
+    active — раскомментированная socks/http; backup — строка с префиксом MARKER."""
+    active = None
+    backup = None
+    for line in conf_text.splitlines():
+        mb = _BACKUP_RE.match(line)
+        if mb:
+            backup = f"{mb.group(1)} {mb.group(2)}".strip()
+            continue
+        ma = _ACTIVE_RE.match(line)
+        if ma and not line.lstrip().startswith("#"):
+            active = f"{ma.group(1)} {ma.group(2)}".strip()
+    return active, backup
+
+
+def proxy_parts(proxy_line: str):
+    """'socks5 IP PORT USER PASS' → (type, ip, port, user|None, passwd|None)."""
+    p = proxy_line.split()
+    typ, ip, port = p[0], p[1], p[2]
+    user = p[3] if len(p) >= 4 else None
+    passwd = p[4] if len(p) >= 5 else None
+    return typ, ip, port, user, passwd
+
+
+def build_curl(proxy_line: str):
+    typ, ip, port, user, passwd = proxy_parts(proxy_line)
+    scheme = "socks5h" if typ.lower().startswith("socks") else "http"
+    cmd = ["curl", "-sS", "-o", "/dev/null", "-w", "%{http_code}",
+           "--max-time", str(CURL_TIMEOUT),
+           "--proxy", f"{scheme}://{ip}:{port}"]
+    if user and passwd:
+        cmd += ["--proxy-user", f"{user}:{passwd}"]
+    cmd.append(TEST_URL)
+    return cmd
+
+
+# Мини-скрипт TCP-проверки, запускаемый в ЧИСТОМ окружении (без LD_PRELOAD).
+_TCP_PROBE = (
+    "import socket,sys;"
+    "s=socket.create_connection((sys.argv[1],int(sys.argv[2])),timeout=float(sys.argv[3]));"
+    "s.close();print('OK')"
+)
+
+
+def alive(proxy_line: str, _runner=subprocess.run) -> bool:
+    """Прокси жив, если его TCP-порт принимает прямое соединение.
+
+    ВАЖНО: в этом окружении curl И python обёрнуты proxychains (глобальный
+    LD_PRELOAD), поэтому любой сетевой вызов из шелла заворачивается через
+    активный прокси → проверить прокси 'напрямую' изнутри нельзя (получается
+    коннект к прокси через тот же прокси → refused). Решение: запускаем TCP-probe
+    в subprocess с окружением БЕЗ LD_PRELOAD — тогда socket идёт напрямую к IP:PORT.
+    """
+    import os
+    _typ, ip, port, _u, _p = proxy_parts(proxy_line)
+    env = {k: v for k, v in os.environ.items() if k != "LD_PRELOAD"}
+    try:
+        r = _runner(
+            ["python3", "-c", _TCP_PROBE, ip, str(port), str(CURL_TIMEOUT)],
+            capture_output=True, text=True, env=env,
+        )
+    except Exception as e:
+        _log(f"probe exception {ip}:{port}: {e}")
+        return False
+    ok = r.returncode == 0 and "OK" in (r.stdout or "")
+    if not ok:
+        _log(f"tcp probe fail {ip}:{port}: rc={r.returncode} {(r.stderr or '').strip()[:120]}")
+    return ok
+
+
+def swap_conf(conf_text: str) -> str:
+    """Меняет местами активную и резервную socks/http строки (переставляет MARKER)."""
+    out = []
+    for line in conf_text.splitlines():
+        if _BACKUP_RE.match(line):
+            # резерв → делаем активным (снять маркер)
+            out.append(line.replace(MARKER, "", 1).lstrip())
+        elif _ACTIVE_RE.match(line) and not line.lstrip().startswith("#"):
+            # активный → делаем резервным (добавить маркер)
+            out.append(MARKER + line.lstrip())
+        else:
+            out.append(line)
+    return "\n".join(out) + ("\n" if conf_text.endswith("\n") else "")
+
+
+def main(_alive=alive, _runner=subprocess.run) -> int:
+    conf = CONF.read_text()
+    active, backup = parse_lines(conf)
+    if not active:
+        _log("нет активной socks-строки в конфиге — abort")
+        return 2
+    if not backup:
+        _log("нет резервной строки (#FAILOVER ...) — failover невозможен, abort")
+        return 2
+
+    if _alive(active):
+        return 0  # активный жив — ничего не делаем (приоритет основного соблюдён)
+
+    _log(f"активный прокси мёртв: {active.split()[1]}")
+    if not _alive(backup):
+        _log(f"резервный тоже мёртв: {backup.split()[1]} — VK-канал работает напрямую")
+        return 1
+
+    # свап + бэкап конфига + рестарт
+    bak = CONF.with_name(CONF.name + f".bak.{time.strftime('%Y%m%d_%H%M%S')}")
+    shutil.copy2(CONF, bak)
+    CONF.write_text(swap_conf(conf))
+    _log(f"switched → {backup.split()[1]} (бэкап: {bak.name})")
+    try:
+        _runner(RESTART_CMD, check=False)
+    except Exception as e:
+        _log(f"restart united_bot exception: {e}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
