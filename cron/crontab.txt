@@ -9,3 +9,4 @@
 0 5 * * * /root/geocode_cache_purge.sh >> /root/geocode_cache_purge.log 2>&1
 */10 * * * * /root/monitor.sh >> /var/log/monitor.log 2>&1
 45 4 * * 0 /root/cleanup_baks.sh
+*/2 * * * * /usr/bin/python3 /root/vps-infra/scripts/proxy_failover.py >> /var/log/proxy_failover.log 2>&1
