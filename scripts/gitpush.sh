@@ -46,6 +46,9 @@ for d in ~/telegram_bot ~/vk_bot /var/www/nprunner; do
   echo "=== $d ==="
   cd "$d" || continue
   git add -A
+  if ! python3 /root/vps-infra/scripts/secret_scan.py; then
+    echo "=== $d === 🚫 ПРОПУЩЕН (secret scan)"; cd - >/dev/null; continue
+  fi
   git commit -m "$(date +%Y-%m-%d)" 2>/dev/null  # OK если нечего коммитить
   git push origin master
 done
@@ -75,6 +78,9 @@ if [ -x /root/vps-infra/infra_collect.sh ]; then
   cd /root/vps-infra || true
   if [ -n "$(git status --porcelain)" ]; then
     git add -A
+    if ! python3 /root/vps-infra/scripts/secret_scan.py; then
+      echo "🚫 vps-infra ПРОПУЩЕН (secret scan)"; exit 1
+    fi
     git commit -m "infra sync $(date +%Y-%m-%d)" 2>/dev/null
   fi
   git push origin master  # пушит и уже-сделанные коммиты
