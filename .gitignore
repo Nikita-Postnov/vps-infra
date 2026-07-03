@@ -2,6 +2,7 @@
 *token*
 *key*
 *secret*
+!scripts/secret_scan.py  # это сканер, не секрет
 *.pem
 *.bak
 proxychains4.conf
