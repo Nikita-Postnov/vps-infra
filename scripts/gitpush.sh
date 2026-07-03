@@ -8,6 +8,11 @@ if /root/telegram_bot/venv/bin/python /root/telegram_bot/smoke_test.py; then
   echo "=== PYTEST TG (pre-push) ==="
   if cd /root/telegram_bot && /root/telegram_bot/venv/bin/python -m pytest -q --tb=short; then
     echo "TG pytest OK"
+    if /root/telegram_bot/venv/bin/python /root/telegram_bot/help_coverage.py; then
+      echo "✅   help coverage OK"
+    else
+      echo "🚫 help coverage FAILED — есть недокументированные команды"; SMOKE_OK=0
+    fi
   else
     SMOKE_OK=0
     echo "TG PYTEST FAILED - telegram_bot NOT pushed (fix tests and retry)"
