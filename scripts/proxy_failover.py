@@ -148,6 +148,39 @@ def _write_streak(n: int) -> None:
         pass
 
 
+_OWNER_ID = 507121583
+_TOKEN_PATH = "/root/telegram_bot/Data/bot_token.txt"
+
+
+def _read_token():
+    try:
+        return open(_TOKEN_PATH).read().strip()
+    except Exception:
+        return None
+
+
+def _notify_owner(text: str, _opener=None) -> bool:
+    """Алерт владельцу через TG. urllib идёт через proxychains → активный (живой)
+    прокси после свапа. Fail-safe: ошибка логируется, не пробрасывается."""
+    import urllib.request
+    import urllib.parse
+    if _opener is None:
+        _opener = urllib.request.urlopen
+    try:
+        token = _read_token()
+        if not token:
+            _log("notify_owner: нет токена")
+            return False
+        data = urllib.parse.urlencode({"chat_id": _OWNER_ID, "text": text}).encode()
+        req = urllib.request.Request(
+            f"https://api.telegram.org/bot{token}/sendMessage", data=data)
+        _opener(req, timeout=10)
+        return True
+    except Exception as e:
+        _log(f"notify_owner failed: {e}")
+        return False
+
+
 def main(_alive=alive, _runner=subprocess.run) -> int:
     conf = CONF.read_text()
     active, backup = parse_lines(conf)
@@ -176,6 +209,7 @@ def main(_alive=alive, _runner=subprocess.run) -> int:
                 CONF.write_text(swap_conf(conf))
                 _write_streak(0)
                 _log(f"вернулись на основной → {primary_ip} (streak={streak}, бэкап: {bak.name})")
+                _notify_owner(f"✅ Прокси: основной восстановлен, вернулся на {primary_ip}")
                 try:
                     _runner(RESTART_CMD, check=False)
                 except Exception as e:
@@ -196,6 +230,7 @@ def main(_alive=alive, _runner=subprocess.run) -> int:
     shutil.copy2(CONF, bak)
     CONF.write_text(swap_conf(conf))
     _log(f"switched → {backup.split()[1]} (бэкап: {bak.name})")
+    _notify_owner(f"⚠️ Прокси: основной мёртв, переключился на резерв {backup.split()[1]}")
     try:
         _runner(RESTART_CMD, check=False)
     except Exception as e:
