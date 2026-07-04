@@ -26,6 +26,9 @@ CONF = Path("/etc/proxychains4.conf")
 TEST_URL = "https://api.telegram.org"
 CURL_TIMEOUT = 8
 RESTART_CMD = ["systemctl", "restart", "united_bot"]
+PRIMARY_ANCHOR = "/etc/proxychains_primary.txt"  # IP истинного основного (не мигрирует)
+STREAK_FILE = "/tmp/proxy_primary_ok_streak"     # гистерезис автовозврата
+RETURN_STREAK = 3  # основной должен быть жив N циклов подряд до возврата
 MARKER = "#FAILOVER "  # префикс для НЕактивной (резервной) socks-строки
 
 _SOCKS_RE = re.compile(r'^\s*(socks[45]|http)\s+\S+', re.I)
@@ -123,6 +126,28 @@ def swap_conf(conf_text: str) -> str:
     return "\n".join(out) + ("\n" if conf_text.endswith("\n") else "")
 
 
+def _primary_ip():
+    """IP истинного основного из якоря; None если якоря нет (→ legacy-поведение)."""
+    try:
+        return open(PRIMARY_ANCHOR).read().strip()
+    except Exception:
+        return None
+
+
+def _read_streak() -> int:
+    try:
+        return int(open(STREAK_FILE).read().strip())
+    except Exception:
+        return 0
+
+
+def _write_streak(n: int) -> None:
+    try:
+        open(STREAK_FILE, "w").write(str(n))
+    except Exception:
+        pass
+
+
 def main(_alive=alive, _runner=subprocess.run) -> int:
     conf = CONF.read_text()
     active, backup = parse_lines(conf)
@@ -134,7 +159,32 @@ def main(_alive=alive, _runner=subprocess.run) -> int:
         return 2
 
     if _alive(active):
-        return 0  # активный жив — ничего не делаем (приоритет основного соблюдён)
+        # активный жив. Проверяем автовозврат: если сейчас на РЕЗЕРВЕ, а истинный
+        # основной ожил RETURN_STREAK циклов подряд — свап назад (гистерезис).
+        primary_ip = _primary_ip()
+        active_is_primary = bool(primary_ip) and active.split()[1] == primary_ip
+        if active_is_primary or not primary_ip:
+            _write_streak(0)  # на основном (или якорь не задан) — сброс счётчика
+            return 0
+        # активен резерв — истинный основной это backup (под #FAILOVER)
+        if backup and backup.split()[1] == primary_ip and _alive(backup):
+            streak = _read_streak() + 1
+            _write_streak(streak)
+            if streak >= RETURN_STREAK:
+                bak = CONF.with_name(CONF.name + f".bak.{time.strftime('%Y%m%d_%H%M%S')}")
+                shutil.copy2(CONF, bak)
+                CONF.write_text(swap_conf(conf))
+                _write_streak(0)
+                _log(f"вернулись на основной → {primary_ip} (streak={streak}, бэкап: {bak.name})")
+                try:
+                    _runner(RESTART_CMD, check=False)
+                except Exception as e:
+                    _log(f"restart united_bot exception: {e}")
+            else:
+                _log(f"основной {primary_ip} жив, streak={streak}/{RETURN_STREAK} — ждём")
+        else:
+            _write_streak(0)  # основной ещё мёртв — сброс streak
+        return 0
 
     _log(f"активный прокси мёртв: {active.split()[1]}")
     if not _alive(backup):
