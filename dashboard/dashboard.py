@@ -1019,6 +1019,20 @@ async def api_note_update(note_id: int, payload: dict):
     return {"ok": True, "id": note_id}
 
 
+@app.patch("/api/notes/{note_id}/pin")
+async def api_note_toggle_pin(note_id: int):
+    """Toggle pinned. Не трогает text/tags — атомарное закрепление."""
+    notes = _read_json(_NOTES_PATH)
+    if not isinstance(notes, list):
+        return {"ok": False, "error": "notes.json corrupted"}
+    note = next((n for n in notes if n.get("id") == note_id), None)
+    if not note:
+        return {"ok": False, "error": "not found"}
+    note["pinned"] = not note.get("pinned", False)
+    _write_json(_NOTES_PATH, notes)
+    return {"ok": True, "id": note_id, "pinned": note["pinned"]}
+
+
 @app.delete("/api/note/{note_id}")
 async def api_note_delete(note_id: int):
     notes = _read_json(_NOTES_PATH)
