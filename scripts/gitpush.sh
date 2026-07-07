@@ -61,16 +61,27 @@ done
 echo ""
 echo "=== SMOKE DASHBOARD (pre-push) ==="
 DASH_OK=1
-if python3 /root/dashboard/test_convert.py >/dev/null 2>&1 && \
-   python3 /root/dashboard/test_birthdays.py >/dev/null 2>&1 && \
-   python3 /root/dashboard/test_rrule.py >/dev/null 2>&1 && \
-   python3 /root/dashboard/test_recurring_insert.py >/dev/null 2>&1 && \
-   python3 /root/dashboard/test_occurrences.py >/dev/null 2>&1 && \
-   python3 /root/dashboard/test_skip.py >/dev/null 2>&1; then
+if cd /root/dashboard && python3 -m pytest -q >/dev/null 2>&1; then
   echo "DASHBOARD OK"
 else
   DASH_OK=0
-  echo "DASHBOARD FAILED - vps-infra NOT pushed (fix tests and retry)"
+  echo "DASHBOARD FAILED - dashboard/vps-infra NOT pushed (fix tests and retry)"
+fi
+echo ""
+echo "=== /root/dashboard ==="
+if [ "$DASH_OK" -eq 0 ]; then
+  echo "SKIPPED (dashboard pytest failed)"
+else
+  cd /root/dashboard || true
+  if [ -n "$(git status --porcelain)" ]; then
+    git add -A
+    git commit -m "dashboard $(date +%Y-%m-%d)" 2>/dev/null
+  fi
+  if git remote | grep -q origin; then
+    git push origin master
+  else
+    echo "(нет remote — только локальный коммит)"
+  fi
 fi
 echo ""
 echo "=== /root/vps-infra ==="

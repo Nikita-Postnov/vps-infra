@@ -59,6 +59,17 @@ body {
 .tag { display: inline-block; background: rgba(98,163,255,0.15);
   color: var(--link); padding: 2px 8px; border-radius: 6px; font-size: 11px;
   margin-right: 4px; }
+.note-chip { display:inline-flex; align-items:center; gap:5px; padding:5px 11px;
+  border-radius:14px; font-size:13px; cursor:pointer; margin:0 6px 6px 0;
+  background: rgba(98,163,255,0.10); color: var(--link);
+  border: 1px solid transparent; user-select:none; }
+.note-chip.active { background: rgba(98,163,255,0.28); border-color: var(--link); font-weight:500; }
+.note-chip .cnt { font-size:11px; opacity:0.65; }
+#notes-filter { margin-bottom: 12px; }
+#notes-filter select { padding:7px 10px; border-radius:8px; border:1px solid #3a3a3a;
+  background:#1e1e1e; color:#eee; font-size:14px; }
+#notes-chips { display:flex; flex-wrap:wrap; margin-top:10px; }
+.note-grp { font-size:12px; font-weight:500; color:var(--hint); margin:14px 0 7px; }
 .tags { margin-top: 6px; }
 .empty { color: var(--hint); text-align: center; padding: 30px 0; }
 .loading { color: var(--hint); text-align: center; padding: 20px 0; }
@@ -303,6 +314,15 @@ body {
 </div>
 
 <div id="reminders-list" style="padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
+<div id="notes-filter" style="display:none">
+  <select id="notes-sort" onchange="onNotesSort()">
+    <option value="new">Сначала новые</option>
+    <option value="old">Сначала старые</option>
+    <option value="tag">По тегам (группы)</option>
+    <option value="pin">Закреплённые сверху</option>
+  </select>
+  <div id="notes-chips"></div>
+</div>
 <div id="notes-list" style="display:none"><div class="loading">Загрузка...</div></div>
 <div id="todos-list" style="display:none"><div class="loading">Загрузка...</div></div>
 <div id="checks-list" style="display:none"><div class="loading">Загрузка...</div></div>
@@ -647,6 +667,7 @@ function showTab(tab) {
     document.getElementById(t + '-list').style.display =
       tab === t ? '' : 'none';
   });
+  document.getElementById('notes-filter').style.display = (tab === 'notes') ? '' : 'none';
   document.getElementById('fab').style.display =
     (tab === 'reminders' || tab === 'notes' || tab === 'todos') ? '' : 'none';
   if (tab === 'reminders') loadReminders();
@@ -1139,22 +1160,98 @@ async function loadNotes() {
       return;
     }
     window._notesCache = notes;
-    el.innerHTML = notes.map(n => {
-      const tags = (n.tags || []).map(t =>
-        '<span class="tag">#' + escHtml(t) + '</span>').join('');
-      const date = n.created_at ? n.created_at.replace('T', ' ').slice(0, 16) : '';
-      const src = n.source || 'tg';
-      const ed = n.edited_at ? ' · ✏️ ' + n.edited_at.replace('T', ' ').slice(0, 16) : '';
-      return `<div class="card">
-        <div class="actions"><button onclick="editNote(${n.id})">✏️</button><button onclick="convertRecord('note',${n.id})" title="Перенести">↔️</button><button onclick="delNote(${n.id})" class="btn-del">🗑️</button></div>
-        <div class="text" style="cursor:pointer" onclick="editNote(${n.id})">${escHtml(n.text || '')}</div>
-        ${tags ? '<div class="tags">' + tags + '</div>' : ''}
-        <div class="meta">${escHtml(src)} · #${n.id} · ${escHtml(date)}${ed}</div>
-      </div>`;
-    }).join('');
+    renderNoteChips();
+    renderNotes();
   } catch (e) {
-    el.innerHTML = '<div class="empty">Ошибка загрузки</div>';
+    el.innerHTML = '<div class="empty">\u041e\u0448\u0438\u0431\u043a\u0430 \u0437\u0430\u0433\u0440\u0443\u0437\u043a\u0438</div>';
   }
+}
+
+let _noteFilter = null;
+let _noteSort = 'new';
+
+function _noteTagFreq() {
+  const m = {};
+  (window._notesCache || []).forEach(n => (n.tags || []).forEach(t => m[t] = (m[t] || 0) + 1));
+  return Object.entries(m).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+}
+
+function renderNoteChips() {
+  const wrap = document.getElementById('notes-chips');
+  if (!wrap) return;
+  const notes = window._notesCache || [];
+  const untagged = notes.filter(n => !(n.tags || []).length).length;
+  const mk = (label, cnt, val, active) =>
+    '<span class="note-chip' + (active ? ' active' : '') + '" data-tag="' + escHtml(val) +
+    '">' + escHtml(label) + '<span class="cnt">' + cnt + '</span></span>';
+  let html = mk('\u0412\u0441\u0435', notes.length, '__all__', _noteFilter === null);
+  _noteTagFreq().forEach(([tag, cnt]) => { html += mk('#' + tag, cnt, tag, _noteFilter === tag); });
+  if (untagged) html += mk("\u0411\u0435\u0437 \u0442\u0435\u0433\u0430", untagged, '__none__', _noteFilter === '__none__');
+  wrap.innerHTML = html;
+  wrap.querySelectorAll('.note-chip').forEach(c => c.onclick = () => {
+    const t = c.getAttribute('data-tag');
+    _noteFilter = (t === '__all__') ? null : (_noteFilter === t ? null : t);
+    renderNoteChips();
+    renderNotes();
+  });
+}
+
+function _noteFiltered() {
+  let arr = (window._notesCache || []).slice();
+  if (_noteFilter === '__none__') arr = arr.filter(n => !(n.tags || []).length);
+  else if (_noteFilter) arr = arr.filter(n => (n.tags || []).includes(_noteFilter));
+  return arr;
+}
+
+function _noteSorted(arr) {
+  const a = arr.slice();
+  const dt = n => n.created_at || '';
+  if (_noteSort === 'new') a.sort((x, y) => dt(y).localeCompare(dt(x)));
+  else if (_noteSort === 'old') a.sort((x, y) => dt(x).localeCompare(dt(y)));
+  else if (_noteSort === 'pin') a.sort((x, y) => (y.pinned ? 1 : 0) - (x.pinned ? 1 : 0) || dt(y).localeCompare(dt(x)));
+  else if (_noteSort === 'tag') a.sort((x, y) => (((x.tags || [])[0]) || '\uffff').localeCompare(((y.tags || [])[0]) || '\uffff') || dt(y).localeCompare(dt(x)));
+  return a;
+}
+
+function _noteCard(n) {
+  const tags = (n.tags || []).map(t => '<span class="tag">#' + escHtml(t) + '</span>').join('');
+  const date = n.created_at ? n.created_at.replace('T', ' ').slice(0, 16) : '';
+  const src = n.source || 'tg';
+  const ed = n.edited_at ? ' \u00b7 \u270f\ufe0f ' + n.edited_at.replace('T', ' ').slice(0, 16) : '';
+  const actions = '<div class="actions">' +
+    '<button onclick="editNote(' + n.id + ')">\u270f\ufe0f</button>' +
+    '<button onclick="convertRecord(\'note\',' + n.id + ')" title="\u041f\u0435\u0440\u0435\u043d\u0435\u0441\u0442\u0438">\u2194\ufe0f</button>' +
+    '<button onclick="delNote(' + n.id + ')" class="btn-del">\ud83d\uddd1\ufe0f</button>' +
+    '</div>';
+  return '<div class="card">' + actions +
+    '<div class="text" style="cursor:pointer" onclick="editNote(' + n.id + ')">' + escHtml(n.text || '') + '</div>' +
+    (tags ? '<div class="tags">' + tags + '</div>' : '') +
+    '<div class="meta">' + escHtml(src) + ' \u00b7 #' + n.id + ' \u00b7 ' + escHtml(date) + ed + '</div>' +
+    '</div>';
+}
+
+function renderNotes() {
+  const el = document.getElementById('notes-list');
+  if (!el) return;
+  const arr = _noteSorted(_noteFiltered());
+  document.getElementById('notes-count').textContent = arr.length ? arr.length : '';
+  if (!arr.length) { el.innerHTML = '<div class="empty">\u0417\u0430\u043c\u0435\u0442\u043e\u043a \u043d\u0435\u0442</div>'; return; }
+  if (_noteSort === 'tag' && _noteFilter === null) {
+    const groups = {};
+    arr.forEach(n => { const k = (n.tags || [])[0] || "\u0411\u0435\u0437 \u0442\u0435\u0433\u0430"; (groups[k] = groups[k] || []).push(n); });
+    const keys = Object.keys(groups).sort((a, b) => a === "\u0411\u0435\u0437 \u0442\u0435\u0433\u0430" ? 1 : b === "\u0411\u0435\u0437 \u0442\u0435\u0433\u0430" ? -1 : a.localeCompare(b));
+    el.innerHTML = keys.map(k =>
+      '<div class="note-grp">' + (k === "\u0411\u0435\u0437 \u0442\u0435\u0433\u0430" ? k : '#' + escHtml(k)) + ' (' + groups[k].length + ')</div>' +
+      groups[k].map(_noteCard).join('')
+    ).join('');
+  } else {
+    el.innerHTML = arr.map(_noteCard).join('');
+  }
+}
+
+function onNotesSort() {
+  _noteSort = document.getElementById('notes-sort').value;
+  renderNotes();
 }
 
 async function delNote(id) {
