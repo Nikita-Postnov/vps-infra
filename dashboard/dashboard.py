@@ -527,6 +527,7 @@ async def api_notes_create(body: dict):
         "text": text,
         "tags": tags,
         "pinned": False,
+        "user_id": 507121583,
         "created_at": datetime.now(MSK).strftime("%Y-%m-%d %H:%M"),
     }
     notes.append(item)
