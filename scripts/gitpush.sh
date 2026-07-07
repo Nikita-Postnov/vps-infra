@@ -62,10 +62,15 @@ echo ""
 echo "=== SMOKE DASHBOARD (pre-push) ==="
 DASH_OK=1
 if cd /root/dashboard && python3 -m pytest -q >/dev/null 2>&1; then
-  echo "DASHBOARD OK"
+  if bash /root/vps-infra/scripts/js_check.sh /root/dashboard/miniapp.html >/dev/null 2>&1; then
+    echo "DASHBOARD OK (pytest + js-check)"
+  else
+    DASH_OK=0
+    echo "DASHBOARD FAILED - miniapp JS синтаксис (fix and retry)"
+  fi
 else
   DASH_OK=0
-  echo "DASHBOARD FAILED - dashboard/vps-infra NOT pushed (fix tests and retry)"
+  echo "DASHBOARD FAILED - pytest (fix tests and retry)"
 fi
 echo ""
 echo "=== /root/dashboard ==="
