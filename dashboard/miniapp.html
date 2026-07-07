@@ -50,6 +50,16 @@ body {
 .card .actions button:hover { background: rgba(255,255,255,0.08); border-radius: 6px; }
 .card .actions button.btn-del { /* dimmed delete */ color: #ff6b6b; opacity: 0.4; filter: grayscale(0.5); transition: opacity .12s, filter .12s; }
 .card .actions button.btn-del:hover, .card .actions button.btn-del:active { opacity: 1; filter: none; }
+.icon-btn { width:34px; height:34px; display:inline-flex; align-items:center; justify-content:center;
+  background:none; border:none; cursor:pointer; border-radius:8px; color:var(--hint);
+  transition:background .12s, color .12s; padding:0; }
+.icon-btn:hover { background:rgba(255,255,255,0.08); color:var(--link); }
+.icon-btn.del { color:#ff6b6b; opacity:0.45; }
+.icon-btn.del:hover { opacity:1; background:rgba(255,107,107,0.12); color:#ff6b6b; }
+.icon-btn svg { width:18px; height:18px; stroke:currentColor; stroke-width:2; fill:none;
+  stroke-linecap:round; stroke-linejoin:round; }
+.icon-btn.pinned svg { fill:currentColor; }
+.icon-btn.pinned { color:var(--link); }
 .rem-snooze { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
 .rem-snooze button {
   background: rgba(255,255,255,0.06); border: none; color: var(--text);
@@ -911,25 +921,25 @@ async function loadReminders() {
       const statusLabel = r.status === 'active' ? 'активно'
         : r.status === 'paused' ? 'на паузе' : '';
       const pauseBtn = r.status === 'active'
-        ? `<button title="Пауза" onclick="pauseRem(${r.id})">⏸</button>`
-        : `<button title="Возобновить" onclick="resumeRem(${r.id})">▶️</button>`;
+        ? `<button class="icon-btn" title="Пауза" onclick="pauseRem(${r.id})">${_icon('pause')}</button>`
+        : `<button class="icon-btn" title="Возобновить" onclick="resumeRem(${r.id})">${_icon('play')}</button>`;
       const snoozeBtns = (r.kind === 'once' && r.status === 'active')
         ? `<button title="Отложить на 1 час" onclick="snoozeMin(${r.id},60,${r.next_run_utc_ts})">+1ч</button>`
           + `<button title="Отложить на 3 часа" onclick="snoozeMin(${r.id},180,${r.next_run_utc_ts})">+3ч</button>`
           + `<button title="Завтра в 9:00" onclick="snoozeTomorrow(${r.id})">Завтра</button>`
         : '';
       const skipBtn = (r.kind !== 'once' && r.kind !== 'geo' && r.status === 'active')
-        ? `<button title="Пропустить ближайшее" onclick="skipRem(${r.id})">⏭</button>`
+        ? `<button class="icon-btn" title="Пропустить ближайшее" onclick="skipRem(${r.id})">${_icon('skip')}</button>`
         : '';
       return `<div class="card ${r.status === 'paused' ? 'paused' : ''}">
         <div class="actions">
           ${pauseBtn}
           ${skipBtn}
-          <button title="Изменить" onclick='openEditModal(${JSON.stringify({
+          <button class="icon-btn" title="Изменить" onclick='openEditModal(${JSON.stringify({
             id: r.id, text: r.text, datetime_local: r.datetime_local,
-          }).replace(/'/g, "&#39;")})'>✏️</button>
-          <button title="Перенести" onclick="convertRecord('reminder',${r.id})">↔️</button>
-          <button title="Удалить" onclick="delRem(${r.id})" class="btn-del">🗑️</button>
+          }).replace(/'/g, "&#39;")})'>${_icon('edit')}</button>
+          <button class="icon-btn" title="Перенести" onclick="convertRecord('reminder',${r.id})">${_icon('convert')}</button>
+          <button class="icon-btn del" title="Удалить" onclick="delRem(${r.id})">${_icon('trash')}</button>
         </div>
         <div class="text" style="cursor:pointer" onclick='openEditModal(${JSON.stringify({id: r.id, text: r.text, datetime_local: r.datetime_local}).replace(/'/g, "&#39;")})'>${escHtml(r.text)}</div>
         <div class="meta">
@@ -1131,8 +1141,8 @@ function renderBirthdays() {
     const dateStr = `${b.day} ${_BDAY_MONTHS[b.month] || ''}`;
     return `<div class="card">
       <div class="actions">
-        <button title="Изменить" onclick="editBirthday(${b.idx})">✏️</button>
-        <button title="Удалить" onclick="delBirthday(${b.idx})" class="btn-del">🗑️</button>
+        <button class="icon-btn" title="Изменить" onclick="editBirthday(${b.idx})">${_icon('edit')}</button>
+        <button class="icon-btn del" title="Удалить" onclick="delBirthday(${b.idx})">${_icon('trash')}</button>
       </div>
       <div class="text" style="padding-right:0">${escHtml(b.name)}</div>
       <div class="meta">📅 ${dateStr} · ${when}</div>
@@ -1282,17 +1292,28 @@ function _noteSorted(arr) {
   return a;
 }
 
+const _ICONS = {
+  edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+  trash: '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+  convert: '<path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/>',
+  pause: '<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>',
+  play: '<path d="M6 3l14 9-14 9V3z"/>',
+  skip: '<path d="M5 4l10 8-10 8V4z"/><line x1="19" y1="5" x2="19" y2="19"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  pin: '<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>'
+};
+function _icon(name) { return '<svg viewBox="0 0 24 24">' + (_ICONS[name] || '') + '</svg>'; }
+
 function _noteCard(n) {
   const tags = (n.tags || []).map(t => '<span class="tag">#' + escHtml(t) + '</span>').join('');
   const date = n.created_at ? n.created_at.replace('T', ' ').slice(0, 16) : '';
   const src = n.source || 'tg';
   const ed = n.edited_at ? ' \u00b7 \u270f\ufe0f ' + n.edited_at.replace('T', ' ').slice(0, 16) : '';
-  const pinIcon = n.pinned ? '\ud83d\udccc' : '\ud83d\udccd';
   const actions = '<div class="actions">' +
-    '<button onclick="togglePin(' + n.id + ')" title="\u0417\u0430\u043a\u0440\u0435\u043f\u0438\u0442\u044c">' + pinIcon + '</button>' +
-    '<button onclick="editNote(' + n.id + ')">\u270f\ufe0f</button>' +
-    '<button onclick="convertRecord(\'note\',' + n.id + ')" title="\u041f\u0435\u0440\u0435\u043d\u0435\u0441\u0442\u0438">\u2194\ufe0f</button>' +
-    '<button onclick="delNote(' + n.id + ')" class="btn-del">\ud83d\uddd1\ufe0f</button>' +
+    '<button class="icon-btn' + (n.pinned ? ' pinned' : '') + '" onclick="togglePin(' + n.id + ')" title="\u0417\u0430\u043a\u0440\u0435\u043f\u0438\u0442\u044c">' + _icon('pin') + '</button>' +
+    '<button class="icon-btn" onclick="editNote(' + n.id + ')" title="\u0418\u0437\u043c\u0435\u043d\u0438\u0442\u044c">' + _icon('edit') + '</button>' +
+    '<button class="icon-btn" onclick="convertRecord(\'note\',' + n.id + ')" title="\u041f\u0435\u0440\u0435\u043d\u0435\u0441\u0442\u0438">' + _icon('convert') + '</button>' +
+    '<button class="icon-btn del" onclick="delNote(' + n.id + ')" title="\u0423\u0434\u0430\u043b\u0438\u0442\u044c">' + _icon('trash') + '</button>' +
     '</div>';
   return '<div class="card">' + actions +
     '<div class="text" style="cursor:pointer" onclick="editNote(' + n.id + ')">' + (n.pinned ? '\ud83d\udccc ' : '') + escHtml(n.text || '') + '</div>' +
