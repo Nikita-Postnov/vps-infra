@@ -54,8 +54,8 @@ body {
   background:none; border:none; cursor:pointer; border-radius:8px; color:var(--hint);
   transition:background .12s, color .12s; padding:0; }
 .icon-btn:hover { background:rgba(255,255,255,0.08); color:var(--link); }
-.icon-btn.del { color:#ff6b6b; opacity:0.45; }
-.icon-btn.del:hover { opacity:1; background:rgba(255,107,107,0.12); color:#ff6b6b; }
+.icon-btn.del { color:#ff6b6b; opacity:0.4; filter:grayscale(0.5); transition:opacity .12s, filter .12s; }
+.icon-btn.del:hover, .icon-btn.del:active { opacity:1; filter:none; background:rgba(255,107,107,0.12); color:#ff6b6b; }
 .icon-btn svg { width:18px; height:18px; stroke:currentColor; stroke-width:2; fill:none;
   stroke-linecap:round; stroke-linejoin:round; }
 .icon-btn.pinned svg { fill:currentColor; }
@@ -628,16 +628,18 @@ async function loadChecks() {
         '<div class="todo-item ' + (it.d ? 'done' : '') + '" style="display:flex;align-items:center;gap:8px;padding:4px 0;">'
         + '<div class="check ' + (it.d ? 'done' : '') + '" onclick="toggleCheck(' + li + ',' + ii + ')"></div>'
         + '<div class="text" style="flex:1">' + escHtml(it.t || '') + '</div>'
-        + '<button onclick="editCheckItem(' + li + ',' + ii + ')" style="background:none;border:none;font-size:16px;cursor:pointer;">\u270f\ufe0f</button>'
-        + '<button onclick="delCheckItem(' + li + ',' + ii + ')" style="background:none;border:none;font-size:18px;cursor:pointer;color:#ff6b6b;">🗑️</button>'
+        + '<button class="icon-btn" title="Изменить" onclick="editCheckItem(' + li + ',' + ii + ')">' + _icon('edit') + '</button>'
+        + '<button class="icon-btn del" title="Удалить" onclick="delCheckItem(' + li + ',' + ii + ')">' + _icon('trash') + '</button>'
         + '</div>').join('');
       return '<div class="card" id="check-card-' + li + '">'
-        + '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">'
+        + '<div class="actions">'
+        + '<button class="icon-btn" title="Переименовать" onclick="renameCheck(' + li + ')">' + _icon('edit') + '</button>'
+        + '<button class="icon-btn" title="Напомнить" onclick="remindCheck(' + li + ')">' + _icon('clock') + '</button>'
+        + '<button class="icon-btn del" title="Удалить" onclick="dropCheck(' + li + ')">' + _icon('trash') + '</button>'
+        + '</div>'
+        + '<div style="display:flex;align-items:center;margin-bottom:6px;padding-right:120px;">'
         + '<b>📋 ' + escHtml(cl.name) + '</b>'
-        + '<span class="meta">' + cl.done + '/' + cl.total
-        + ' <button onclick="renameCheck(' + li + ')" style="background:none;border:none;font-size:15px;cursor:pointer;">✏️</button>'
-        + ' <button onclick="remindCheck(' + li + ')" style="background:none;border:none;font-size:16px;cursor:pointer;">⏰</button>'
-        + ' <button onclick="dropCheck(' + li + ')" style="background:none;border:none;font-size:16px;cursor:pointer;color:#ff6b6b;">🗑️</button></span></div>'
+        + '<span class="meta" style="margin-left:8px;">' + cl.done + '/' + cl.total + '</span></div>'
         + (rows || '<div class="empty" style="padding:4px 0;">Пусто</div>')
         + '<div style="display:flex;gap:6px;margin-top:8px;">'
         + '<input id="add-check-' + li + '" placeholder="Новый пункт..." style="flex:1;padding:6px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);">'
@@ -1429,14 +1431,14 @@ async function openListsManager() {
       const safeLabel = escHtml(listLabel(name));
       const isSystem = (name === 'default');
       const delBtn = isSystem ? '<span style="width:34px;display:inline-block;" title="Системный, нельзя удалить"></span>' :
-        `<button class="lm-del" data-name="${safe}" data-count="${n}" style="background:none;border:none;font-size:20px;cursor:pointer;padding:4px 6px;color:#ff6b6b;">🗑️</button>`;
+        `<button class="lm-del icon-btn del" title="Удалить" data-name="${safe}" data-count="${n}">${_icon('trash')}</button>`;
       const sysLabel = isSystem ? ' <span style="font-size:10px;color:var(--hint);">· системный</span>' : '';
       return `<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,0.08);">
         <div style="flex:1;">
           <div>${safeLabel}${sysLabel}</div>
           <div style="font-size:11px;color:var(--hint);">${n} задач</div>
         </div>
-        <button class="lm-rename" data-name="${safe}" style="background:none;border:none;font-size:20px;cursor:pointer;padding:4px 6px;">✏️</button>
+        <button class="lm-rename icon-btn" title="Переименовать" data-name="${safe}">${_icon('edit')}</button>
         ${delBtn}
       </div>`;
     }).join('');
@@ -1538,16 +1540,20 @@ async function loadTodos() {
       const isDone = !!t.done;
       const pr = t.priority ? 'priority-' + t.priority : '';
       const ed = t.edited_at ? ' · ✏️ ' + t.edited_at.replace('T', ' ').slice(0, 16) : '';
-      return `<div class="card ${pr}"><div class="todo-item ${isDone ? 'done' : ''}">
-        <div class="check ${isDone ? 'done' : ''}" onclick="doneTodo(${t.id})"></div>
-        <div style="flex:1">
-          <div class="text" style="cursor:pointer;padding-right:0" onclick="editTodo(${t.id})">${escHtml(text)}</div>
-          <div class="meta"><span class="list-label">${escHtml(listLabel(t.list))}</span> · #${t.id}${ed}</div>
+      return `<div class="card ${pr}">
+        <div class="actions">
+          <button class="icon-btn" title="Изменить" onclick="editTodo(${t.id})">${_icon('edit')}</button>
+          <button class="icon-btn" title="Перенести" onclick="convertRecord('todo',${t.id})">${_icon('convert')}</button>
+          <button class="icon-btn del" title="Удалить" onclick="delTodo(${t.id})">${_icon('trash')}</button>
         </div>
-        <button onclick="editTodo(${t.id})" style="background:none;border:none;font-size:20px;cursor:pointer;padding:4px 6px;">✏️</button>
-        <button onclick="convertRecord('todo',${t.id})" title="Перенести" style="background:none;border:none;font-size:20px;cursor:pointer;padding:4px 6px;">↔️</button>
-        <button onclick="delTodo(${t.id})" style="background:none;border:none;font-size:20px;cursor:pointer;padding:4px 6px;color:#ff6b6b;">🗑️</button>
-      </div></div>`;
+        <div class="todo-item ${isDone ? 'done' : ''}">
+          <div class="check ${isDone ? 'done' : ''}" onclick="doneTodo(${t.id})"></div>
+          <div style="flex:1">
+            <div class="text" style="cursor:pointer" onclick="editTodo(${t.id})">${escHtml(text)}</div>
+            <div class="meta"><span class="list-label">${escHtml(listLabel(t.list))}</span> · #${t.id}${ed}</div>
+          </div>
+        </div>
+      </div>`;
     }).join('');
   } catch (e) {
     el.innerHTML = '<div class="empty">Ошибка загрузки</div>';
@@ -1761,8 +1767,8 @@ function showDayEvents(day, events) {
     let actions = '';
     if (e.type === 'reminder' && e.id != null) {
       actions = '<span style="margin-left:auto;display:flex;gap:10px;">'
-        + '<button onclick="editCalRem(' + e.id + ',' + day + ')" style="background:none;border:none;font-size:15px;cursor:pointer;">\u270f\ufe0f</button>'
-        + '<button onclick="delCalRem(' + e.id + ',' + day + ')" style="background:none;border:none;font-size:15px;cursor:pointer;color:#ff6b6b;">\ud83d\uddd1\ufe0f</button>'
+        + '<button class="icon-btn" title="Изменить" onclick="editCalRem(' + e.id + ',' + day + ')">' + _icon('edit') + '</button>'
+        + '<button class="icon-btn del" title="Удалить" onclick="delCalRem(' + e.id + ',' + day + ')">' + _icon('trash') + '</button>'
         + '</span>';
     }
     const rowId = (e.id != null && e.type === 'reminder') ? ('calrow-' + e.id) : ('calrow-x' + Math.random().toString(36).slice(2));
