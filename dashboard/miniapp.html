@@ -70,6 +70,21 @@ body {
   background:#1e1e1e; color:#eee; font-size:14px; }
 #notes-chips { display:flex; flex-wrap:wrap; margin-top:10px; }
 .note-grp { font-size:12px; font-weight:500; color:var(--hint); margin:14px 0 7px; }
+#conn-badge { position: fixed; top: 0; right: 44px; z-index: 999;
+  display: flex; align-items: center; gap: 5px; cursor: pointer;
+  padding: 3px 7px; border-radius: 12px; background: rgba(0,0,0,0.25);
+  font-size: 11px; color: var(--hint); user-select: none; }
+#conn-dot { width: 8px; height: 8px; border-radius: 50%; background: #4ade80; }
+#conn-badge.offline #conn-dot { background: #ff6b6b; animation: connpulse 1.2s infinite; }
+#conn-badge.offline { color: #ff6b6b; }
+@keyframes connpulse { 0%,100% { opacity:1; } 50% { opacity:0.35; } }
+#conn-pop { position: fixed; top: 26px; right: 44px; z-index: 999; display: none;
+  background: #1e1e1e; border: 1px solid #3a3a3a; border-radius: 10px;
+  padding: 9px 12px; font-size: 12px; color: var(--text); max-width: 240px;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.5); }
+#conn-pop.show { display: block; }
+#conn-pop .cok { color: #4ade80; font-weight: 600; }
+#conn-pop .cbad { color: #ff6b6b; font-weight: 600; }
 .tags { margin-top: 6px; }
 .empty { color: var(--hint); text-align: center; padding: 30px 0; }
 .loading { color: var(--hint); text-align: center; padding: 20px 0; }
@@ -176,7 +191,7 @@ body {
       icon = document.createElement('div');
       icon.id = '__dbg_icon__';
       icon.textContent = '🐞';
-      icon.style.cssText = 'position:fixed;top:4px;right:4px;width:24px;height:24px;line-height:24px;text-align:center;background:rgba(0,0,0,0.5);border-radius:50%;cursor:pointer;z-index:9999;font-size:14px;';
+      icon.style.cssText = 'position:fixed;top:0;right:4px;width:24px;height:24px;line-height:24px;text-align:center;background:rgba(0,0,0,0.5);border-radius:50%;cursor:pointer;z-index:9999;font-size:14px;';
       icon.onclick = function(){
         _setStored('_dbgHidden', '');
         icon.style.display = 'none';
@@ -302,6 +317,8 @@ body {
 </head>
 <body>
 
+<div id="conn-badge" onclick="_connTogglePop()"><span id="conn-dot"></span><span id="conn-label"></span></div>
+<div id="conn-pop"></div>
 <div class="tabs">
   <button class="tab active" data-tab="reminders" onclick="showTab('reminders')">🔔 Напоминания<span class="counter" id="reminders-count"></span></button>
   <button class="tab" data-tab="notes" onclick="showTab('notes')">📝 Заметки<span class="counter" id="notes-count"></span></button>
@@ -497,7 +514,12 @@ const tg = window.Telegram?.WebApp;
       headers.set("X-Telegram-Init-Data", _initData);
       init.headers = headers;
     }
-    return _origFetch(input, init);
+    const _p = _origFetch(input, init);
+    if (url.indexOf("/api/") !== -1) {
+      _p.then(function (r) { if (r && r.ok) _connOk(); else _connFail(); return r; })
+        .catch(function (e) { _connFail(); throw e; });
+    }
+    return _p;
   };
 })();
 if (tg) { tg.ready(); tg.expand(); }
@@ -516,6 +538,53 @@ const KIND_LABELS = {
 };
 
 const kindLabel = k => KIND_LABELS[k] || k;
+
+// ===== Индикатор соединения =====
+let _conn = { online: true, lastSync: Date.now(), retries: 0, timer: null };
+const _CONN_BASE = 15000, _CONN_MAX = 30000;
+function _connOk() { _conn.online = true; _conn.lastSync = Date.now(); _conn.retries = 0; _connRender(); }
+function _connFail() { _conn.online = false; _conn.retries += 1; _connRender(); _connScheduleRetry(); }
+function _ago(ts) {
+  const s = Math.floor((Date.now() - ts) / 1000);
+  if (s < 60) return s + " сек назад";
+  const m = Math.floor(s / 60);
+  if (m < 60) return m + " мин назад";
+  return Math.floor(m / 60) + " ч назад";
+}
+function _connRender() {
+  const b = document.getElementById("conn-badge");
+  const lbl = document.getElementById("conn-label");
+  if (!b) return;
+  b.classList.toggle("offline", !_conn.online);
+  lbl.textContent = _conn.online ? "онлайн" : "нет связи";
+  const pop = document.getElementById("conn-pop");
+  if (pop && pop.classList.contains("show")) _connFillPop();
+}
+function _connFillPop() {
+  const pop = document.getElementById("conn-pop");
+  if (!pop) return;
+  if (_conn.online) {
+    pop.innerHTML = "<span class=\"cok\">Онлайн</span><br>Обновлено: " + _ago(_conn.lastSync);
+  } else {
+    const delay = Math.min(Math.pow(2, _conn.retries) * 1000, _CONN_MAX);
+    pop.innerHTML = "<span class=\"cbad\">Нет связи</span><br>Попытка через ~" + Math.round(delay/1000) + " с<br>Последний контакт: " + _ago(_conn.lastSync);
+  }
+}
+function _connTogglePop() {
+  const pop = document.getElementById("conn-pop");
+  if (!pop) return;
+  pop.classList.toggle("show");
+  if (pop.classList.contains("show")) _connFillPop();
+}
+function _connPing() { fetch("/api/health").catch(function () {}); }
+function _connScheduleRetry() {
+  if (_conn.timer) clearTimeout(_conn.timer);
+  const delay = Math.min(Math.pow(2, _conn.retries) * 1000, _CONN_MAX);
+  _conn.timer = setTimeout(_connPing, delay);
+}
+_connRender();
+setInterval(function () { if (_conn.online) _connPing(); }, _CONN_BASE);
+setTimeout(_connPing, 1000);
 function recurLabel(kind, spec) {
   if (kind === 'multi_weekly' && spec) {
     const head = String(spec).split('|')[0];

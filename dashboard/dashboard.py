@@ -23,7 +23,7 @@ async def _admin_gate(request, call_next):
     from fastapi.responses import JSONResponse
     path = request.url.path
     # Открытые пути (игра NP Runner и т.п. — им initData взять неоткуда):
-    _OPEN_PREFIXES = ("/api/achievements", "/api/leaderboard")
+    _OPEN_PREFIXES = ("/api/achievements", "/api/leaderboard", "/api/health")
     needs_auth = path.startswith("/api/") and not path.startswith(_OPEN_PREFIXES)
     if needs_auth:
         init_data = request.headers.get("X-Telegram-Init-Data", "")
@@ -32,6 +32,13 @@ async def _admin_gate(request, call_next):
             return JSONResponse(status_code=403,
                                 content={"detail": "Доступ только администратору"})
     return await call_next(request)
+
+@app.get("/api/health")
+async def api_health():
+    """Лёгкий пинг для индикатора соединения. Открыт (без initData)."""
+    import time as _t
+    return {"ok": True, "ts": _t.time()}
+
 
 MSK = timezone(timedelta(hours=3))
 DB_PATH = "/root/telegram_bot/Data/reminders.db"
