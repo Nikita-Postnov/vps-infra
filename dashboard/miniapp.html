@@ -1218,13 +1218,15 @@ function _noteCard(n) {
   const date = n.created_at ? n.created_at.replace('T', ' ').slice(0, 16) : '';
   const src = n.source || 'tg';
   const ed = n.edited_at ? ' \u00b7 \u270f\ufe0f ' + n.edited_at.replace('T', ' ').slice(0, 16) : '';
+  const pinIcon = n.pinned ? '\ud83d\udccc' : '\ud83d\udccd';
   const actions = '<div class="actions">' +
+    '<button onclick="togglePin(' + n.id + ')" title="\u0417\u0430\u043a\u0440\u0435\u043f\u0438\u0442\u044c">' + pinIcon + '</button>' +
     '<button onclick="editNote(' + n.id + ')">\u270f\ufe0f</button>' +
     '<button onclick="convertRecord(\'note\',' + n.id + ')" title="\u041f\u0435\u0440\u0435\u043d\u0435\u0441\u0442\u0438">\u2194\ufe0f</button>' +
     '<button onclick="delNote(' + n.id + ')" class="btn-del">\ud83d\uddd1\ufe0f</button>' +
     '</div>';
   return '<div class="card">' + actions +
-    '<div class="text" style="cursor:pointer" onclick="editNote(' + n.id + ')">' + escHtml(n.text || '') + '</div>' +
+    '<div class="text" style="cursor:pointer" onclick="editNote(' + n.id + ')">' + (n.pinned ? '\ud83d\udccc ' : '') + escHtml(n.text || '') + '</div>' +
     (tags ? '<div class="tags">' + tags + '</div>' : '') +
     '<div class="meta">' + escHtml(src) + ' \u00b7 #' + n.id + ' \u00b7 ' + escHtml(date) + ed + '</div>' +
     '</div>';
@@ -1252,6 +1254,18 @@ function renderNotes() {
 function onNotesSort() {
   _noteSort = document.getElementById('notes-sort').value;
   renderNotes();
+}
+
+async function togglePin(id) {
+  try {
+    const r = await fetch('/api/notes/' + id + '/pin', { method: 'PATCH' });
+    const d = await r.json();
+    if (d.ok) {
+      const n = (window._notesCache || []).find(x => x.id === id);
+      if (n) n.pinned = d.pinned;
+      renderNotes();
+    }
+  } catch (e) { if (typeof toast === 'function') toast('\u041e\u0448\u0438\u0431\u043a\u0430'); }
 }
 
 async function delNote(id) {
