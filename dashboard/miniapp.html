@@ -760,6 +760,43 @@ function showTab(tab) {
   else if (tab === 'birthdays') loadBirthdays();
 }
 
+// === Свайп между вкладками (влево=следующая, вправо=предыдущая) ===
+const _SWIPE_TABS = ['reminders', 'notes', 'todos', 'checks', 'calendar', 'birthdays', 'search'];
+let _swipeX = 0, _swipeY = 0, _swipeT = 0;
+
+function _switchTabBy(delta) {
+  const cur = (typeof currentTab !== 'undefined' && currentTab) ? currentTab : 'reminders';
+  let i = _SWIPE_TABS.indexOf(cur);
+  if (i === -1) return;                 // game или неизвестная — не свайпаем
+  const ni = i + delta;
+  if (ni < 0 || ni >= _SWIPE_TABS.length) return;  // край — ничего
+  showTab(_SWIPE_TABS[ni]);
+}
+
+document.addEventListener('touchstart', function (e) {
+  if (e.touches.length !== 1) return;
+  _swipeX = e.touches[0].clientX;
+  _swipeY = e.touches[0].clientY;
+  _swipeT = Date.now();
+}, { passive: true });
+
+document.addEventListener('touchend', function (e) {
+  if (_swipeT === 0) return;
+  const dx = e.changedTouches[0].clientX - _swipeX;
+  const dy = e.changedTouches[0].clientY - _swipeY;
+  const dt = Date.now() - _swipeT;
+  _swipeT = 0;
+  // условия: горизонтальный жест доминирует, достаточно длинный, не слишком медленный,
+  // не начат на интерактивных элементах (кнопки/поля/модалки)
+  if (Math.abs(dx) < 60) return;
+  if (Math.abs(dx) < Math.abs(dy) * 1.5) return;  // это вертикальный скролл
+  if (dt > 600) return;                            // слишком медленно — не свайп
+  const tgt = e.target;
+  if (tgt.closest && tgt.closest('button, input, textarea, select, .modal, .fab, a')) return;
+  _switchTabBy(dx < 0 ? 1 : -1);   // влево(dx<0)=следующая, вправо=предыдущая
+}, { passive: true });
+
+
 function toast(msg) {
   const el = document.getElementById('toast');
   el.textContent = msg;
