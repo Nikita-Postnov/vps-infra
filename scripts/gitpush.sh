@@ -59,6 +59,9 @@ for d in ~/telegram_bot ~/vk_bot /var/www/nprunner; do
 done
 
 echo ""
+# Дамп справки /help в help.json (для вкладки Команды в Mini App) — актуализация при каждом деплое
+cd /root/telegram_bot && ./venv/bin/python3 -c "import bot_commands, json; json.dump(bot_commands._build_help_pages(), open('Data/help.json','w'), ensure_ascii=False, indent=2)" 2>/dev/null && echo "help.json обновлён" || echo "help.json dump failed (не критично)"
+
 echo "=== SMOKE DASHBOARD (pre-push) ==="
 DASH_OK=1
 if cd /root/dashboard && python3 -m pytest -q >/dev/null 2>&1; then
