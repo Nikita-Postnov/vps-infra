@@ -176,6 +176,18 @@ body {
 }
 .rem-toolbar label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
 .rem-toolbar input[type=checkbox] { width: 16px; height: 16px; cursor: pointer; accent-color: var(--btn); }
+.help-sec { margin-bottom: 8px; }
+.help-sec-hd { background: var(--secondary); padding: 11px 14px; border-radius: 8px;
+  cursor: pointer; font-weight: 500; font-size: 14px; display: flex;
+  justify-content: space-between; align-items: center; }
+.help-sec-hd span { color: var(--hint); font-size: 12px; }
+.help-sec-body { padding: 6px 0 6px 4px; }
+.help-cmd { padding: 8px 10px; margin: 4px 0; border-radius: 8px; cursor: pointer;
+  background: rgba(255,255,255,0.03); transition: background .12s; }
+.help-cmd:hover, .help-cmd:active { background: rgba(98,163,255,0.12); }
+.help-cmd code { color: var(--link); font-size: 13px; display: block; }
+.help-cmd-desc { color: var(--hint); font-size: 12px; display: block; margin-top: 3px; }
+.help-text { color: var(--hint); font-size: 12px; padding: 3px 10px; line-height: 1.4; }
 </style>
 <style>
 #__dbg__ {
@@ -339,6 +351,7 @@ body {
   <button class="tab" data-tab="calendar" onclick="showTab('calendar')">📅 Календарь</button>
   <button class="tab" data-tab="birthdays" onclick="showTab('birthdays')">🎂 Дни рождения<span class="counter" id="birthdays-count"></span></button>
   <button class="tab" data-tab="search" onclick="showTab('search')">🔍 Поиск</button>
+<button class="tab" data-tab="help" onclick="showTab('help')">📖 Команды</button>
   <button class="tab" data-tab="game" onclick="openGame()">🎮 Игра</button>
 </div>
 
@@ -357,6 +370,7 @@ body {
 <div id="todos-list" style="display:none"><div class="loading">Загрузка...</div></div>
 <div id="checks-list" style="display:none"><div class="loading">Загрузка...</div></div>
 <div id="birthdays-list" style="display:none"><div class="loading">Загрузка...</div></div>
+<div id="help-list" style="display:none"><div class="loading">Загрузка...</div></div>
 <div id="search-list" style="display:none">
   <div style="padding:8px 4px;">
     <input id="search-input" type="text" placeholder="Поиск: заметки, задачи, чек-листы, напоминания" oninput="onSearchInput()" style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid #3a3a3a;background:#1e1e1e;color:#eee;font-size:15px;">
@@ -742,12 +756,130 @@ function openGame() {
   window.open(url, '_blank');
 }
 
+let _helpCache = null;
+
+async function loadHelp() {
+  const el = document.getElementById('help-list');
+  if (!el) return;
+  if (_helpCache) { renderHelp(); return; }
+  el.innerHTML = '<div class="loading">Загрузка...</div>';
+  try {
+    const r = await fetch('/api/help');
+    const d = await r.json();
+    _helpCache = (d && d.pages) ? d.pages : [];
+  } catch (e) {
+    el.innerHTML = '<div class="empty">Ошибка загрузки справки</div>';
+    return;
+  }
+  renderHelp();
+}
+
+function _copyCmd(cmd) {
+  const doToast = () => _helpToast('Скопировано: ' + cmd);
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(cmd).then(doToast, () => _copyFallback(cmd, doToast));
+    } else {
+      _copyFallback(cmd, doToast);
+    }
+  } catch (e) { _copyFallback(cmd, doToast); }
+}
+
+function _copyFallback(text, cb) {
+  const ta = document.createElement('textarea');
+  ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); } catch (e) {}
+  document.body.removeChild(ta); if (cb) cb();
+}
+
+let _helpToastTimer = null;
+function _helpToast(msg) {
+  let t = document.getElementById('help-toast');
+  if (!t) {
+    t = document.createElement('div');
+    t.id = 'help-toast';
+    t.style.cssText = 'position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:rgba(30,30,30,0.95);color:#fff;padding:10px 18px;border-radius:10px;font-size:14px;z-index:9999;border:1px solid var(--link);max-width:90%;text-align:center;';
+    document.body.appendChild(t);
+  }
+  t.textContent = msg; t.style.display = 'block';
+  if (_helpToastTimer) clearTimeout(_helpToastTimer);
+  _helpToastTimer = setTimeout(() => { t.style.display = 'none'; }, 1800);
+}
+
+function _parseHelp() {
+  // склеить страницы, распарсить на секции {title, lines:[{cmd?, text}]}
+  const raw = (_helpCache || []).join('\n');
+  const sections = [];
+  let cur = { title: 'Общее', lines: [] };
+  raw.split('\n').forEach(line => {
+    const secM = line.match(/^\u2501+\s*(.+?)\s*\u2501+$/);
+    if (secM) {
+      if (cur.lines.length) sections.push(cur);
+      cur = { title: secM[1], lines: [] };
+      return;
+    }
+    if (!line.trim()) return;
+    // команда: строка начинается с "/", есть " — "
+    let cmd = null;
+    if (line.trim().startsWith('/')) {
+      const dash = line.indexOf(' \u2014 ');
+      cmd = dash > 0 ? line.slice(0, dash).trim() : line.trim();
+    }
+    cur.lines.push({ cmd: cmd, text: line });
+  });
+  if (cur.lines.length) sections.push(cur);
+  return sections;
+}
+
+function renderHelp() {
+  const el = document.getElementById('help-list');
+  if (!el) return;
+  let box = document.getElementById('help-sections');
+  if (!box) {
+    el.innerHTML = '<input id="help-search" placeholder="Поиск команды..." oninput="renderHelp()" style="width:100%;padding:9px 12px;border-radius:8px;border:1px solid #3a3a3a;background:#1e1e1e;color:#eee;font-size:14px;margin-bottom:12px;box-sizing:border-box;"><div id="help-sections"></div>';
+    box = document.getElementById('help-sections');
+  }
+  const sections = _parseHelp();
+  const q = (document.getElementById('help-search') ? document.getElementById('help-search').value : '').toLowerCase().trim();
+
+  let html = '';
+
+  sections.forEach((sec, si) => {
+    const matched = sec.lines.filter(ln =>
+      !q || ln.text.toLowerCase().includes(q) || sec.title.toLowerCase().includes(q));
+    if (!matched.length) return;
+    const open = q ? true : (_helpOpen[si] || false);
+    html += '<div class="help-sec">' +
+      '<div class="help-sec-hd" onclick="_toggleHelpSec(' + si + ')">' +
+      escHtml(sec.title) + ' <span>' + (open ? '\u25b4' : '\u25be') + '</span></div>' +
+      '<div class="help-sec-body" style="display:' + (open ? 'block' : 'none') + '">';
+    matched.forEach(ln => {
+      if (ln.cmd) {
+        html += '<div class="help-cmd" onclick="_copyCmd(' + JSON.stringify(ln.cmd).replace(/"/g, '&quot;') + ')">' +
+          '<code>' + escHtml(ln.cmd) + '</code>' +
+          '<span class="help-cmd-desc">' + escHtml(ln.text.replace(ln.cmd, '').replace(/^\s*\u2014\s*/, '')) + '</span></div>';
+      } else {
+        html += '<div class="help-text">' + escHtml(ln.text) + '</div>';
+      }
+    });
+    html += '</div></div>';
+  });
+  box.innerHTML = html;
+}
+
+let _helpOpen = {};
+function _toggleHelpSec(si) {
+  _helpOpen[si] = !_helpOpen[si];
+  renderHelp();
+}
+
 function showTab(tab) {
   currentTab = tab;
   document.querySelectorAll('.tab').forEach(t => {
     t.classList.toggle('active', t.dataset.tab === tab);
   });
-  ['reminders', 'notes', 'todos', 'checks', 'calendar', 'search', 'birthdays'].forEach(t => {
+  ['reminders', 'notes', 'todos', 'checks', 'calendar', 'search', 'birthdays', 'help'].forEach(t => {
     document.getElementById(t + '-list').style.display =
       tab === t ? '' : 'none';
   });
@@ -761,6 +893,7 @@ function showTab(tab) {
   else if (tab === 'search') loadSearch();
   else if (tab === 'calendar') loadCalendar();
   else if (tab === 'birthdays') loadBirthdays();
+  else if (tab === 'help') loadHelp();
 }
 
 // === Свайп между вкладками (влево=следующая, вправо=предыдущая) ===
