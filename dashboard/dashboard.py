@@ -457,6 +457,7 @@ from fastapi.responses import JSONResponse, FileResponse
 import json as _mjson
 
 _NOTES_PATH = "/root/telegram_bot/Data/notes.json"
+_HELP_PATH = "/root/telegram_bot/Data/help.json"
 _TODOS_PATH = "/root/telegram_bot/Data/todos.json"
 
 def _read_json(path):
@@ -491,6 +492,18 @@ def _todos_container(data):
         return data
     # пусто → создаём owner-keyed
     return data.setdefault(owner, {})
+
+
+@app.get("/api/help")
+async def api_help():
+    """Страницы справки /help (дамп из bot_commands, обновляется в gitpush)."""
+    try:
+        pages = _read_json(_HELP_PATH)
+        if not isinstance(pages, list):
+            pages = []
+    except Exception:
+        pages = []
+    return {"pages": pages}
 
 
 @app.get("/api/todos")
