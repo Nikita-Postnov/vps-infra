@@ -209,6 +209,16 @@ body {
   font-size: 14px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
 .qa-note-date { display: block; margin-top: 6px; font-size: 11px; color: var(--hint); }
 .qa-notes-empty { color: var(--hint); font-size: 13px; padding: 8px 0; }
+#search-results .card { cursor: pointer; }
+#search-results .card .text { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+#search-results .card.expanded .text { display: block; -webkit-line-clamp: unset; }
+.sr-actions { display: none; margin-top: 8px; gap: 8px; }
+#search-results .card.expanded .sr-actions { display: flex; }
+.sr-btn { padding: 6px 14px; border-radius: 8px; font-size: 13px; cursor: pointer; background: transparent; }
+.sr-btn-copy { border: 1px solid var(--btn); color: var(--btn); }
+.sr-btn-goto { border: 1px solid var(--hint); color: var(--hint); }
+@keyframes srFlash { 0% { box-shadow: 0 0 0 2px var(--btn); } 65% { box-shadow: 0 0 0 2px var(--btn); } 100% { box-shadow: 0 0 0 2px transparent; } }
+.card.sr-flash { animation: srFlash 4s ease-out; }
 .qa-note { cursor: pointer; position: relative; }
 .qa-note-text { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .qa-note.expanded .qa-note-text { display: block; -webkit-line-clamp: unset; }
@@ -1146,6 +1156,83 @@ function setShowBirthdays(val) {
 }
 
 let _searchTimer = null;
+function _srActions(type, rid) {
+  return '<div class="sr-actions">' +
+    '<button class="sr-btn sr-btn-copy" onclick="event.stopPropagation();copySrCard(this)">\u041a\u043e\u043f\u0438\u0440\u043e\u0432\u0430\u0442\u044c</button>' +
+    '<button class="sr-btn sr-btn-goto" onclick="event.stopPropagation();gotoSrCard(\'' + type + '\',\'' + rid + '\')">\u041f\u0435\u0440\u0435\u0439\u0442\u0438</button></div>';
+}
+function toggleSrCard(el) { el.classList.toggle('expanded'); }
+function copySrCard(btn) {
+  var card = btn.closest('.card');
+  var text = card ? card.querySelector('.text').innerText : '';
+  if (!text) return;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(function() { _srToast(btn); }).catch(function() { _srFb(text, btn); });
+  } else { _srFb(text, btn); }
+}
+function _srFb(text, btn) {
+  var ta = document.createElement('textarea'); ta.value = text;
+  ta.style.cssText = 'position:fixed;left:-9999px'; document.body.appendChild(ta);
+  ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
+  _srToast(btn);
+}
+function _srToast(btn) {
+  var old = btn.textContent; btn.textContent = '\u2705'; setTimeout(function() { btn.textContent = old; }, 1200);
+}
+function gotoSrCard(type, rid) {
+  var tabMap = { notes: 'notes', todos: 'todos', checks: 'checks', reminders: 'reminders' };
+  var idMap = { notes: 'note-', todos: 'todo-', reminders: 'rem-' };
+  var tab = tabMap[type];
+  if (!tab) return;
+  window._srGotoActive = true;
+  showTab(tab);
+  if (type === 'checks') { _srScrollCheck(rid); return; }
+  var prefix = idMap[type];
+  if (!prefix) { window._srGotoActive = false; return; }
+  _srScrollTo(prefix + rid, 0);
+}
+function _srDoScroll(elId) {
+  var doScroll = function() {
+    var el = document.getElementById(elId);
+    if (!el) return false;
+    try {
+      var rect = el.getBoundingClientRect();
+      var y = (window.pageYOffset || document.documentElement.scrollTop || 0) + rect.top - (window.innerHeight / 2) + (rect.height / 2);
+      window.scrollTo({ top: y < 0 ? 0 : y, behavior: 'smooth' });
+    } catch (e) {
+      try { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e2) {}
+    }
+    return true;
+  };
+  var ticks = [0, 200, 450, 750, 1100, 1500];
+  ticks.forEach(function(t) { setTimeout(doScroll, t); });
+  setTimeout(function() {
+    var el = document.getElementById(elId);
+    if (el) { el.classList.add('sr-flash'); setTimeout(function() { el.classList.remove('sr-flash'); }, 4000); }
+  }, 750);
+  setTimeout(function() { window._srGotoActive = false; }, 1700);
+}
+function _srScrollTo(elId, tries) {
+  var el = document.getElementById(elId);
+  if (el) { _srDoScroll(elId); return; }
+  if (tries >= 30) { window._srGotoActive = false; return; }
+  setTimeout(function() { _srScrollTo(elId, tries + 1); }, 150);
+}
+function _srScrollCheck(listName, tries) {
+  tries = tries || 0;
+  var cache = window._checksCache || [];
+  var idx = -1;
+  for (var i = 0; i < cache.length; i++) {
+    if (cache[i] && cache[i].name === listName) { idx = i; break; }
+  }
+  if (idx >= 0) {
+    var el = document.getElementById('check-card-' + idx);
+    if (el) { _srDoScroll('check-card-' + idx); return; }
+  }
+  if (tries >= 30) { window._srGotoActive = false; return; }
+  setTimeout(function() { _srScrollCheck(listName, tries + 1); }, 150);
+}
+
 function onSearchInput() {
   clearTimeout(_searchTimer);
   _searchTimer = setTimeout(doSearch, 350);
@@ -1186,19 +1273,19 @@ function renderSearch(d) {
   let html = '';
   if (d.notes.length) {
     html += _grp('📝 Заметки (' + d.notes.length + ')');
-    html += d.notes.map(n => '<div class="card"><div class="text">' + _hl(n.text, q) + '</div><div class="meta">#' + (n.id != null ? n.id : '') + '</div></div>').join('');
+    html += d.notes.map(n => '<div class="card" onclick="toggleSrCard(this)"><div class="text">' + _hl(n.text, q) + '</div><div class="meta">#' + (n.id != null ? n.id : '') + '</div>' + _srActions('notes', n.id) + '</div>').join('');
   }
   if (d.todos.length) {
     html += _grp('✅ Задачи (' + d.todos.length + ')');
-    html += d.todos.map(it => '<div class="card"><div class="text">' + (it.done ? '✅ ' : '☐ ') + _hl(it.text, q) + '</div><div class="meta">' + escHtml(listLabel(it.list)) + '</div></div>').join('');
+    html += d.todos.map(it => '<div class="card" onclick="toggleSrCard(this)"><div class="text">' + (it.done ? '✅ ' : '☐ ') + _hl(it.text, q) + '</div><div class="meta">' + escHtml(listLabel(it.list)) + '</div>' + _srActions('todos', it.id) + '</div>').join('');
   }
   if (d.checks.length) {
     html += _grp('📋 Чек-листы (' + d.checks.length + ')');
-    html += d.checks.map(it => '<div class="card"><div class="text">' + (it.done ? '✅ ' : '☐ ') + _hl(it.text, q) + '</div><div class="meta">' + escHtml(it.list || '') + '</div></div>').join('');
+    html += d.checks.map(it => '<div class="card" onclick="toggleSrCard(this)"><div class="text">' + (it.done ? '✅ ' : '☐ ') + _hl(it.text, q) + '</div><div class="meta">' + escHtml(it.list || '') + '</div>' + _srActions('checks', (it.list || '')) + '</div>').join('');
   }
   if (d.reminders.length) {
     html += _grp('🔔 Напоминания (' + d.reminders.length + ')');
-    html += d.reminders.map(r => '<div class="card"><div class="text">' + _hl(r.text, q) + '</div><div class="meta">' + escHtml(r.datetime_local || '') + ' · ' + escHtml(r.status || '') + '</div></div>').join('');
+    html += d.reminders.map(r => '<div class="card" onclick="toggleSrCard(this)"><div class="text">' + _hl(r.text, q) + '</div><div class="meta">' + escHtml(r.datetime_local || '') + ' · ' + escHtml(r.status || '') + '</div>' + _srActions('reminders', r.id) + '</div>').join('');
   }
   box.innerHTML = html;
 }
@@ -1241,12 +1328,13 @@ async function snoozeTomorrow(id) {
 // Список рендерится после await (fetch), поэтому ждём реального изменения
 // содержимого контейнера через MutationObserver, затем возвращаем scrollY.
 function _keepScroll(containerId) {
+  if (window._srGotoActive) return;  // переход из поиска — не мешаем целевому скроллу
   const y = window.scrollY;
   const el = document.getElementById(containerId);
   if (!el) return;
   let restored = false;
   const restore = () => {
-    if (restored) return;
+    if (restored || window._srGotoActive) return;
     restored = true;
     window.scrollTo(0, y);
   };
@@ -1296,7 +1384,7 @@ async function loadReminders() {
       const skipBtn = (r.kind !== 'once' && r.kind !== 'geo' && r.status === 'active')
         ? `<button class="icon-btn" title="Пропустить ближайшее" onclick="skipRem(${r.id})">${_icon('skip')}</button>`
         : '';
-      return `<div class="card ${r.status === 'paused' ? 'paused' : ''}">
+      return `<div class="card ${r.status === 'paused' ? 'paused' : ''}" id="rem-${r.id}">
         <div class="actions">
           ${pauseBtn}
           ${skipBtn}
@@ -1699,7 +1787,7 @@ function _noteCard(n) {
     '<button class="icon-btn" onclick="convertRecord(\'note\',' + n.id + ')" title="\u041f\u0435\u0440\u0435\u043d\u0435\u0441\u0442\u0438">' + _icon('convert') + '</button>' +
     '<button class="icon-btn del" onclick="delNote(' + n.id + ')" title="\u0423\u0434\u0430\u043b\u0438\u0442\u044c">' + _icon('trash') + '</button>' +
     '</div>';
-  return '<div class="card">' + actions +
+  return '<div class="card" id="note-' + n.id + '">' + actions +
     '<div class="text" style="cursor:pointer" onclick="editNote(' + n.id + ')">' + (n.pinned ? '\ud83d\udccc ' : '') + escHtml(n.text || '') + '</div>' +
     (tags ? '<div class="tags">' + tags + '</div>' : '') +
     '<div class="meta">' + escHtml(src) + ' \u00b7 #' + n.id + ' \u00b7 ' + escHtml(date) + ed + '</div>' +
@@ -1922,7 +2010,7 @@ async function loadTodos() {
       const isDone = !!t.done;
       const pr = t.priority ? 'priority-' + t.priority : '';
       const ed = t.edited_at ? ' · ✏️ ' + t.edited_at.replace('T', ' ').slice(0, 16) : '';
-      return `<div class="card ${pr}">
+      return `<div class="card ${pr}" id="todo-${t.id}">
         <div class="actions">
           <button class="icon-btn" title="Изменить" onclick="editTodo(${t.id})">${_icon('edit')}</button>
           <button class="icon-btn" title="Перенести" onclick="convertRecord('todo',${t.id})">${_icon('convert')}</button>
