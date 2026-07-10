@@ -629,6 +629,18 @@ async def api_notes_create(body: dict):
     return {"ok": True, "id": next_id}
 
 
+@app.delete("/api/notes/{note_id}")
+async def api_notes_delete(note_id: int):
+    notes = _read_json(_NOTES_PATH)
+    if not isinstance(notes, list):
+        return {"ok": False, "error": "no notes"}
+    before = len(notes)
+    notes = [n for n in notes if not (isinstance(n, dict) and n.get("id") == note_id)]
+    if len(notes) == before:
+        return {"ok": False, "error": "not found"}
+    _write_json(_NOTES_PATH, notes)
+    return {"ok": True}
+
 # ===== Checklists (/check) =====
 _CHECKS_PATH = "/root/telegram_bot/Data/checklists.json"
 _CHECKS_UID = "507121583"
