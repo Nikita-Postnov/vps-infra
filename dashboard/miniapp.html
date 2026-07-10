@@ -188,6 +188,21 @@ body {
 .help-cmd code { color: var(--link); font-size: 13px; display: block; }
 .help-cmd-desc { color: var(--hint); font-size: 12px; display: block; margin-top: 3px; }
 .help-text { color: var(--hint); font-size: 12px; padding: 3px 10px; line-height: 1.4; }
+.qa-topics { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 16px; }
+.qa-topic { padding: 8px 13px; border-radius: 16px; border: 1px solid #3a3a3a;
+  background: var(--secondary); color: #eee; font-size: 13px; cursor: pointer; }
+.qa-topic:hover, .qa-topic:active { background: rgba(98,163,255,0.15); border-color: var(--link); }
+.qa-content { background: var(--secondary); border-radius: 12px; padding: 14px 16px; margin-top: 4px; }
+.qa-content h4 { color: var(--link); font-size: 15px; margin: 14px 0 6px; }
+.qa-content h4:first-child { margin-top: 0; }
+.qa-content ul { margin: 6px 0; padding-left: 20px; }
+.qa-content li { font-size: 14px; line-height: 1.5; margin: 3px 0; }
+.qa-content p { font-size: 14px; line-height: 1.5; margin: 8px 0; }
+.qa-content b { color: #fff; }
+.qa-content code { background: rgba(255,255,255,0.08); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+.qa-more { width: 100%; margin-top: 12px; padding: 10px; border-radius: 8px; border: 1px solid var(--link);
+  background: rgba(98,163,255,0.12); color: var(--link); font-size: 14px; cursor: pointer; }
+.qa-more:hover, .qa-more:active { background: rgba(98,163,255,0.22); }
 </style>
 <style>
 #__dbg__ {
@@ -352,6 +367,7 @@ body {
   <button class="tab" data-tab="birthdays" onclick="showTab('birthdays')">🎂 Дни рождения<span class="counter" id="birthdays-count"></span></button>
   <button class="tab" data-tab="search" onclick="showTab('search')">🔍 Поиск</button>
 <button class="tab" data-tab="help" onclick="showTab('help')">📖 Команды</button>
+<button class="tab" data-tab="qa" onclick="showTab('qa')">🧪 Тестирование</button>
   <button class="tab" data-tab="game" onclick="openGame()">🎮 Игра</button>
 </div>
 
@@ -371,6 +387,7 @@ body {
 <div id="checks-list" style="display:none"><div class="loading">Загрузка...</div></div>
 <div id="birthdays-list" style="display:none"><div class="loading">Загрузка...</div></div>
 <div id="help-list" style="display:none"><div class="loading">Загрузка...</div></div>
+<div id="qa-list" style="display:none"></div>
 <div id="search-list" style="display:none">
   <div style="padding:8px 4px;">
     <input id="search-input" type="text" placeholder="Поиск: заметки, задачи, чек-листы, напоминания" oninput="onSearchInput()" style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid #3a3a3a;background:#1e1e1e;color:#eee;font-size:15px;">
@@ -874,12 +891,86 @@ function _toggleHelpSec(si) {
   renderHelp();
 }
 
+const _QA_TOPICS = ["Виды тестирования", "Уровни тестирования", "Техники тест-дизайна", "Баг-репорт", "Тест-кейсы", "Чек-листы", "Пирамида автоматизации", "API-тестирование", "CI/CD для QA", "Agile/Scrum в QA", "Метрики качества", "SDLC и STLC"];
+let _qaCurrentTopic = null;
+
+function loadQA() {
+  const el = document.getElementById('qa-list');
+  if (!el) return;
+  if (el.dataset.built) return;
+  let html = '<input id="qa-input" placeholder="Своя тема по QA..." ' +
+    'style="width:100%;padding:9px 12px;border-radius:8px;border:1px solid #3a3a3a;background:#1e1e1e;color:#eee;font-size:14px;margin-bottom:6px;box-sizing:border-box;">' +
+    '<button onclick="qaAsk(document.getElementById(\'qa-input\').value)" ' +
+    'style="width:100%;padding:9px;border-radius:8px;border:none;background:var(--btn);color:var(--btn-text);font-size:14px;cursor:pointer;margin-bottom:14px;">📚 Изучить</button>' +
+    '<div class="qa-topics">';
+  _QA_TOPICS.forEach(t => {
+    html += '<button class="qa-topic" onclick="qaAsk(' + JSON.stringify(t).replace(/"/g, '&quot;') + ')">' + escHtml(t) + '</button>';
+  });
+  html += '</div><div id="qa-article"></div>';
+  el.innerHTML = html;
+  el.dataset.built = '1';
+}
+
+async function qaAsk(topic, detail) {
+  topic = (topic || '').trim();
+  if (!topic) return;
+  _qaCurrentTopic = topic;
+  const art = document.getElementById('qa-article');
+  art.innerHTML = '<div class="loading">⏳ Генерирую конспект...</div>';
+  try {
+    const r = await fetch('/api/qa_learn', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ topic: topic, detail: !!detail })
+    });
+    const d = await r.json();
+    if (d.error) { art.innerHTML = '<div class="empty">' + escHtml(d.error) + '</div>'; return; }
+    let html = '<div class="qa-content">' + _qaMarkdown(d.content) + '</div>';
+    if (!detail) {
+      html += '<button class="qa-more" onclick="qaAsk(' + JSON.stringify(topic).replace(/"/g, '&quot;') + ', true)">📖 Подробнее</button>';
+    }
+    art.innerHTML = html;
+    art.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (e) {
+    art.innerHTML = '<div class="empty">Ошибка генерации</div>';
+  }
+}
+
+function _qaMarkdown(md) {
+  // лёгкий markdown → HTML: ## заголовки, * / - списки, **жирный**, абзацы
+  const lines = (md || '').split('\n');
+  let out = '', inList = false;
+  const inline = (t) => escHtml(t)
+    .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
+    .replace(/`(.+?)`/g, '<code>$1</code>');
+  lines.forEach(line => {
+    const l = line.trim();
+    if (!l) { if (inList) { out += '</ul>'; inList = false; } return; }
+    let m;
+    if ((m = l.match(/^###?\s+(.+)/))) {
+      if (inList) { out += '</ul>'; inList = false; }
+      out += '<h4>' + inline(m[1]) + '</h4>';
+    } else if ((m = l.match(/^[\*\-]\s+(.+)/))) {
+      if (!inList) { out += '<ul>'; inList = true; }
+      out += '<li>' + inline(m[1]) + '</li>';
+    } else if ((m = l.match(/^\d+\.\s+(.+)/))) {
+      if (!inList) { out += '<ul>'; inList = true; }
+      out += '<li>' + inline(m[1]) + '</li>';
+    } else {
+      if (inList) { out += '</ul>'; inList = false; }
+      out += '<p>' + inline(l) + '</p>';
+    }
+  });
+  if (inList) out += '</ul>';
+  return out;
+}
+
 function showTab(tab) {
   currentTab = tab;
   document.querySelectorAll('.tab').forEach(t => {
     t.classList.toggle('active', t.dataset.tab === tab);
   });
-  ['reminders', 'notes', 'todos', 'checks', 'calendar', 'search', 'birthdays', 'help'].forEach(t => {
+  ['reminders', 'notes', 'todos', 'checks', 'calendar', 'search', 'birthdays', 'help', 'qa'].forEach(t => {
     document.getElementById(t + '-list').style.display =
       tab === t ? '' : 'none';
   });
@@ -894,6 +985,7 @@ function showTab(tab) {
   else if (tab === 'calendar') loadCalendar();
   else if (tab === 'birthdays') loadBirthdays();
   else if (tab === 'help') loadHelp();
+  else if (tab === 'qa') loadQA();
 }
 
 // === Свайп между вкладками (влево=следующая, вправо=предыдущая) ===

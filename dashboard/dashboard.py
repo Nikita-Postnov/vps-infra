@@ -494,6 +494,80 @@ def _todos_container(data):
     return data.setdefault(owner, {})
 
 
+_QA_CACHE_PATH = "/root/telegram_bot/Data/qa_articles.json"
+_GROQ_KEY_PATH = "/root/telegram_bot/Data/groq_key.txt"
+_PROXYCHAINS_CONF = "/etc/proxychains4.conf"
+
+
+def _groq_proxy_url():
+    """Читает SOCKS-прокси из proxychains4.conf → socks5://user:pass@host:port."""
+    try:
+        for line in open(_PROXYCHAINS_CONF, encoding="utf-8"):
+            line = line.strip()
+            if line.startswith("socks5 ") and not line.startswith("#"):
+                parts = line.split()
+                if len(parts) >= 5:
+                    _, host, port, user, pwd = parts[:5]
+                    return f"socks5://{user}:{pwd}@{host}:{port}"
+                elif len(parts) >= 3:
+                    return f"socks5://{parts[1]}:{parts[2]}"
+    except Exception:
+        pass
+    return None
+
+
+def _qa_groq(topic: str, detail: bool) -> str:
+    """Генерирует QA-конспект через Groq (SOCKS-прокси, geo-обход)."""
+    import httpx
+    key = open(_GROQ_KEY_PATH, encoding="utf-8").read().strip()
+    proxy = _groq_proxy_url()
+    if detail:
+        sys_p = ("\u0422\u044b \u2014 \u043e\u043f\u044b\u0442\u043d\u044b\u0439 QA-\u043c\u0435\u043d\u0442\u043e\u0440. \u041d\u0430\u043f\u0438\u0448\u0438 \u041f\u041e\u0414\u0420\u041e\u0411\u041d\u0443\u044e \u0441\u0442\u0430\u0442\u044c\u044e-\u043a\u043e\u043d\u0441\u043f\u0435\u043a\u0442 \u043f\u043e \u0442\u0435\u043c\u0435 \u0442\u0435\u0441\u0442\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u044f/QA. "
+                "\u0421 \u043f\u0440\u0438\u043c\u0435\u0440\u0430\u043c\u0438, \u043f\u043e\u0434\u0440\u0430\u0437\u0434\u0435\u043b\u0430\u043c\u0438, \u043f\u0440\u0430\u043a\u0442\u0438\u043a\u043e\u0439. \u041a\u043b\u0430\u0441\u0441\u0438\u0444\u0438\u043a\u0430\u0446\u0438\u044e \u0433\u0440\u0443\u043f\u043f\u0438\u0440\u0443\u0439 \u043f\u043e \u043e\u0441\u044f\u043c (ISTQB). Markdown: ## \u0437\u0430\u0433\u043e\u043b\u043e\u0432\u043a\u0438, \u0441\u043f\u0438\u0441\u043a\u0438, **\u0436\u0438\u0440\u043d\u044b\u0439**. \u0420\u0443\u0441\u0441\u043a\u0438\u0439 \u044f\u0437\u044b\u043a.")
+        max_t = 2000
+    else:
+        sys_p = ("\u0422\u044b \u2014 \u043e\u043f\u044b\u0442\u043d\u044b\u0439 QA-\u043c\u0435\u043d\u0442\u043e\u0440. \u041d\u0430\u043f\u0438\u0448\u0438 \u041a\u0420\u0410\u0422\u041a\u0418\u0419 \u043a\u043e\u043d\u0441\u043f\u0435\u043a\u0442 (\u0433\u043b\u0430\u0432\u043d\u043e\u0435 \u043f\u043e \u0441\u0443\u0442\u0438) \u043f\u043e \u0442\u0435\u043c\u0435 \u0442\u0435\u0441\u0442\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u044f/QA. "
+                "\u0415\u0441\u043b\u0438 \u0442\u0435\u043c\u0430 \u043f\u043e\u0434\u0440\u0430\u0437\u0443\u043c\u0435\u0432\u0430\u0435\u0442 \u043a\u043b\u0430\u0441\u0441\u0438\u0444\u0438\u043a\u0430\u0446\u0438\u044e \u2014 \u041e\u0411\u042f\u0417\u0410\u0422\u0415\u041b\u042c\u041d\u041e \u0433\u0440\u0443\u043f\u043f\u0438\u0440\u0443\u0439 \u043f\u043e \u043e\u0441\u044f\u043c \u0447\u0435\u0440\u0435\u0437 ## \u043f\u043e\u0434\u0437\u0430\u0433\u043e\u043b\u043e\u0432\u043a\u0438 (\u043f\u043e \u0446\u0435\u043b\u0438 / \u043f\u043e \u0443\u0440\u043e\u0432\u043d\u044e / \u043f\u043e \u0434\u043e\u0441\u0442\u0443\u043f\u0443 \u043a \u043a\u043e\u0434\u0443), \u0410 \u041d\u0415 \u043f\u043b\u043e\u0441\u043a\u0438\u043c \u0441\u043f\u0438\u0441\u043a\u043e\u043c. ISTQB. Markdown: ## \u0437\u0430\u0433\u043e\u043b\u043e\u0432\u043e\u043a, \u0441\u043f\u0438\u0441\u043a\u0438, **\u0436\u0438\u0440\u043d\u044b\u0439**. \u0420\u0443\u0441\u0441\u043a\u0438\u0439. \u0411\u0435\u0437 \u0432\u043e\u0434\u044b.")
+        max_t = 700
+    try:
+        with httpx.Client(proxy=proxy, timeout=45) as c:
+            r = c.post("https://api.groq.com/openai/v1/chat/completions",
+                headers={"Authorization": f"Bearer {key}"},
+                json={"model": "llama-3.3-70b-versatile",
+                      "messages": [{"role": "system", "content": sys_p},
+                                   {"role": "user", "content": topic}],
+                      "max_tokens": max_t, "temperature": 0.4})
+        if r.status_code == 200:
+            return r.json()["choices"][0]["message"]["content"]
+        return f"\u041e\u0448\u0438\u0431\u043a\u0430 Groq: {r.status_code}"
+    except Exception as e:
+        return f"\u041e\u0448\u0438\u0431\u043a\u0430 \u0433\u0435\u043d\u0435\u0440\u0430\u0446\u0438\u0438: {e}"
+
+
+@app.post("/api/qa_learn")
+async def api_qa_learn(body: dict):
+    topic = (body.get("topic") or "").strip()
+    detail = bool(body.get("detail"))
+    if not topic:
+        return {"error": "\u043f\u0443\u0441\u0442\u0430\u044f \u0442\u0435\u043c\u0430"}
+    cache_key = ("d:" if detail else "s:") + topic.lower()
+    try:
+        cache = _read_json(_QA_CACHE_PATH)
+        if not isinstance(cache, dict):
+            cache = {}
+    except Exception:
+        cache = {}
+    if cache_key in cache:
+        return {"topic": topic, "detail": detail, "content": cache[cache_key], "cached": True}
+    content = await asyncio.to_thread(_qa_groq, topic, detail)
+    cache[cache_key] = content
+    try:
+        _write_json(_QA_CACHE_PATH, cache)
+    except Exception:
+        pass
+    return {"topic": topic, "detail": detail, "content": content, "cached": False}
+
+
 @app.get("/api/help")
 async def api_help():
     """Страницы справки /help (дамп из bot_commands, обновляется в gitpush)."""
