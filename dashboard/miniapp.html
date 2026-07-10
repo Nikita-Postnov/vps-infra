@@ -936,11 +936,11 @@ function loadQA() {
   html += '</div>';
   // POS-секция
   html += '<div class="pos-sec">' +
-    '<div class="pos-hd">\U0001f4b3 \u0422\u0435\u0441\u0442\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u0435 POS-\u0442\u0435\u0440\u043c\u0438\u043d\u0430\u043b\u043e\u0432</div>' +
+    '<div class="pos-hd">💳 \u0422\u0435\u0441\u0442\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u0435 POS-\u0442\u0435\u0440\u043c\u0438\u043d\u0430\u043b\u043e\u0432</div>' +
     '<input id="pos-input" placeholder="\u0412\u043e\u043f\u0440\u043e\u0441 \u043f\u043e POS-\u0442\u0435\u0440\u043c\u0438\u043d\u0430\u043b\u0430\u043c..." ' +
     'style="width:100%;padding:9px 12px;border-radius:8px;border:1px solid #3a3a3a;background:#1e1e1e;color:#eee;font-size:14px;margin-bottom:6px;box-sizing:border-box;">' +
     '<button onclick="qaAsk(document.getElementById(\'pos-input\').value, false, \'pos\')" ' +
-    'style="width:100%;padding:9px;border-radius:8px;border:none;background:var(--btn);color:var(--btn-text);font-size:14px;cursor:pointer;margin-bottom:14px;">\U0001f4b3 \u0420\u0430\u0437\u043e\u0431\u0440\u0430\u0442\u044c</button>' +
+    'style="width:100%;padding:9px;border-radius:8px;border:none;background:var(--btn);color:var(--btn-text);font-size:14px;cursor:pointer;margin-bottom:14px;">💳 \u0420\u0430\u0437\u043e\u0431\u0440\u0430\u0442\u044c</button>' +
     '<div class="qa-topics">';
   _POS_TOPICS.forEach(function(t) {
     html += '<button class="qa-topic" onclick="qaAsk(' + JSON.stringify(t).replace(/"/g, '&quot;') + ', false, \'pos\')">' + escHtml(t) + '</button>';
@@ -948,7 +948,7 @@ function loadQA() {
   html += '</div></div>';
   // Секция "Мои заметки по терминалам"
   html += '<div class="qa-notes-sec">' +
-    '<div class="qa-notes-hd">\U0001f4b3 \u041c\u043e\u0438 \u0437\u0430\u043c\u0435\u0442\u043a\u0438 \u043f\u043e \u0442\u0435\u0440\u043c\u0438\u043d\u0430\u043b\u0430\u043c</div>' +
+    '<div class="qa-notes-hd">💳 \u041c\u043e\u0438 \u0437\u0430\u043c\u0435\u0442\u043a\u0438 \u043f\u043e \u0442\u0435\u0440\u043c\u0438\u043d\u0430\u043b\u0430\u043c</div>' +
     '<div style="display:flex;gap:6px;margin-bottom:8px;">' +
     '<input id="pos-note-search" placeholder="\U0001f50d \u041f\u043e\u0438\u0441\u043a..." oninput="renderPosNotes()" ' +
     'style="flex:1;padding:8px 11px;border-radius:8px;border:1px solid #3a3a3a;background:#1e1e1e;color:#eee;font-size:14px;box-sizing:border-box;">' +
