@@ -698,12 +698,15 @@ async def api_search(q: str = ""):
                 })
     todos = _read_json(_TODOS_PATH)
     if isinstance(todos, dict):
-        for lname, items in todos.items():
+        owner = todos.get(str(ADMIN_USER_ID_FOR_REMINDERS))
+        lists = owner if isinstance(owner, dict) else todos
+        for lname, items in lists.items():
             if not isinstance(items, list):
                 continue
             for it in items:
                 if isinstance(it, dict) and q in str(it.get("text", "")).lower().replace("ё", "е"):
                     res["todos"].append({
+                        "id": it.get("id"),
                         "text": it.get("text", ""),
                         "done": bool(it.get("done")),
                         "list": lname,
