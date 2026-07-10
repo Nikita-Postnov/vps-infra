@@ -212,9 +212,11 @@ body {
 .qa-note { cursor: pointer; position: relative; }
 .qa-note-text { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .qa-note.expanded .qa-note-text { display: block; -webkit-line-clamp: unset; }
-.qa-note-del { display: none; margin-top: 8px; padding: 6px 14px; border-radius: 8px; border: 1px solid #c0392b;
-  background: transparent; color: #e74c3c; font-size: 13px; cursor: pointer; }
-.qa-note.expanded .qa-note-del { display: inline-block; }
+.qa-note-actions { display: none; margin-top: 8px; gap: 8px; }
+.qa-note.expanded .qa-note-actions { display: flex; }
+.qa-note-btn { padding: 6px 14px; border-radius: 8px; font-size: 13px; cursor: pointer; background: transparent; }
+.qa-note-copy { border: 1px solid var(--btn); color: var(--btn); }
+.qa-note-del { border: 1px solid #c0392b; color: #e74c3c; }
 </style>
 <style>
 #__dbg__ {
@@ -1010,7 +1012,9 @@ function renderQANotes() {
     '<div class="qa-note" onclick="toggleQANote(this)">' +
     '<div class="qa-note-text">' + escHtml(String(n.text || '')) + '</div>' +
     (n.created_at ? '<span class="qa-note-date">' + escHtml(n.created_at) + '</span>' : '') +
-    '<button class="qa-note-del" onclick="event.stopPropagation();delQANote(' + n.id + ')">\u0423\u0434\u0430\u043b\u0438\u0442\u044c</button>' +
+    '<div class="qa-note-actions">' +
+    '<button class="qa-note-btn qa-note-copy" onclick="event.stopPropagation();copyQANote(this)">\u041a\u043e\u043f\u0438\u0440\u043e\u0432\u0430\u0442\u044c</button>' +
+    '<button class="qa-note-btn qa-note-del" onclick="event.stopPropagation();delQANote(' + n.id + ')">\u0423\u0434\u0430\u043b\u0438\u0442\u044c</button></div>' +
     '</div>').join('');
 }
 
@@ -1027,6 +1031,24 @@ async function qaNoteAdd() {
     if (d.ok) { loadQANotes(); }
     else { alert('Ошибка сохранения'); }
   } catch (e) { alert('Ошибка сохранения'); }
+}
+
+function copyQANote(btn) {
+  var card = btn.closest('.qa-note');
+  var text = card ? card.querySelector('.qa-note-text').innerText : '';
+  if (!text) return;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(function() { _qaCopyToast(btn); }).catch(function() { _qaCopyFb(text, btn); });
+  } else { _qaCopyFb(text, btn); }
+}
+function _qaCopyFb(text, btn) {
+  var ta = document.createElement('textarea'); ta.value = text;
+  ta.style.cssText = 'position:fixed;left:-9999px'; document.body.appendChild(ta);
+  ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
+  _qaCopyToast(btn);
+}
+function _qaCopyToast(btn) {
+  var old = btn.textContent; btn.textContent = '\u2705'; setTimeout(function() { btn.textContent = old; }, 1200);
 }
 
 function toggleQANote(el) { el.classList.toggle('expanded'); }
