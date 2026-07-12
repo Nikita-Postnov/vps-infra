@@ -242,6 +242,18 @@ body {
 }
 </style>
 <script>
+// --- Telegram WebApp init: развернуть на весь экран ---
+(function () {
+  try {
+    var tg = window.Telegram && Telegram.WebApp;
+    if (!tg) return;
+    tg.ready();
+    tg.expand();
+    if (typeof tg.disableVerticalSwipes === 'function') {
+      try { tg.disableVerticalSwipes(); } catch (e) {}
+    }
+  } catch (e) {}
+})();
 // __DBG_LOG__ marker
 (function(){
   function _getStored(key) {
@@ -1191,7 +1203,7 @@ function showTab(tab) {
 }
 
 // === Свайп между вкладками (влево=следующая, вправо=предыдущая) ===
-const _SWIPE_TABS = ['reminders', 'notes', 'todos', 'checks', 'calendar', 'birthdays', 'search'];
+const _SWIPE_TABS = ['reminders', 'notes', 'todos', 'checks', 'calendar', 'birthdays', 'search', 'help', 'qa'];
 let _swipeX = 0, _swipeY = 0, _swipeT = 0;
 
 function _switchTabBy(delta) {
