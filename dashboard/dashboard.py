@@ -516,12 +516,92 @@ def _groq_proxy_url():
     return None
 
 
+_POS_TRUSTED_DOMAINS = [
+    # вендоры POS-железа
+    "castlestech.com", "urovo.com", "urovo.ru", "topwisesmartpay.com",
+    "ingenico.com", "verifone.com", "pax.com.cn", "paxtechnology.com",
+    "sunmi.com", "newpos.com", "nexgo.com", "bitel.com", "paytec.ch",
+    "atol.ru", "evotor.ru", "shtrih-m.ru", "dreamkas.ru",
+    # платёжные системы и стандарты
+    "nspk.ru", "mironline.ru", "cbr.ru", "emvco.com",
+    "pcisecuritystandards.org", "visa.com", "mastercard.com", "unionpayintl.com",
+    # эквайеры РФ
+    "sberbank.ru", "tbank.ru", "tinkoff.ru", "alfabank.ru",
+    "vtb.ru", "psbank.ru", "raiffeisen.ru", "open.ru",
+    # мануалы
+    "manualslib.com", "manualzz.com",
+]
+
+
+def _pos_web_search(query: str, max_results: int = 5):
+    """Ищет в DDG. Возвращает (results, trusted: bool).
+
+    Сначала пробует только доверенные домены; если пусто — весь веб (trusted=False).
+    """
+    try:
+        from ddgs import DDGS
+    except Exception:
+        return [], False
+
+    proxy = _groq_proxy_url()
+
+    def _run(q):
+        try:
+            with DDGS(proxy=proxy, timeout=25) as d:
+                return list(d.text(q, max_results=max_results))
+        except Exception:
+            return []
+
+    # 1) поиск по доверенным доменам (site: OR site: ...)
+    #    DDG ограничивает длину запроса — берём домены пачками
+    hits = []
+    chunk = 8
+    for i in range(0, len(_POS_TRUSTED_DOMAINS), chunk):
+        part = _POS_TRUSTED_DOMAINS[i:i + chunk]
+        sites = " OR ".join("site:" + d for d in part)
+        hits.extend(_run(query + " (" + sites + ")"))
+        if len(hits) >= max_results:
+            break
+
+    if hits:
+        return hits[:max_results], True
+
+    # 2) fallback: весь веб
+    return _run(query)[:max_results], False
+
+
+def _fmt_sources(results, trusted):
+    """Форматирует результаты поиска в текст для промпта."""
+    if not results:
+        return ""
+    tag = ("\u041f\u0420\u041e\u0412\u0415\u0420\u0415\u041d\u041d\u042b\u0415 \u0418\u0421\u0422\u041e\u0427\u041d\u0418\u041a\u0418"
+           if trusted else
+           "\u041d\u0415\u041f\u0420\u041e\u0412\u0415\u0420\u0415\u041d\u041d\u042b\u0415 \u0418\u0421\u0422\u041e\u0427\u041d\u0418\u041a\u0418 (\u043e\u0431\u0449\u0438\u0439 \u0432\u0435\u0431-\u043f\u043e\u0438\u0441\u043a)")
+    lines = ["\n\n=== " + tag + " ==="]
+    for r in results:
+        title = (r.get("title") or "").strip()
+        body = (r.get("body") or "").strip()
+        href = (r.get("href") or "").strip()
+        lines.append("- " + title + "\n  " + body[:400] + "\n  " + href)
+    return "\n".join(lines)
+
+
 def _qa_groq(topic: str, detail: bool, mode: str = "qa") -> str:
     """Генерирует QA-конспект через Groq (SOCKS-прокси, geo-обход)."""
     import httpx
     key = open(_GROQ_KEY_PATH, encoding="utf-8").read().strip()
     proxy = _groq_proxy_url()
     if mode == "pos":
+        _srch, _trusted = _pos_web_search(topic)
+        _sources = _fmt_sources(_srch, _trusted)  # USE_SOURCES_MARK
+        if _sources:
+            _rule = ("\n\n\u0418\u041d\u0421\u0422\u0420\u0423\u041a\u0426\u0418\u042f: "
+                     "\u041e\u043f\u0438\u0440\u0430\u0439\u0441\u044f \u041d\u0410 \u0418\u0421\u0422\u041e\u0427\u041d\u0418\u041a\u0418 \u0432\u044b\u0448\u0435. "
+                     "\u0415\u0441\u043b\u0438 \u043e\u043d\u0438 \u043f\u043e\u043c\u0435\u0447\u0435\u043d\u044b \u043a\u0430\u043a \u041d\u0415\u041f\u0420\u041e\u0412\u0415\u0420\u0415\u041d\u041d\u042b\u0415 \u2014 "
+                     "\u041e\u0411\u042f\u0417\u0410\u0422\u0415\u041b\u042c\u041d\u041e \u043d\u0430\u043f\u0438\u0448\u0438 \u0432 \u043d\u0430\u0447\u0430\u043b\u0435 "
+                     "\u043f\u0440\u0435\u0434\u0443\u043f\u0440\u0435\u0436\u0434\u0435\u043d\u0438\u0435, \u0447\u0442\u043e \u0434\u0430\u043d\u043d\u044b\u0435 \u0438\u0437 \u043d\u0435\u043f\u0440\u043e\u0432\u0435\u0440\u0435\u043d\u043d\u044b\u0445 \u0438\u0441\u0442\u043e\u0447\u043d\u0438\u043a\u043e\u0432. "
+                     "\u0412 \u043a\u043e\u043d\u0446\u0435 \u043e\u0442\u0432\u0435\u0442\u0430 \u0434\u0430\u0439 \u0441\u043f\u0438\u0441\u043e\u043a \u0441\u0441\u044b\u043b\u043e\u043a (## \u0418\u0441\u0442\u043e\u0447\u043d\u0438\u043a\u0438).")
+            _sources = _sources + _rule
         _pos_ctx = (
             "\u041a\u043e\u043d\u0442\u0435\u043a\u0441\u0442: \u0442\u0435\u0441\u0442\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u0435 POS-\u0442\u0435\u0440\u043c\u0438\u043d\u0430\u043b\u043e\u0432 (\u043f\u043b\u0430\u0442\u0451\u0436\u043d\u044b\u0435 \u0442\u0435\u0440\u043c\u0438\u043d\u0430\u043b\u044b \u044d\u043a\u0432\u0430\u0439\u0440\u0438\u043d\u0433\u0430). "
             "\u041c\u043e\u0434\u0435\u043b\u0438: UPT-1000, UPT-1000F, Topwise, Urovo \u0438 \u0430\u043d\u0430\u043b\u043e\u0433\u0438. "
@@ -534,11 +614,13 @@ def _qa_groq(topic: str, detail: bool, mode: str = "qa") -> str:
                      "\u041d\u0430\u043f\u0438\u0448\u0438 \u041f\u041e\u0414\u0420\u041e\u0411\u041d\u0443\u044e \u0441\u0442\u0430\u0442\u044c\u044e-\u0433\u0430\u0439\u0434 \u043f\u043e \u0442\u0435\u043c\u0435. \u0421 \u0448\u0430\u0433\u0430\u043c\u0438 \u0432\u043e\u0441\u043f\u0440\u043e\u0438\u0437\u0432\u0435\u0434\u0435\u043d\u0438\u044f, \u043e\u0436\u0438\u0434\u0430\u0435\u043c\u044b\u043c \u0440\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442\u043e\u043c, \u0433\u0440\u0430\u043d\u0438\u0447\u043d\u044b\u043c\u0438 \u0441\u043b\u0443\u0447\u0430\u044f\u043c\u0438 \u0438 \u043d\u0430 \u0447\u0442\u043e \u043e\u0431\u0440\u0430\u0442\u0438\u0442\u044c \u0432\u043d\u0438\u043c\u0430\u043d\u0438\u0435. "
                      "Markdown: ## \u0437\u0430\u0433\u043e\u043b\u043e\u0432\u043a\u0438, \u0441\u043f\u0438\u0441\u043a\u0438, **\u0436\u0438\u0440\u043d\u044b\u0439**. \u0420\u0443\u0441\u0441\u043a\u0438\u0439.")
             max_t = 2000
+            sys_p = sys_p + _sources
         else:
             sys_p = ("\u0422\u044b \u2014 \u0441\u0442\u0430\u0440\u0448\u0438\u0439 QA-\u0438\u043d\u0436\u0435\u043d\u0435\u0440 \u043f\u043e \u043f\u043b\u0430\u0442\u0451\u0436\u043d\u044b\u043c POS-\u0442\u0435\u0440\u043c\u0438\u043d\u0430\u043b\u0430\u043c. " + _pos_ctx +
                      "\u041d\u0430\u043f\u0438\u0448\u0438 \u041a\u0420\u0410\u0422\u041a\u0418\u0419, \u043f\u0440\u0430\u043a\u0442\u0438\u0447\u043d\u044b\u0439 \u043a\u043e\u043d\u0441\u043f\u0435\u043a\u0442 \u043f\u043e \u0442\u0435\u043c\u0435 \u0434\u043b\u044f \u0442\u0435\u0441\u0442\u0438\u0440\u043e\u0432\u0449\u0438\u043a\u0430. "
                      "\u0413\u0440\u0443\u043f\u043f\u0438\u0440\u0443\u0439 \u043f\u043e ## \u043f\u043e\u0434\u0437\u0430\u0433\u043e\u043b\u043e\u0432\u043a\u0430\u043c. Markdown: \u0441\u043f\u0438\u0441\u043a\u0438, **\u0436\u0438\u0440\u043d\u044b\u0439**. \u0420\u0443\u0441\u0441\u043a\u0438\u0439. \u0411\u0435\u0437 \u0432\u043e\u0434\u044b.")
             max_t = 800
+            sys_p = sys_p + _sources
     elif detail:
         sys_p = ("\u0422\u044b \u2014 \u043e\u043f\u044b\u0442\u043d\u044b\u0439 QA-\u043c\u0435\u043d\u0442\u043e\u0440. \u041d\u0430\u043f\u0438\u0448\u0438 \u041f\u041e\u0414\u0420\u041e\u0411\u041d\u0443\u044e \u0441\u0442\u0430\u0442\u044c\u044e-\u043a\u043e\u043d\u0441\u043f\u0435\u043a\u0442 \u043f\u043e \u0442\u0435\u043c\u0435 \u0442\u0435\u0441\u0442\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u044f/QA. "
                 "\u0421 \u043f\u0440\u0438\u043c\u0435\u0440\u0430\u043c\u0438, \u043f\u043e\u0434\u0440\u0430\u0437\u0434\u0435\u043b\u0430\u043c\u0438, \u043f\u0440\u0430\u043a\u0442\u0438\u043a\u043e\u0439. \u041a\u043b\u0430\u0441\u0441\u0438\u0444\u0438\u043a\u0430\u0446\u0438\u044e \u0433\u0440\u0443\u043f\u043f\u0438\u0440\u0443\u0439 \u043f\u043e \u043e\u0441\u044f\u043c (ISTQB). Markdown: ## \u0437\u0430\u0433\u043e\u043b\u043e\u0432\u043a\u0438, \u0441\u043f\u0438\u0441\u043a\u0438, **\u0436\u0438\u0440\u043d\u044b\u0439**. \u0420\u0443\u0441\u0441\u043a\u0438\u0439 \u044f\u0437\u044b\u043a.")
