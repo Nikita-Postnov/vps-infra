@@ -2002,7 +2002,7 @@ function _noteAttachPreview(n) {
       return '<a href="' + _u + '" target="_blank" onclick="event.stopPropagation()">' +
         '<img src="' + _u + '" class="note-att-thumb" alt=""></a>';
     }
-    var ic = (typeof window._attachIcon === 'function') ? window._attachIcon(a.mime, a.name) : '\U0001f4ce';
+    var ic = (typeof window._attachIcon === 'function') ? window._attachIcon(a.mime, a.name) : '📎';
     return '<a href="' + _u + '" target="_blank" class="note-att-chip" onclick="event.stopPropagation()">' +
       ic + ' ' + escHtml((a.name || 'file').slice(0, 24)) + '</a>';
   }).join('');
@@ -2728,14 +2728,14 @@ function escCal(s) {
   window._attachIcon = function(mime, name) {
     mime = (mime || '').toLowerCase();
     name = (name || '').toLowerCase();
-    if (mime.indexOf('image') === 0) return '\U0001f5bc\ufe0f';
-    if (mime.indexOf('video') === 0) return '\U0001f3ac';
-    if (mime.indexOf('audio') === 0) return '\U0001f3b5';
-    if (mime.indexOf('pdf') >= 0 || name.endsWith('.pdf')) return '\U0001f4c4';
-    if (name.match(/\.(doc|docx|odt|rtf)$/)) return '\U0001f4dd';
-    if (name.match(/\.(xls|xlsx|csv|ods)$/)) return '\U0001f4ca';
-    if (name.match(/\.(zip|rar|7z|tar|gz)$/)) return '\U0001f5dc\ufe0f';
-    return '\U0001f4ce';
+    if (mime.indexOf('image') === 0) return '🖼\ufe0f';
+    if (mime.indexOf('video') === 0) return '🎬';
+    if (mime.indexOf('audio') === 0) return '🎵';
+    if (mime.indexOf('pdf') >= 0 || name.endsWith('.pdf')) return '📄';
+    if (name.match(/\.(doc|docx|odt|rtf)$/)) return '📝';
+    if (name.match(/\.(xls|xlsx|csv|ods)$/)) return '📊';
+    if (name.match(/\.(zip|rar|7z|tar|gz)$/)) return '🗜\ufe0f';
+    return '📎';
   };
   window._fmtSize = function(bytes) {
     if (bytes < 1024) return bytes + ' B';
