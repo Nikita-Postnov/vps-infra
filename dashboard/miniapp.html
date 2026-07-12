@@ -621,6 +621,40 @@ const tg = window.Telegram?.WebApp;
   const _initData = (tg && tg.initData) ? tg.initData : "";
   window._tgInitData = _initData;
   // URL вложения с auth в query (для <img src> и прямых ссылок — браузер не шлёт заголовки)
+  window.downloadAttach = function (noteId, attId, name) {
+    var url = window._attachUrl(noteId, attId);
+    var absUrl = url.charAt(0) === '/' ? (location.origin + url) : url;
+    // 1) Родной Telegram downloadFile (Bot API 8.0+)
+    if (tg && typeof tg.downloadFile === 'function') {
+      try {
+        tg.downloadFile({ url: absUrl, file_name: name || 'file' });
+        return;
+      } catch (e) {}
+    }
+    // 2) openLink (работает в мобильном Telegram)
+    if (tg && typeof tg.openLink === 'function') {
+      try {
+        tg.openLink(absUrl);
+        return;
+      } catch (e) {}
+    }
+    // 3) Фолбэк: blob-скачивание (обычный браузер)
+    (async function () {
+      try {
+        var r = await fetch('/api/notes/' + noteId + '/attach/' + attId);
+        if (!r.ok) { if (typeof toast === 'function') toast('Ошибка загрузки файла'); return; }
+        var blob = await r.blob();
+        var burl = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = burl; a.download = name || 'file';
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        setTimeout(function () { URL.revokeObjectURL(burl); }, 1000);
+      } catch (e) {
+        if (typeof toast === 'function') toast('Ошибка скачивания');
+      }
+    })();
+  };
+
   window._attachUrl = function (noteId, attId) {
     var base = '/api/notes/' + noteId + '/attach/' + attId;
     var t = window._tgInitData || '';
@@ -1998,12 +2032,14 @@ function _noteAttachPreview(n) {
   var chips = atts.map(function(a) {
     var isImg = (a.mime || '').indexOf('image') === 0;
     var _u = (typeof window._attachUrl === 'function') ? window._attachUrl(n.id, a.id) : ('/api/notes/' + n.id + '/attach/' + a.id);
+    var _nm2 = (a.name || 'file').replace(/'/g, "\\'");
+    var _dl = 'event.stopPropagation();event.preventDefault();downloadAttach(' + n.id + ',\'' + a.id + '\',\'' + escHtml(_nm2) + '\')';
     if (isImg) {
-      return '<a href="' + _u + '" target="_blank" onclick="event.stopPropagation()">' +
+      return '<a href="#" onclick="' + _dl + '">' +
         '<img src="' + _u + '" class="note-att-thumb" alt=""></a>';
     }
     var ic = (typeof window._attachIcon === 'function') ? window._attachIcon(a.mime, a.name) : '📎';
-    return '<a href="' + _u + '" target="_blank" class="note-att-chip" onclick="event.stopPropagation()">' +
+    return '<a href="#" class="note-att-chip" onclick="' + _dl + '">' +
       ic + ' ' + escHtml((a.name || 'file').slice(0, 24)) + '</a>';
   }).join('');
   return '<div class="note-att-row">' + chips + '</div>';
@@ -2756,8 +2792,9 @@ function escCal(s) {
       var thumb = isImg
         ? '<img src="' + _u + '" class="attach-thumb" alt="">'
         : '<span class="attach-ic">' + window._attachIcon(a.mime, a.name) + '</span>';
+      var _nm = (a.name || 'file').replace(/'/g, "\\'");
       return '<div class="attach-row">' + thumb +
-        '<a href="' + _u + '" target="_blank" class="attach-name">' + escHtml(a.name || 'file') + '</a>' +
+        '<a href="#" class="attach-name" onclick="event.preventDefault();downloadAttach(' + id + ',\'' + a.id + '\',\'' + escHtml(_nm) + '\')">' + escHtml(a.name || 'file') + '</a>' +
         '<span class="attach-size">' + window._fmtSize(a.size || 0) + '</span>' +
         '<button type="button" class="attach-del" onclick="deleteAttach(\'' + a.id + '\')">\u2715</button></div>';
     }).join('');
