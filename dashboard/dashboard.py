@@ -774,8 +774,15 @@ async def api_note_attach(note_id: int, file: UploadFile = File(...)):
     if len(raw) > _ATTACH_MAX_BYTES:
         return {"ok": False, "error": "file too large (max 20MB)"}
 
-    att_id = _uuid.uuid4().hex[:12]
     orig = _safe_filename(file.filename)
+    # Защита от дубля: тот же файл (имя + размер) уже прикреплён к заметке
+    existing = note.get("attachments") or []
+    for a in existing:
+        if a.get("name") == orig and a.get("size") == len(raw):
+            return {"ok": False, "error": "duplicate", "duplicate": True,
+                    "message": "\u0424\u0430\u0439\u043b \u0443\u0436\u0435 \u043f\u0440\u0438\u043a\u0440\u0435\u043f\u043b\u0451\u043d"}
+
+    att_id = _uuid.uuid4().hex[:12]
     d = _attach_note_dir(note_id)
     os.makedirs(d, exist_ok=True)
     path = os.path.join(d, att_id + "_" + orig)

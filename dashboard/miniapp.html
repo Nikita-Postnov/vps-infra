@@ -2783,6 +2783,9 @@ function escCal(s) {
         if (note) { if (!Array.isArray(note.attachments)) note.attachments = []; note.attachments.push(d.attachment); }
         renderAttachList();
         toast('Файл добавлен');
+      } else if (d.duplicate) {
+        if (hint) hint.textContent = '';
+        toast(d.message || 'Файл уже прикреплён');
       } else {
         if (hint) hint.textContent = '';
         toast('Ошибка: ' + (d.error || '?'));
