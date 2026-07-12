@@ -229,6 +229,16 @@ body {
 .qa-note-btn { padding: 6px 14px; border-radius: 8px; font-size: 13px; cursor: pointer; background: transparent; }
 .qa-note-copy { border: 1px solid var(--btn); color: var(--btn); }
 .qa-note-del { border: 1px solid #c0392b; color: #e74c3c; }
+.today-head { font-size: 17px; font-weight: 600; margin: 4px 0 14px; color: #eee; }
+.today-sec { margin-bottom: 18px; }
+.today-sec-hd { font-size: 14px; font-weight: 500; opacity: 0.7; margin-bottom: 8px; }
+.today-card { background: var(--secondary); border-radius: 10px; padding: 11px 13px; margin-bottom: 7px;
+  cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.today-card .text { flex: 1; font-size: 14px; line-height: 1.4; }
+.today-card.bday { cursor: default; }
+.today-time { font-size: 13px; font-weight: 600; color: var(--btn); white-space: nowrap; }
+.today-list-label { font-size: 11px; opacity: 0.6; white-space: nowrap; }
+.today-empty { text-align: center; opacity: 0.7; padding: 40px 0; font-size: 15px; }
 </style>
 <style>
 #__dbg__ {
@@ -397,7 +407,8 @@ body {
 <div id="conn-badge" onclick="_connTogglePop()"><span id="conn-dot"></span><span id="conn-label"></span></div>
 <div id="conn-pop"></div>
 <div class="tabs">
-  <button class="tab active" data-tab="reminders" onclick="showTab('reminders')">🔔 Напоминания<span class="counter" id="reminders-count"></span></button>
+  <button class="tab active" data-tab="today" onclick="showTab('today')">☀️ Сегодня</button>
+  <button class="tab" data-tab="reminders" onclick="showTab('reminders')">🔔 Напоминания<span class="counter" id="reminders-count"></span></button>
   <button class="tab" data-tab="notes" onclick="showTab('notes')">📝 Заметки<span class="counter" id="notes-count"></span></button>
   <button class="tab" data-tab="todos" onclick="showTab('todos')">✅ Задачи<span class="counter" id="todos-count"></span></button>
   <button class="tab" data-tab="checks" onclick="showTab('checks')">📋 Чек-листы<span class="counter" id="checks-count"></span></button>
@@ -409,7 +420,8 @@ body {
   <button class="tab" data-tab="game" onclick="openGame()">🎮 Игра</button>
 </div>
 
-<div id="reminders-list" style="padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
+<div id="today-list" style="padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
+<div id="reminders-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
 <div id="notes-filter" style="display:none">
   <select id="notes-sort" onchange="onNotesSort()">
     <option value="new">Сначала новые</option>
@@ -1179,19 +1191,91 @@ async function delQANote(id) {
   } catch (e) { alert('Ошибка удаления'); }
 }
 
+async function loadToday() {
+  var box = document.getElementById('today-list');
+  if (!box) return;
+  if (!box.querySelector('.today-sec')) box.innerHTML = '<div class="loading">Загрузка...</div>';
+  try {
+    var r = await fetch('/api/today');
+    var d = await r.json();
+    box.innerHTML = _renderToday(d);
+  } catch (e) {
+    box.innerHTML = '<div class="empty">Ошибка загрузки</div>';
+  }
+}
+
+function _renderToday(d) {
+  var rems = d.reminders || [], todos = d.todos || [], bdays = d.birthdays || [];
+  var total = rems.length + todos.length + bdays.length;
+  var dateStr = d.date ? _todayHuman(d.date) : '';
+  var html = '<div class="today-head">\u2600\ufe0f ' + escHtml(dateStr) + '</div>';
+
+  if (!total) {
+    html += '<div class="today-empty">🎉 \u041d\u0430 \u0441\u0435\u0433\u043e\u0434\u043d\u044f \u043d\u0438\u0447\u0435\u0433\u043e \u043d\u0435 \u0437\u0430\u043f\u043b\u0430\u043d\u0438\u0440\u043e\u0432\u0430\u043d\u043e</div>';
+    return html;
+  }
+
+  // Дни рождения
+  if (bdays.length) {
+    html += '<div class="today-sec"><div class="today-sec-hd">🎂 \u0414\u043d\u0438 \u0440\u043e\u0436\u0434\u0435\u043d\u0438\u044f</div>';
+    html += bdays.map(function(b) {
+      var age = (b.age != null) ? ' (' + b.age + ')' : '';
+      return '<div class="today-card bday"><div class="text">' + escHtml(b.name || '') + escHtml(age) + '</div></div>';
+    }).join('');
+    html += '</div>';
+  }
+
+  // Напоминания на сегодня
+  if (rems.length) {
+    html += '<div class="today-sec"><div class="today-sec-hd">🔔 \u041d\u0430\u043f\u043e\u043c\u0438\u043d\u0430\u043d\u0438\u044f</div>';
+    html += rems.map(function(r) {
+      var t = (r.datetime_local || '').slice(11, 16);
+      return '<div class="today-card" onclick="showTab(\'reminders\')">' +
+        '<div class="text">' + escHtml(String(r.text || '')) + '</div>' +
+        (t ? '<span class="today-time">' + escHtml(t) + '</span>' : '') + '</div>';
+    }).join('');
+    html += '</div>';
+  }
+
+  // Задачи (невыполненные)
+  if (todos.length) {
+    html += '<div class="today-sec"><div class="today-sec-hd">\u2705 \u0417\u0430\u0434\u0430\u0447\u0438 (' + todos.length + ')</div>';
+    html += todos.map(function(t) {
+      var pr = t.priority === 'high' ? '🔴 ' : (t.priority === 'low' ? '🟢 ' : '');
+      return '<div class="today-card" onclick="showTab(\'todos\')">' +
+        '<div class="text">' + pr + escHtml(String(t.text || '')) + '</div>' +
+        '<span class="today-list-label">' + escHtml(String(t.list || '')) + '</span></div>';
+    }).join('');
+    html += '</div>';
+  }
+
+  return html;
+}
+
+function _todayHuman(iso) {
+  try {
+    var parts = iso.split('-');
+    var months = ['\u044f\u043d\u0432\u0430\u0440\u044f','\u0444\u0435\u0432\u0440\u0430\u043b\u044f','\u043c\u0430\u0440\u0442\u0430','\u0430\u043f\u0440\u0435\u043b\u044f','\u043c\u0430\u044f','\u0438\u044e\u043d\u044f','\u0438\u044e\u043b\u044f','\u0430\u0432\u0433\u0443\u0441\u0442\u0430','\u0441\u0435\u043d\u0442\u044f\u0431\u0440\u044f','\u043e\u043a\u0442\u044f\u0431\u0440\u044f','\u043d\u043e\u044f\u0431\u0440\u044f','\u0434\u0435\u043a\u0430\u0431\u0440\u044f'];
+    var dow = ['\u0432\u043e\u0441\u043a\u0440\u0435\u0441\u0435\u043d\u044c\u0435','\u043f\u043e\u043d\u0435\u0434\u0435\u043b\u044c\u043d\u0438\u043a','\u0432\u0442\u043e\u0440\u043d\u0438\u043a','\u0441\u0440\u0435\u0434\u0430','\u0447\u0435\u0442\u0432\u0435\u0440\u0433','\u043f\u044f\u0442\u043d\u0438\u0446\u0430','\u0441\u0443\u0431\u0431\u043e\u0442\u0430'];
+    var dt = new Date(parts[0], parts[1] - 1, parts[2]);
+    return dt.getDate() + ' ' + months[dt.getMonth()] + ', ' + dow[dt.getDay()];
+  } catch (e) { return iso; }
+}
+
 function showTab(tab) {
   currentTab = tab;
   document.querySelectorAll('.tab').forEach(t => {
     t.classList.toggle('active', t.dataset.tab === tab);
   });
-  ['reminders', 'notes', 'todos', 'checks', 'calendar', 'search', 'birthdays', 'help', 'qa'].forEach(t => {
+  ['today', 'reminders', 'notes', 'todos', 'checks', 'calendar', 'search', 'birthdays', 'help', 'qa'].forEach(t => {
     document.getElementById(t + '-list').style.display =
       tab === t ? '' : 'none';
   });
   document.getElementById('notes-filter').style.display = (tab === 'notes') ? '' : 'none';
   document.getElementById('fab').style.display =
     (tab === 'reminders' || tab === 'notes' || tab === 'todos') ? '' : 'none';
-  if (tab === 'reminders') loadReminders();
+  if (tab === 'today') loadToday();
+  else if (tab === 'reminders') loadReminders();
   else if (tab === 'notes') loadNotes();
   else if (tab === 'todos') loadTodos();
   else if (tab === 'checks') loadChecks();
@@ -1203,7 +1287,7 @@ function showTab(tab) {
 }
 
 // === Свайп между вкладками (влево=следующая, вправо=предыдущая) ===
-const _SWIPE_TABS = ['reminders', 'notes', 'todos', 'checks', 'calendar', 'birthdays', 'search', 'help', 'qa'];
+const _SWIPE_TABS = ['today', 'reminders', 'notes', 'todos', 'checks', 'calendar', 'birthdays', 'search', 'help', 'qa'];
 let _swipeX = 0, _swipeY = 0, _swipeT = 0;
 
 function _switchTabBy(delta) {
@@ -2148,7 +2232,7 @@ async function delTodo(id) {
 }
 
 // init
-showTab('reminders');
+showTab('today');
 
     // ─── Гео-секция в edit-модалке ───
     let _placesCache = [];

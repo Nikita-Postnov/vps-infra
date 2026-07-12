@@ -2132,6 +2132,82 @@ def _validate_bday(name, day, month, birth_year):
     return {"name": name, "day": day, "month": month, "birth_year": by}, None
 
 
+@app.get("/api/today")
+async def api_today():
+    """Сводка на сегодня: напоминания, задачи, дни рождения."""
+    now = datetime.now(MSK)
+    today = now.date()
+    day_start = datetime(today.year, today.month, today.day, tzinfo=MSK)
+    day_end = day_start + timedelta(days=1)
+    ts_start = int(day_start.timestamp())
+    ts_end = int(day_end.timestamp())
+
+    res = {"date": today.strftime("%Y-%m-%d"), "reminders": [], "todos": [], "birthdays": []}
+
+    # 1) Напоминания: срабатывают сегодня (активные)
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            "SELECT * FROM reminders WHERE user_id = ? AND enabled = ? "
+            "AND next_run_utc_ts >= ? AND next_run_utc_ts < ? "
+            "ORDER BY next_run_utc_ts ASC",
+            (ADMIN_USER_ID_FOR_REMINDERS, ENABLED_ACTIVE, ts_start, ts_end),
+        ).fetchall()
+        conn.close()
+        for r in rows:
+            d = _rem_row_to_dict(r)
+            res["reminders"].append({
+                "id": d.get("id"),
+                "text": d.get("text", ""),
+                "datetime_local": d.get("datetime_local"),
+                "kind": d.get("kind"),
+            })
+    except Exception:
+        pass
+
+    # 2) Задачи: невыполненные (owner-keyed структура)
+    try:
+        todos = _read_json(_TODOS_PATH)
+        if isinstance(todos, dict):
+            owner = todos.get(str(ADMIN_USER_ID_FOR_REMINDERS))
+            lists = owner if isinstance(owner, dict) else todos
+            for lname, items in lists.items():
+                if not isinstance(items, list):
+                    continue
+                for it in items:
+                    if not isinstance(it, dict) or it.get("done"):
+                        continue
+                    res["todos"].append({
+                        "id": it.get("id"),
+                        "text": it.get("text", ""),
+                        "list": lname,
+                        "priority": it.get("priority", "normal"),
+                        "deadline_at": it.get("deadline_at"),
+                    })
+    except Exception:
+        pass
+
+    # 3) Дни рождения сегодня
+    try:
+        data = _read_birthdays()
+        for fi in _owner_bday_indices(data):
+            b = data[fi]
+            if b.get("day") == today.day and b.get("month") == today.month:
+                age = None
+                by = b.get("birth_year")
+                if by:
+                    age = today.year - int(by)
+                res["birthdays"].append({
+                    "name": b.get("name", ""),
+                    "age": age,
+                })
+    except Exception:
+        pass
+
+    return res
+
+
 @app.get("/api/birthdays")
 async def api_birthdays_list():
     data = _read_birthdays()
