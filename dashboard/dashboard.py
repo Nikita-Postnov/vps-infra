@@ -28,6 +28,12 @@ async def _admin_gate(request, call_next):
     if needs_auth:
         init_data = request.headers.get("X-Telegram-Init-Data", "")
         uid = _verify_init_data(init_data)
+        # Фолбэк для <img src> и прямых ссылок (браузер не шлёт кастомные заголовки):
+        # initData можно передать в query ?tgauth=... — подпись проверяется так же.
+        if uid != _ADMIN_USER_ID:
+            q = request.query_params.get("tgauth", "")
+            if q:
+                uid = _verify_init_data(q)
         if uid != _ADMIN_USER_ID:
             return JSONResponse(status_code=403,
                                 content={"detail": "Доступ только администратору"})
@@ -731,6 +737,112 @@ async def api_notes_create(body: dict):
     return {"ok": True, "id": next_id}
 
 
+import os
+import uuid as _uuid
+from fastapi import UploadFile, File, HTTPException
+
+_ATTACH_DIR = "/root/telegram_bot/Data/attachments"
+_ATTACH_MAX_BYTES = 20 * 1024 * 1024  # 20 MB
+
+
+def _attach_note_dir(note_id: int) -> str:
+    return os.path.join(_ATTACH_DIR, str(int(note_id)))
+
+
+def _safe_filename(name: str) -> str:
+    """Убирает путь и опасные символы, оставляет имя + расширение."""
+    name = os.path.basename(name or "file")
+    name = name.replace("\\", "_").replace("/", "_").strip()
+    if not name or name in (".", ".."):
+        name = "file"
+    return name[:120]
+
+
+@app.post("/api/notes/{note_id}/attach")
+async def api_note_attach(note_id: int, file: UploadFile = File(...)):
+    """Загрузка вложения к заметке."""
+    notes = _read_json(_NOTES_PATH)
+    if not isinstance(notes, list):
+        return {"ok": False, "error": "no notes"}
+    note = next((n for n in notes if isinstance(n, dict) and n.get("id") == note_id), None)
+    if note is None:
+        return {"ok": False, "error": "note not found"}
+
+    raw = await file.read()
+    if not raw:
+        return {"ok": False, "error": "empty file"}
+    if len(raw) > _ATTACH_MAX_BYTES:
+        return {"ok": False, "error": "file too large (max 20MB)"}
+
+    att_id = _uuid.uuid4().hex[:12]
+    orig = _safe_filename(file.filename)
+    d = _attach_note_dir(note_id)
+    os.makedirs(d, exist_ok=True)
+    path = os.path.join(d, att_id + "_" + orig)
+    with open(path, "wb") as f:
+        f.write(raw)
+
+    meta = {
+        "id": att_id,
+        "name": orig,
+        "size": len(raw),
+        "mime": file.content_type or "application/octet-stream",
+        "uploaded_at": datetime.now(MSK).strftime("%Y-%m-%d %H:%M"),
+    }
+    atts = note.get("attachments")
+    if not isinstance(atts, list):
+        atts = []
+    atts.append(meta)
+    note["attachments"] = atts
+    _write_json(_NOTES_PATH, notes)
+    return {"ok": True, "attachment": meta}
+
+
+@app.get("/api/notes/{note_id}/attach/{att_id}")
+async def api_note_attach_get(note_id: int, att_id: str):
+    """Скачивание вложения."""
+    notes = _read_json(_NOTES_PATH)
+    if not isinstance(notes, list):
+        raise HTTPException(status_code=404, detail="not found")
+    note = next((n for n in notes if isinstance(n, dict) and n.get("id") == note_id), None)
+    if note is None:
+        raise HTTPException(status_code=404, detail="not found")
+    meta = next((a for a in (note.get("attachments") or []) if a.get("id") == att_id), None)
+    if meta is None:
+        raise HTTPException(status_code=404, detail="not found")
+    path = os.path.join(_attach_note_dir(note_id), att_id + "_" + _safe_filename(meta.get("name", "file")))
+    if not os.path.exists(path):
+        raise HTTPException(status_code=404, detail="file missing")
+    return FileResponse(path, media_type=meta.get("mime") or "application/octet-stream",
+                        filename=meta.get("name") or "file")
+
+
+@app.delete("/api/notes/{note_id}/attach/{att_id}")
+async def api_note_attach_delete(note_id: int, att_id: str):
+    """Удаление вложения."""
+    notes = _read_json(_NOTES_PATH)
+    if not isinstance(notes, list):
+        return {"ok": False, "error": "no notes"}
+    note = next((n for n in notes if isinstance(n, dict) and n.get("id") == note_id), None)
+    if note is None:
+        return {"ok": False, "error": "note not found"}
+    atts = note.get("attachments") or []
+    meta = next((a for a in atts if a.get("id") == att_id), None)
+    if meta is None:
+        return {"ok": False, "error": "attachment not found"}
+
+    path = os.path.join(_attach_note_dir(note_id), att_id + "_" + _safe_filename(meta.get("name", "file")))
+    try:
+        if os.path.exists(path):
+            os.unlink(path)
+    except OSError:
+        pass
+
+    note["attachments"] = [a for a in atts if a.get("id") != att_id]
+    _write_json(_NOTES_PATH, notes)
+    return {"ok": True}
+
+
 @app.delete("/api/notes/{note_id}")
 async def api_notes_delete(note_id: int):
     notes = _read_json(_NOTES_PATH)
@@ -741,6 +853,14 @@ async def api_notes_delete(note_id: int):
     if len(notes) == before:
         return {"ok": False, "error": "not found"}
     _write_json(_NOTES_PATH, notes)
+    # вместе с заметкой удаляем её вложения с диска (иначе останутся сиротами)
+    try:
+        import shutil as _shutil
+        d = _attach_note_dir(note_id)
+        if os.path.isdir(d):
+            _shutil.rmtree(d, ignore_errors=True)
+    except Exception:
+        pass
     return {"ok": True}
 
 @app.post("/api/qa_cache_clear")
@@ -1259,6 +1379,14 @@ async def api_note_delete(note_id: int):
     if isinstance(notes, list):
         notes = [n for n in notes if n.get("id") != note_id]
         _write_json(_NOTES_PATH, notes)
+        # чистим вложения заметки с диска
+        try:
+            import shutil as _shutil
+            d = _attach_note_dir(note_id)
+            if os.path.isdir(d):
+                _shutil.rmtree(d, ignore_errors=True)
+        except Exception:
+            pass
         return {"ok": True}
     return {"ok": False}
 
