@@ -130,7 +130,12 @@ async def get_services() -> list[dict]:
 
 
 async def get_system() -> dict:
-    cpu = await _run("LANG=C top -bn1 | grep 'Cpu(s)' | awk '{print $2}'")
+    cpu = await _run(
+        "awk '/^cpu /{u=$2+$4; t=$2+$4+$5} END{}' /proc/stat >/dev/null; "
+        "S1=$(awk '/^cpu /{print $2+$4, $2+$4+$5}' /proc/stat); sleep 0.4; "
+        "S2=$(awk '/^cpu /{print $2+$4, $2+$4+$5}' /proc/stat); "
+        "echo $S1 $S2 | LC_ALL=C awk '{d=($3-$1); t=($4-$2); if (t>0) printf \"%.1f\", d*100/t; else printf \"0.0\"}'"
+    )
     mem_raw = await _run("free -m | awk '/Mem:/{printf \"%s/%s\", $3, $2}'")
     disk_raw = await _run("df -h / | awk 'NR==2{printf \"%s/%s (%s)\", $3, $2, $5}'")
     uptime = await _run("uptime -p")
@@ -166,16 +171,29 @@ async def get_errors(limit: int = 10) -> list[dict]:
     errors = []
     # TG bot errors from run.log
     try:
-        lines = await _run("grep -i 'error\|exception\|traceback' /root/telegram_bot/run.log 2>/dev/null | tail -" + str(limit))
+        # Только строки уровня ERROR/CRITICAL или сам класс исключения ("SomeError: ...").
+        # Служебные строки трейсбека (File "...", self.gen.throw, Traceback...) и INFO — отбрасываем.
+        cmd = (
+            "grep -E '\\b(ERROR|CRITICAL)\\b|^[A-Za-z_.]+(Error|Exception):' "
+            "/root/telegram_bot/run.log 2>/dev/null "
+            "| grep -vE '\\b(INFO|DEBUG|WARNING)\\b' "
+            "| tail -" + str(limit)
+        )
+        lines = await _run(cmd)
         for line in lines.split("\n"):
             line = line.strip()
             if line:
-                errors.append({"src": "TG", "text": line[:120]})
+                errors.append({"src": "TG", "text": line[:160]})
     except Exception:
         pass
     # VK bot errors from journalctl
     try:
-        lines = await _run(f"journalctl -u vk_bot --no-pager -n 50 2>/dev/null | grep -i 'error\|exception' | tail -{limit}")
+        lines = await _run(
+            "journalctl -u vk_bot --no-pager -n 200 2>/dev/null "
+            "| grep -E '\\b(ERROR|CRITICAL)\\b|^[A-Za-z_.]+(Error|Exception):' "
+            "| grep -vE '\\b(INFO|DEBUG|WARNING)\\b' "
+            "| tail -" + str(limit)
+        )
         for line in lines.split("\n"):
             line = line.strip()
             if line:
@@ -1698,6 +1716,22 @@ async def restart_service(service: str):
         return {"error": "unknown service"}
     _sp.run(["systemctl", "restart", service], timeout=10)
     return {"ok": True, "service": service}
+
+@app.get("/api/system")
+async def api_system():
+    """Сводка состояния VPS для вкладки «Система» в Mini App."""
+    svcs = await get_services()
+    sys_info = await get_system()
+    hc = get_healthchecks()
+    errs = await get_errors()
+    return {
+        "services": svcs,
+        "system": sys_info,
+        "healthchecks": hc,
+        "errors": errs,
+        "ts": datetime.now(MSK).strftime("%Y-%m-%d %H:%M:%S"),
+    }
+
 
 @app.get("/", response_class=HTMLResponse)
 async def index():
