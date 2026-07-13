@@ -24,7 +24,9 @@ async def _admin_gate(request, call_next):
     path = request.url.path
     # Открытые пути (игра NP Runner и т.п. — им initData взять неоткуда):
     _OPEN_PREFIXES = ("/api/achievements", "/api/leaderboard", "/api/health")
-    needs_auth = path.startswith("/api/") and not path.startswith(_OPEN_PREFIXES)
+    needs_auth = (
+        path.startswith("/api/") or path.startswith("/restart/")
+    ) and not path.startswith(_OPEN_PREFIXES)
     if needs_auth:
         init_data = request.headers.get("X-Telegram-Init-Data", "")
         uid = _verify_init_data(init_data)
@@ -1714,7 +1716,17 @@ async def restart_service(service: str):
     allowed = {"united_bot", "vk_bot"}
     if service not in allowed:
         return {"error": "unknown service"}
-    _sp.run(["systemctl", "restart", service], timeout=10)
+    # --no-block: systemd рестартит в фоне, иначе тяжёлый бот не успевает
+    # подняться за таймаут и запрос падает с TimeoutExpired
+    try:
+        r = _sp.run(
+            ["systemctl", "restart", "--no-block", service],
+            timeout=10, capture_output=True,
+        )
+        if r.returncode != 0:
+            return {"ok": False, "error": (r.stderr or b"").decode()[:200] or "restart failed"}
+    except Exception as e:
+        return {"ok": False, "error": str(e)[:200]}
     return {"ok": True, "service": service}
 
 @app.get("/api/system")
