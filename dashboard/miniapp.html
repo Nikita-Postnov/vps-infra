@@ -240,6 +240,8 @@ body {
 .today-list-label { font-size: 11px; opacity: 0.6; white-space: nowrap; }
 .today-empty { text-align: center; opacity: 0.7; padding: 40px 0; font-size: 15px; }
 .attach-add-btn { padding: 5px 12px; border-radius: 8px; border: 1px solid var(--btn); background: transparent; color: var(--btn); font-size: 13px; cursor: pointer; }
+.attach-add-btn.rec-active { border-color: #e74c3c; color: #e74c3c; animation: recPulse 1.2s infinite; }
+@keyframes recPulse { 0%,100% { opacity: 1; } 50% { opacity: 0.55; } }
 .attach-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid #2a2a2a; }
 .attach-thumb { width: 36px; height: 36px; object-fit: cover; border-radius: 6px; }
 .attach-ic { font-size: 24px; width: 36px; text-align: center; }
@@ -493,7 +495,10 @@ body {
     <div id="qc-attach-sec" style="display:none; margin-top:12px;">
       <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
         <label style="margin:0;">📎 Вложения</label>
-        <button type="button" onclick="document.getElementById('qc-attach-input').click()" class="attach-add-btn">+ Добавить файл</button>
+        <div style="display:flex; gap:6px;">
+          <button type="button" id="qc-voice-btn" onclick="toggleVoiceRec()" class="attach-add-btn">🎤 Голос</button>
+          <button type="button" onclick="document.getElementById('qc-attach-input').click()" class="attach-add-btn">+ Файл</button>
+        </div>
       </div>
       <input id="qc-attach-input" type="file" style="display:none" onchange="uploadAttach(this)">
       <div id="qc-attach-list"></div>
@@ -2799,6 +2804,117 @@ function escCal(s) {
         '<button type="button" class="attach-del" onclick="deleteAttach(\'' + a.id + '\')">\u2715</button></div>';
     }).join('');
   };
+  window._mediaRec = null;
+  window._recChunks = [];
+  window._recTimer = null;
+
+  window._voiceBusy = false;
+
+  window.toggleVoiceRec = async function () {
+    var id = window._qcEditNoteId;
+    if (!id) { toast('Сначала сохраните заметку'); return; }
+    var btn = document.getElementById('qc-voice-btn');
+    var hint = document.getElementById('qc-attach-hint');
+
+    // Идёт запись → останавливаем
+    if (window._mediaRec && window._mediaRec.state === 'recording') {
+      window._mediaRec.stop();
+      return;
+    }
+
+    // Идёт распознавание предыдущей записи → не даём начать новую
+    if (window._voiceBusy) { toast('Дождитесь окончания распознавания'); return; }
+
+    // Стартуем запись
+    try {
+      var stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      var mime = '';
+      if (window.MediaRecorder) {
+        var cands = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'];
+        for (var i = 0; i < cands.length; i++) {
+          if (MediaRecorder.isTypeSupported(cands[i])) { mime = cands[i]; break; }
+        }
+      }
+      var rec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+      window._mediaRec = rec;
+      window._recChunks = [];
+
+      rec.ondataavailable = function (e) { if (e.data && e.data.size) window._recChunks.push(e.data); };
+
+      rec.onstop = async function () {
+        try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+        if (window._recTimer) { clearInterval(window._recTimer); window._recTimer = null; }
+        if (btn) { btn.textContent = '🎤 Голос'; btn.classList.remove('rec-active'); }
+        window._voiceBusy = true;
+        if (btn) btn.disabled = true;
+        if (hint) hint.textContent = '⏳ Распознаю...';
+
+        var blob = new Blob(window._recChunks, { type: rec.mimeType || 'audio/webm' });
+        if (!blob.size) {
+          if (hint) hint.textContent = '';
+          window._voiceBusy = false;
+          if (btn) btn.disabled = false;
+          toast('Пустая запись');
+          return;
+        }
+
+        var ext = (rec.mimeType || '').indexOf('ogg') >= 0 ? 'ogg'
+                : (rec.mimeType || '').indexOf('mp4') >= 0 ? 'm4a' : 'webm';
+        var fname = 'voice_' + Date.now() + '.' + ext;
+
+        try {
+          if (hint) hint.textContent = '⏳ Распознаю...';
+          var fd = new FormData();
+          fd.append('file', blob, fname);
+          var r = await fetch('/api/notes/' + id + '/voice', { method: 'POST', body: fd });
+          var d = await r.json();
+          if (hint) hint.textContent = '';
+          window._voiceBusy = false;
+          if (btn) btn.disabled = false;
+          if (!d.ok) { toast('Ошибка: ' + (d.error || '?')); return; }
+
+          // аудио в кэш вложений
+          var notes = window._notesCache || [];
+          var note = notes.find(function (x) { return x.id === id; });
+          if (note) {
+            if (!Array.isArray(note.attachments)) note.attachments = [];
+            note.attachments.push(d.attachment);
+          }
+          renderAttachList();
+
+          // транскрипт — в поле текста
+          if (d.text) {
+            var ta = document.getElementById('qc-text');
+            if (ta) {
+              var cur = ta.value.trim();
+              ta.value = cur ? (cur + '\n' + d.text) : d.text;
+            }
+            toast('Распознано ✅');
+          } else {
+            toast('Аудио добавлено (текст не распознан)');
+          }
+        } catch (e) {
+          if (hint) hint.textContent = '';
+          window._voiceBusy = false;
+          if (btn) btn.disabled = false;
+          toast('Ошибка отправки');
+        }
+      };
+
+      rec.start();
+      var sec = 0;
+      if (btn) { btn.classList.add('rec-active'); btn.textContent = '⏹ Стоп 0:00'; }
+      window._recTimer = setInterval(function () {
+        sec++;
+        var m = Math.floor(sec / 60), ss = sec % 60;
+        if (btn) btn.textContent = '⏹ Стоп ' + m + ':' + (ss < 10 ? '0' : '') + ss;
+        if (sec >= 300) { try { rec.stop(); } catch (e) {} }  // лимит 5 мин
+      }, 1000);
+    } catch (e) {
+      toast('Нет доступа к микрофону');
+    }
+  };
+
   window.uploadAttach = async function(input) {
     var id = window._qcEditNoteId;
     if (!id) { toast('Сначала сохраните заметку'); input.value = ''; return; }

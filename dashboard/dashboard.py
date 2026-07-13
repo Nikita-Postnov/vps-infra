@@ -738,6 +738,7 @@ async def api_notes_create(body: dict):
 
 
 import os
+import tempfile
 import uuid as _uuid
 from fastapi import UploadFile, File, HTTPException
 
@@ -803,6 +804,117 @@ async def api_note_attach(note_id: int, file: UploadFile = File(...)):
     note["attachments"] = atts
     _write_json(_NOTES_PATH, notes)
     return {"ok": True, "attachment": meta}
+
+
+def _fix_audio_duration(raw: bytes, ext: str = "webm") -> tuple[bytes, str, str]:
+    """Пересобирает аудио через ffmpeg → ogg/opus с корректной длительностью.
+
+    MediaRecorder пишет потоковый WebM без duration в заголовке, из-за чего
+    плееры показывают неверное время. Возвращает (bytes, ext, mime).
+    При любой ошибке — исходные данные без изменений.
+    """
+    import subprocess
+    src = dst = None
+    try:
+        fd, src = tempfile.mkstemp(suffix="." + ext)
+        with os.fdopen(fd, "wb") as f:
+            f.write(raw)
+        fd, dst = tempfile.mkstemp(suffix=".ogg")
+        os.close(fd)
+
+        r = subprocess.run(
+            ["ffmpeg", "-y", "-i", src, "-c:a", "libopus", "-b:a", "32k", dst],
+            capture_output=True, timeout=60,
+        )
+        if r.returncode == 0 and os.path.getsize(dst) > 0:
+            with open(dst, "rb") as f:
+                out = f.read()
+            return out, "ogg", "audio/ogg"
+    except Exception:
+        pass
+    finally:
+        for pth in (src, dst):
+            if pth:
+                try:
+                    os.unlink(pth)
+                except OSError:
+                    pass
+    return raw, ext, "audio/webm"
+
+
+def _whisper_transcribe(raw: bytes, filename: str) -> str:
+    """Транскрибирует аудио через Groq Whisper (httpx + SOCKS-прокси)."""
+    import httpx
+    try:
+        key = open(_GROQ_KEY_PATH, encoding="utf-8").read().strip()
+    except Exception:
+        return ""
+    proxy = _groq_proxy_url()
+    try:
+        with httpx.Client(proxy=proxy, timeout=90) as c:
+            r = c.post(
+                "https://api.groq.com/openai/v1/audio/transcriptions",
+                headers={"Authorization": f"Bearer {key}"},
+                files={"file": (filename, raw, "application/octet-stream")},
+                data={"model": "whisper-large-v3", "language": "ru",
+                      "response_format": "text"},
+            )
+        if r.status_code == 200:
+            return (r.text or "").strip()
+        return ""
+    except Exception:
+        return ""
+
+
+@app.post("/api/notes/{note_id}/voice")
+async def api_note_voice(note_id: int, file: UploadFile = File(...)):
+    """Голосовая заметка: сохраняет аудио как вложение + транскрибирует в текст."""
+    notes = _read_json(_NOTES_PATH)
+    if not isinstance(notes, list):
+        return {"ok": False, "error": "no notes"}
+    note = next((n for n in notes if isinstance(n, dict) and n.get("id") == note_id), None)
+    if note is None:
+        return {"ok": False, "error": "note not found"}
+
+    raw = await file.read()
+    if not raw:
+        return {"ok": False, "error": "empty audio"}
+    if len(raw) > _ATTACH_MAX_BYTES:
+        return {"ok": False, "error": "audio too large"}
+
+    # 1) пересобираем контейнер (корректная длительность) и сохраняем
+    src_name = _safe_filename(file.filename or "voice.webm")
+    src_ext = (src_name.rsplit(".", 1)[-1] or "webm").lower()
+    audio, ext, mime = await asyncio.to_thread(_fix_audio_duration, raw, src_ext)
+
+    att_id = _uuid.uuid4().hex[:12]
+    ts = datetime.now(MSK).strftime("%Y%m%d_%H%M%S")
+    orig = "voice_" + ts + "." + ext
+    d = _attach_note_dir(note_id)
+    os.makedirs(d, exist_ok=True)
+    path = os.path.join(d, att_id + "_" + orig)
+    with open(path, "wb") as f:
+        f.write(audio)
+
+    meta = {
+        "id": att_id,
+        "name": orig,
+        "size": len(audio),
+        "mime": mime,
+        "uploaded_at": datetime.now(MSK).strftime("%Y-%m-%d %H:%M"),
+        "voice": True,
+    }
+    atts = note.get("attachments")
+    if not isinstance(atts, list):
+        atts = []
+    atts.append(meta)
+    note["attachments"] = atts
+
+    # 2) транскрибируем
+    text = await asyncio.to_thread(_whisper_transcribe, audio, orig)
+
+    _write_json(_NOTES_PATH, notes)
+    return {"ok": True, "attachment": meta, "text": text}
 
 
 @app.get("/api/notes/{note_id}/attach/{att_id}")
