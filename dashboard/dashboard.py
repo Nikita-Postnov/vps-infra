@@ -507,17 +507,32 @@ async def api_notes():
 
 
 def _todos_container(data):
-    """Единый owner-keyed контейнер todo. {owner:{list:[...]}} либо легаси-плоский {list:[...]}."""
+    """Единый owner-keyed контейнер todo: {owner: {list: [...]}}.
+
+    Легаси-плоские ключи в корне ({list: [...]}) мигрируются в owner-слой,
+    иначе структура остаётся гибридной: часть задач в корне, часть у владельца,
+    doctor ругается на todos_shape, а списки задваиваются.
+    """
     owner = str(_ADMIN_USER_ID)
     if not isinstance(data, dict):
         return {}
-    if isinstance(data.get(owner), dict):
-        return data[owner]
-    # легаси-плоский с данными → возвращаем как есть
-    if any(isinstance(v, list) for v in data.values()):
-        return data
-    # пусто → создаём owner-keyed
-    return data.setdefault(owner, {})
+
+    cont = data.get(owner)
+    if not isinstance(cont, dict):
+        cont = {}
+        data[owner] = cont
+
+    # Миграция легаси-плоских ключей (значение — list) в owner-слой
+    legacy = [k for k, v in data.items() if k != owner and isinstance(v, list)]
+    for lname in legacy:
+        target = cont.setdefault(lname, [])
+        seen = {(i.get("text"), i.get("created_at")) for i in target if isinstance(i, dict)}
+        for it in data[lname]:
+            if isinstance(it, dict) and (it.get("text"), it.get("created_at")) not in seen:
+                target.append(it)
+        del data[lname]
+
+    return cont
 
 
 _QA_CACHE_PATH = "/root/telegram_bot/Data/qa_articles.json"
