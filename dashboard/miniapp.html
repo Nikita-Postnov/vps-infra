@@ -2638,7 +2638,10 @@ function showDayEvents(day, events) {
         + '</span>';
     }
     const rowId = (e.id != null && e.type === 'reminder') ? ('calrow-' + e.id) : ('calrow-x' + Math.random().toString(36).slice(2));
-    out += '<div id="' + rowId + '" class="cal-event-item" style="display:flex;align-items:center;">' + icon + ' ' + txt + actions + '</div>';
+    out += '<div id="' + rowId + '" class="cal-event-item" style="display:flex;align-items:flex-start;gap:8px;">' +
+      '<span style="flex-shrink:0;">' + icon + '</span>' +
+      '<span style="flex:1;min-width:0;word-break:break-word;">' + txt + '</span>' +
+      actions + '</div>';
   });
   div.innerHTML = out;
 }
