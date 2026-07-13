@@ -239,6 +239,23 @@ body {
 .today-time { font-size: 13px; font-weight: 600; color: var(--btn); white-space: nowrap; }
 .today-list-label { font-size: 11px; opacity: 0.6; white-space: nowrap; }
 .today-empty { text-align: center; opacity: 0.7; padding: 40px 0; font-size: 15px; }
+.sys-sec { margin-bottom: 18px; }
+.sys-hd { font-size: 14px; font-weight: 500; opacity: 0.75; margin-bottom: 8px; }
+.sys-row { display: flex; align-items: center; gap: 9px; padding: 9px 12px; background: var(--secondary);
+  border-radius: 9px; margin-bottom: 6px; font-size: 14px; }
+.sys-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.sys-dot.ok { background: #2ecc71; }
+.sys-dot.bad { background: #e74c3c; }
+.sys-name { flex: 1; }
+.sys-val { font-size: 13px; opacity: 0.85; white-space: nowrap; }
+.sys-val.ok { color: #2ecc71; }
+.sys-val.bad { color: #e74c3c; font-weight: 600; }
+.sys-btn { border: 1px solid var(--btn); background: transparent; color: var(--btn); border-radius: 6px;
+  padding: 2px 8px; font-size: 13px; cursor: pointer; }
+.sys-err { background: rgba(231,76,60,0.1); border-left: 3px solid #e74c3c; padding: 7px 10px;
+  border-radius: 5px; margin-bottom: 5px; font-size: 12px; font-family: monospace; word-break: break-word; }
+.sys-ts { font-size: 12px; opacity: 0.5; text-align: center; padding: 8px 0 20px; }
+.sys-ts a { color: var(--btn); }
 .attach-add-btn { padding: 5px 12px; border-radius: 8px; border: 1px solid var(--btn); background: transparent; color: var(--btn); font-size: 13px; cursor: pointer; }
 .attach-add-btn.rec-active { border-color: #e74c3c; color: #e74c3c; animation: recPulse 1.2s infinite; }
 @keyframes recPulse { 0%,100% { opacity: 1; } 50% { opacity: 0.55; } }
@@ -429,6 +446,7 @@ body {
   <button class="tab" data-tab="search" onclick="showTab('search')">🔍 Поиск</button>
 <button class="tab" data-tab="help" onclick="showTab('help')">📖 Команды</button>
 <button class="tab" data-tab="qa" onclick="showTab('qa')">🧪 Тестирование</button>
+  <button class="tab" data-tab="system" onclick="showTab('system')">🖥️ Система</button>
   <button class="tab" data-tab="game" onclick="openGame()">🎮 Игра</button>
 </div>
 
@@ -450,6 +468,7 @@ body {
 <div id="birthdays-list" style="display:none"><div class="loading">Загрузка...</div></div>
 <div id="help-list" style="display:none"><div class="loading">Загрузка...</div></div>
 <div id="qa-list" style="display:none"></div>
+<div id="system-list" style="display:none"><div class="loading">Загрузка...</div></div>
 <div id="search-list" style="display:none">
   <div style="padding:8px 4px;">
     <input id="search-input" type="text" placeholder="Поиск: заметки, задачи, чек-листы, напоминания" oninput="onSearchInput()" style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid #3a3a3a;background:#1e1e1e;color:#eee;font-size:15px;">
@@ -1256,6 +1275,99 @@ async function delQANote(id) {
   } catch (e) { alert('Ошибка удаления'); }
 }
 
+async function loadSystem() {
+  var box = document.getElementById('system-list');
+  if (!box) return;
+  if (!box.querySelector('.sys-sec')) box.innerHTML = '<div class="loading">Загрузка...</div>';
+  try {
+    var r = await fetch('/api/system');
+    var d = await r.json();
+    box.innerHTML = _renderSystem(d);
+  } catch (e) {
+    box.innerHTML = '<div class="empty">Ошибка загрузки</div>';
+  }
+}
+
+function _renderSystem(d) {
+  var svcs = d.services || [], sys = d.system || {}, hc = d.healthchecks || {}, errs = d.errors || [];
+  var html = '';
+
+  // Сервисы
+  html += '<div class="sys-sec"><div class="sys-hd">⚙️ Сервисы</div>';
+  html += svcs.map(function (s) {
+    var dot = s.active ? '<span class="sys-dot ok"></span>' : '<span class="sys-dot bad"></span>';
+    var canRestart = (s.name === 'united_bot' || s.name === 'vk_bot');
+    var btn = canRestart
+      ? '<button class="sys-btn" onclick="restartService(\'' + s.name + '\')">↻</button>'
+      : '';
+    return '<div class="sys-row">' + dot +
+      '<span class="sys-name">' + escHtml(s.name) + '</span>' +
+      '<span class="sys-val ' + (s.active ? 'ok' : 'bad') + '">' + (s.active ? 'active' : 'DOWN') + '</span>' +
+      btn + '</div>';
+  }).join('');
+  html += '</div>';
+
+  // Health-чеки ботов
+  html += '<div class="sys-sec"><div class="sys-hd">💓 Heartbeat</div>';
+  ['tg', 'vk'].forEach(function (k) {
+    var h = hc[k] || {};
+    var age = (h.age != null && h.age >= 0) ? (h.age + 'с назад') : 'нет данных';
+    var dot = h.ok ? '<span class="sys-dot ok"></span>' : '<span class="sys-dot bad"></span>';
+    html += '<div class="sys-row">' + dot +
+      '<span class="sys-name">' + (k === 'tg' ? 'Telegram' : 'VK') + '</span>' +
+      '<span class="sys-val ' + (h.ok ? 'ok' : 'bad') + '">' + escHtml(age) + '</span></div>';
+  });
+  html += '</div>';
+
+  // Метрики
+  html += '<div class="sys-sec"><div class="sys-hd">📊 Ресурсы</div>';
+  var metrics = [
+    ['CPU', (sys.cpu || '—') + (sys.cpu ? '%' : '')],
+    ['RAM', (sys.mem || '—') + (sys.mem ? ' MB' : '')],
+    ['Диск', sys.disk || '—'],
+    ['Load', sys.load || '—'],
+    ['Uptime', sys.uptime || '—']
+  ];
+  html += metrics.map(function (m) {
+    return '<div class="sys-row"><span class="sys-name">' + m[0] + '</span>' +
+      '<span class="sys-val">' + escHtml(String(m[1])) + '</span></div>';
+  }).join('');
+  html += '</div>';
+
+  // Ошибки
+  if (errs.length) {
+    html += '<div class="sys-sec"><div class="sys-hd">⚠️ Последние ошибки (' + errs.length + ')</div>';
+    html += errs.slice(0, 8).map(function (e) {
+      var txt = (typeof e === 'string') ? e : (e.text || e.message || JSON.stringify(e));
+      return '<div class="sys-err">' + escHtml(String(txt).slice(0, 160)) + '</div>';
+    }).join('');
+    html += '</div>';
+  } else {
+    html += '<div class="sys-sec"><div class="sys-hd">✅ Ошибок нет</div></div>';
+  }
+
+  html += '<div class="sys-ts">Обновлено: ' + escHtml(d.ts || '') +
+    ' · <a href="#" onclick="event.preventDefault();loadSystem()">Обновить</a></div>';
+  return html;
+}
+
+window.restartService = async function (name) {
+  if (!confirm('Перезапустить ' + name + '?')) return;
+  toast('Перезапуск ' + name + '...');
+  try {
+    var r = await fetch('/restart/' + name, { method: 'POST' });
+    var d = await r.json();
+    if (d.ok) {
+      toast('✅ ' + name + ' перезапущен');
+      setTimeout(loadSystem, 2500);
+    } else {
+      toast('Ошибка: ' + (d.error || '?'));
+    }
+  } catch (e) {
+    toast('Ошибка перезапуска');
+  }
+};
+
 async function loadToday() {
   var box = document.getElementById('today-list');
   if (!box) return;
@@ -1332,14 +1444,15 @@ function showTab(tab) {
   document.querySelectorAll('.tab').forEach(t => {
     t.classList.toggle('active', t.dataset.tab === tab);
   });
-  ['today', 'reminders', 'notes', 'todos', 'checks', 'calendar', 'search', 'birthdays', 'help', 'qa'].forEach(t => {
+  ['today', 'reminders', 'notes', 'todos', 'checks', 'calendar', 'search', 'birthdays', 'help', 'qa', 'system'].forEach(t => {
     document.getElementById(t + '-list').style.display =
       tab === t ? '' : 'none';
   });
   document.getElementById('notes-filter').style.display = (tab === 'notes') ? '' : 'none';
   document.getElementById('fab').style.display =
     (tab === 'reminders' || tab === 'notes' || tab === 'todos') ? '' : 'none';
-  if (tab === 'today') loadToday();
+  if (tab === 'system') loadSystem();
+  else if (tab === 'today') loadToday();
   else if (tab === 'reminders') loadReminders();
   else if (tab === 'notes') loadNotes();
   else if (tab === 'todos') loadTodos();
@@ -1352,7 +1465,7 @@ function showTab(tab) {
 }
 
 // === Свайп между вкладками (влево=следующая, вправо=предыдущая) ===
-const _SWIPE_TABS = ['today', 'reminders', 'notes', 'todos', 'checks', 'calendar', 'birthdays', 'search', 'help', 'qa'];
+const _SWIPE_TABS = ['today', 'reminders', 'notes', 'todos', 'checks', 'calendar', 'birthdays', 'search', 'help', 'qa', 'system'];
 let _swipeX = 0, _swipeY = 0, _swipeT = 0;
 
 function _switchTabBy(delta) {
