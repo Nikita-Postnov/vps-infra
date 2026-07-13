@@ -687,7 +687,8 @@ const tg = window.Telegram?.WebApp;
   window.fetch = function (input, init) {
     init = init || {};
     let url = (typeof input === "string") ? input : (input && input.url) || "";
-    if (url.indexOf("/api/") !== -1) {
+    const _needsAuth = (url.indexOf("/api/") !== -1) || (url.indexOf("/restart/") !== -1);
+    if (_needsAuth) {
       const headers = new Headers(init.headers || {});
       headers.set("X-Telegram-Init-Data", _initData);
       init.headers = headers;
@@ -1358,8 +1359,11 @@ window.restartService = async function (name) {
     var r = await fetch('/restart/' + name, { method: 'POST' });
     var d = await r.json();
     if (d.ok) {
-      toast('✅ ' + name + ' перезапущен');
-      setTimeout(loadSystem, 2500);
+      toast('↻ ' + name + ' перезапускается...');
+      // Бот поднимается ~8-12с (68 модулей + proxychains) — не дёргаем список раньше,
+      // иначе покажет DOWN на середине рестарта.
+      setTimeout(loadSystem, 6000);
+      setTimeout(loadSystem, 12000);
     } else {
       toast('Ошибка: ' + (d.error || '?'));
     }
