@@ -1341,6 +1341,88 @@ def _decode_rrn(rrn: str) -> dict:
     }
 
 
+# ── Список покупок ────────────────────────────────────────────────────────
+_SHOP_PATH = "/root/telegram_bot/Data/shopping.json"
+
+
+def _shop_load() -> list:
+    d = _read_json(_SHOP_PATH)
+    return d if isinstance(d, list) else []
+
+
+def _shop_next_id(items) -> int:
+    return max((i.get("id", 0) for i in items if isinstance(i, dict)), default=0) + 1
+
+
+@app.get("/api/shop")
+async def api_shop_list():
+    """Список покупок: сначала некупленные, потом купленные."""
+    items = _shop_load()
+    active = [i for i in items if not i.get("done")]
+    done = [i for i in items if i.get("done")]
+    return {"ok": True, "items": active + done,
+            "active": len(active), "done": len(done)}
+
+
+@app.post("/api/shop")
+async def api_shop_create(body: dict):
+    text = (body.get("text") or "").strip()
+    if not text:
+        return {"ok": False, "error": "empty text"}
+    items = _shop_load()
+    item = {
+        "id": _shop_next_id(items),
+        "text": text,
+        "done": False,
+        "created_at": datetime.now(MSK).strftime("%Y-%m-%d %H:%M"),
+    }
+    items.append(item)
+    _write_json(_SHOP_PATH, items)
+    return {"ok": True, "id": item["id"]}
+
+
+@app.patch("/api/shop/{item_id}")
+async def api_shop_toggle(item_id: int):
+    """Отметить купленным / вернуть в список."""
+    items = _shop_load()
+    for i in items:
+        if isinstance(i, dict) and i.get("id") == item_id:
+            i["done"] = not i.get("done", False)
+            if i["done"]:
+                i["done_at"] = datetime.now(MSK).strftime("%Y-%m-%d %H:%M")
+            else:
+                i.pop("done_at", None)
+            _write_json(_SHOP_PATH, items)
+            return {"ok": True, "done": i["done"]}
+    return {"ok": False, "error": "not found"}
+
+
+@app.delete("/api/shop/{item_id}")
+async def api_shop_delete(item_id: int):
+    items = _shop_load()
+    victim = next((i for i in items if isinstance(i, dict) and i.get("id") == item_id), None)
+    if not victim:
+        return {"ok": False, "error": "not found"}
+    items = [i for i in items if not (isinstance(i, dict) and i.get("id") == item_id)]
+    _write_json(_SHOP_PATH, items)
+    _undo_record("shop_delete", {"item": victim},
+                 "покупка «" + str(victim.get("text", ""))[:40] + "»")
+    return {"ok": True}
+
+
+@app.post("/api/shop/clear_done")
+async def api_shop_clear_done():
+    """Убрать все купленные."""
+    items = _shop_load()
+    done = [i for i in items if isinstance(i, dict) and i.get("done")]
+    if not done:
+        return {"ok": False, "error": "нечего убирать"}
+    left = [i for i in items if not (isinstance(i, dict) and i.get("done"))]
+    _write_json(_SHOP_PATH, left)
+    _undo_record("shop_clear", {"items": done}, "куплено: " + str(len(done)))
+    return {"ok": True, "count": len(done)}
+
+
 @app.post("/api/pos/tlv")
 async def api_pos_tlv(body: dict):
     """Разбор TLV/EMV-дампа."""
@@ -1529,6 +1611,23 @@ async def api_undo():
         cont.setdefault(lname, []).append(data["todo"])
         _write_json(_TODOS_PATH, todos)
         return {"ok": True, "restored": "todo", "desc": action.get("desc", "")}
+
+    # Восстановление покупки
+    if kind == "shop_delete":
+        items = _shop_load()
+        items.append(data["item"])
+        items.sort(key=lambda i: i.get("id", 0) if isinstance(i, dict) else 0)
+        _write_json(_SHOP_PATH, items)
+        return {"ok": True, "restored": "shop", "desc": action.get("desc", "")}
+
+    # Возврат очищенных купленных
+    if kind == "shop_clear":
+        items = _shop_load()
+        items.extend(data["items"])
+        items.sort(key=lambda i: i.get("id", 0) if isinstance(i, dict) else 0)
+        _write_json(_SHOP_PATH, items)
+        return {"ok": True, "restored": "shop", "count": len(data["items"]),
+                "desc": action.get("desc", "")}
 
     # Массовое восстановление заметок
     if kind == "note_delete_bulk":

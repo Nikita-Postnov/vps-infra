@@ -303,6 +303,23 @@ body {
 .pos-warn { background: rgba(243,156,18,0.14); border-left: 3px solid #f39c12;
   padding: 8px 11px; border-radius: 6px; margin: 6px 0; font-size: 12px; }
 .pos-note { font-size: 12px; opacity: 0.6; padding: 8px 2px; line-height: 1.45; }
+.shop-add { display: flex; gap: 7px; margin-bottom: 12px; }
+.shop-add input { flex: 1; background: var(--secondary); border: 1px solid rgba(255,255,255,0.1);
+  color: var(--text); border-radius: 9px; padding: 10px 12px; font-size: 15px; }
+.shop-add button { background: var(--btn); color: #fff; border: none; border-radius: 9px;
+  width: 46px; font-size: 22px; cursor: pointer; }
+.shop-item { display: flex; align-items: center; gap: 11px; background: var(--secondary);
+  border-radius: 10px; padding: 12px 13px; margin-bottom: 7px; }
+.shop-item.done { opacity: 0.5; }
+.shop-check { width: 22px; height: 22px; border: 2px solid var(--btn); border-radius: 50%;
+  flex-shrink: 0; cursor: pointer; }
+.shop-check.done { background: var(--btn); position: relative; }
+.shop-check.done::after { content: ''; position: absolute; left: 6px; top: 2px; width: 5px;
+  height: 10px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.shop-text { flex: 1; font-size: 15px; cursor: pointer; word-break: break-word; }
+.shop-item.done .shop-text { text-decoration: line-through; }
+.shop-clear { width: 100%; margin-top: 10px; background: transparent; border: 1px dashed var(--btn);
+  color: var(--btn); border-radius: 9px; padding: 10px; font-size: 14px; cursor: pointer; }
 #sel-actions { display: flex; gap: 6px; flex: 1; flex-wrap: wrap; }
 #sel-bar button { background: rgba(255,255,255,0.18); border: none; color: #fff;
   border-radius: 8px; padding: 6px 10px; font-size: 13px; cursor: pointer; white-space: nowrap; }
@@ -495,6 +512,7 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
   <button class="tab" data-tab="reminders" onclick="showTab('reminders')">🔔 Напоминания<span class="counter" id="reminders-count"></span></button>
   <button class="tab" data-tab="notes" onclick="showTab('notes')">📝 Заметки<span class="counter" id="notes-count"></span></button>
   <button class="tab" data-tab="todos" onclick="showTab('todos')">✅ Задачи<span class="counter" id="todos-count"></span></button>
+  <button class="tab" data-tab="shop" onclick="showTab('shop')">🛒 Купить<span class="counter" id="shop-count"></span></button>
   <button class="tab" data-tab="checks" onclick="showTab('checks')">📋 Чек-листы<span class="counter" id="checks-count"></span></button>
   <button class="tab" data-tab="calendar" onclick="showTab('calendar')">📅 Календарь</button>
   <button class="tab" data-tab="birthdays" onclick="showTab('birthdays')">🎂 Дни рождения<span class="counter" id="birthdays-count"></span></button>
@@ -529,6 +547,7 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
 <div id="qa-list" style="display:none"></div>
 <div id="system-list" style="display:none"><div class="loading">Загрузка...</div></div>
 <div id="pos-list" style="display:none"></div>
+<div id="shop-list" style="display:none"><div class="loading">Загрузка...</div></div>
 <div id="search-list" style="display:none">
   <div style="padding:8px 4px;">
     <input id="search-input" type="text" placeholder="Поиск: заметки, задачи, чек-листы, напоминания" oninput="onSearchInput()" style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid #3a3a3a;background:#1e1e1e;color:#eee;font-size:15px;">
@@ -1652,10 +1671,94 @@ window.doUndo = async function () {
     if (d.restored === 'note' && typeof loadNotes === 'function') loadNotes();
     else if (d.restored === 'todo' && typeof loadTodos === 'function') loadTodos();
     else if (d.restored === 'reminder' && typeof loadReminders === 'function') loadReminders();
+    else if (d.restored === 'shop' && typeof loadShop === 'function') loadShop();
     if (t === 'today' && typeof loadToday === 'function') loadToday();
   } catch (e) {
     toast('Ошибка отмены');
   }
+};
+
+async function loadShop() {
+  var box = document.getElementById('shop-list');
+  if (!box) return;
+  _keepScroll('shop-list');
+  if (!box.querySelector('.shop-item')) box.innerHTML = '<div class="loading">Загрузка...</div>';
+  try {
+    var r = await fetch('/api/shop');
+    var d = await r.json();
+    var items = d.items || [];
+
+    var cnt = document.getElementById('shop-count');
+    if (cnt) cnt.textContent = d.active ? d.active : '';
+
+    var html =
+      '<div class="shop-add">' +
+        '<input id="shop-in" placeholder="Что купить?" onkeydown="if(event.key===\'Enter\')shopAdd()">' +
+        '<button onclick="shopAdd()">+</button>' +
+      '</div>';
+
+    if (!items.length) {
+      box.innerHTML = html + '<div class="empty">Список пуст</div>';
+      return;
+    }
+
+    html += items.map(function (it) {
+      return '<div class="shop-item ' + (it.done ? 'done' : '') + '" id="shop-' + it.id + '">' +
+        '<div class="shop-check ' + (it.done ? 'done' : '') + '" onclick="shopToggle(' + it.id + ')"></div>' +
+        '<div class="shop-text" onclick="shopToggle(' + it.id + ')">' + escHtml(it.text) + '</div>' +
+        '<button class="icon-btn del" onclick="shopDel(' + it.id + ')">' + _icon('trash') + '</button>' +
+      '</div>';
+    }).join('');
+
+    if (d.done) {
+      html += '<button class="shop-clear" onclick="shopClearDone()">🧹 Убрать купленное (' + d.done + ')</button>';
+    }
+    box.innerHTML = html;
+  } catch (e) {
+    box.innerHTML = '<div class="empty">Ошибка загрузки</div>';
+  }
+}
+
+window.shopAdd = async function () {
+  var inp = document.getElementById('shop-in');
+  if (!inp) return;
+  var v = (inp.value || '').trim();
+  if (!v) return;
+  inp.value = '';
+  try {
+    var r = await fetch('/api/shop', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: v })
+    });
+    var d = await r.json();
+    if (d.ok) loadShop();
+    else toast('Ошибка: ' + (d.error || '?'));
+  } catch (e) { toast('Ошибка'); }
+};
+
+window.shopToggle = async function (id) {
+  try {
+    await fetch('/api/shop/' + id, { method: 'PATCH' });
+    loadShop();
+  } catch (e) { toast('Ошибка'); }
+};
+
+window.shopDel = async function (id) {
+  try {
+    var r = await fetch('/api/shop/' + id, { method: 'DELETE' });
+    var d = await r.json();
+    if (d.ok) { showUndoBar('покупка'); loadShop(); }
+  } catch (e) { toast('Ошибка'); }
+};
+
+window.shopClearDone = async function () {
+  try {
+    var r = await fetch('/api/shop/clear_done', { method: 'POST' });
+    var d = await r.json();
+    if (!d.ok) { toast(d.error || 'Нечего убирать'); return; }
+    showUndoBar('куплено: ' + d.count);
+    loadShop();
+  } catch (e) { toast('Ошибка'); }
 };
 
 let _posTool = 'tlv';
@@ -1972,7 +2075,7 @@ function showTab(tab) {
   document.querySelectorAll('.tab').forEach(t => {
     t.classList.toggle('active', t.dataset.tab === tab);
   });
-  ['today', 'reminders', 'notes', 'todos', 'checks', 'calendar', 'search', 'birthdays', 'help', 'qa', 'system', 'pos'].forEach(t => {
+  ['today', 'reminders', 'notes', 'todos', 'checks', 'calendar', 'search', 'birthdays', 'help', 'qa', 'system', 'pos', 'shop'].forEach(t => {
     document.getElementById(t + '-list').style.display =
       tab === t ? '' : 'none';
   });
@@ -1984,7 +2087,8 @@ function showTab(tab) {
     var bar = document.getElementById('vc-bar-' + m[0]);
     if (bar) bar.style.display = (tab === m[1]) ? 'flex' : 'none';
   });
-  if (tab === 'pos') loadPos();
+  if (tab === 'shop') loadShop();
+  else if (tab === 'pos') loadPos();
   else if (tab === 'system') loadSystem();
   else if (tab === 'today') loadToday();
   else if (tab === 'reminders') loadReminders();
@@ -1999,7 +2103,7 @@ function showTab(tab) {
 }
 
 // === Свайп между вкладками (влево=следующая, вправо=предыдущая) ===
-const _SWIPE_TABS = ['today', 'reminders', 'notes', 'todos', 'checks', 'calendar', 'birthdays', 'search', 'help', 'qa', 'system', 'pos'];
+const _SWIPE_TABS = ['today', 'reminders', 'notes', 'todos', 'checks', 'calendar', 'birthdays', 'search', 'help', 'qa', 'system', 'pos', 'shop'];
 let _swipeX = 0, _swipeY = 0, _swipeT = 0;
 
 function _switchTabBy(delta) {
