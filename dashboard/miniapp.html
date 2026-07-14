@@ -270,6 +270,12 @@ body {
   box-shadow: 0 4px 20px rgba(0,0,0,0.4); transition: bottom 0.25s ease; font-size: 14px; }
 #sel-bar.show { bottom: 16px; }
 #sel-count { font-weight: 600; white-space: nowrap; }
+.vc-bar { margin: 6px 0 10px; display: flex; }
+.vc-btn { background: rgba(122,92,255,0.14); color: var(--btn); border: 1px solid var(--btn);
+  border-radius: 9px; padding: 7px 14px; font-size: 14px; cursor: pointer; }
+.vc-btn.rec-active { border-color: #e74c3c; color: #e74c3c; background: rgba(231,76,60,0.12);
+  animation: recPulse 1.2s infinite; }
+.vc-btn:disabled { opacity: 0.5; }
 #sel-actions { display: flex; gap: 6px; flex: 1; flex-wrap: wrap; }
 #sel-bar button { background: rgba(255,255,255,0.18); border: none; color: #fff;
   border-radius: 8px; padding: 6px 10px; font-size: 13px; cursor: pointer; white-space: nowrap; }
@@ -473,6 +479,7 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
 </div>
 
 <div id="today-list" style="padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
+<div class="vc-bar" id="vc-bar-reminder" style="display:none"><button class="vc-btn" id="vc-btn-reminder" onclick="toggleVoiceCreate('reminder')">🎤 Голос</button></div>
 <div id="reminders-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
 <div id="notes-filter" style="display:none">
   <select id="notes-sort" onchange="onNotesSort()">
@@ -484,7 +491,9 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
   <button id="tags-toggle" onclick="toggleTagsPanel()">🏷️ Теги <span id="tags-toggle-arrow">▾</span></button>
   <div id="notes-chips" style="display:none"></div>
 </div>
+<div class="vc-bar" id="vc-bar-note" style="display:none"><button class="vc-btn" id="vc-btn-note" onclick="toggleVoiceCreate('note')">🎤 Голос</button></div>
 <div id="notes-list" style="display:none"><div class="loading">Загрузка...</div></div>
+<div class="vc-bar" id="vc-bar-todo" style="display:none"><button class="vc-btn" id="vc-btn-todo" onclick="toggleVoiceCreate('todo')">🎤 Голос</button></div>
 <div id="todos-list" style="display:none"><div class="loading">Загрузка...</div></div>
 <div id="checks-list" style="display:none"><div class="loading">Загрузка...</div></div>
 <div id="birthdays-list" style="display:none"><div class="loading">Загрузка...</div></div>
@@ -1307,6 +1316,97 @@ async function delQANote(id) {
   } catch (e) { alert('Ошибка удаления'); }
 }
 
+// ── Голосовое создание записи (заметка / задача / напоминание) ────────
+window._vcRec = null;
+window._vcChunks = [];
+window._vcTimer = null;
+window._vcBusy = false;
+
+window.toggleVoiceCreate = async function (kind) {
+  var btn = document.getElementById('vc-btn-' + kind);
+
+  // идёт запись → стоп
+  if (window._vcRec && window._vcRec.state === 'recording') {
+    window._vcRec.stop();
+    return;
+  }
+  if (window._vcBusy) { toast('Дождитесь окончания распознавания'); return; }
+
+  try {
+    var stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    var mime = '';
+    if (window.MediaRecorder) {
+      var cands = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'];
+      for (var i = 0; i < cands.length; i++) {
+        if (MediaRecorder.isTypeSupported(cands[i])) { mime = cands[i]; break; }
+      }
+    }
+    var rec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+    window._vcRec = rec;
+    window._vcChunks = [];
+
+    rec.ondataavailable = function (e) { if (e.data && e.data.size) window._vcChunks.push(e.data); };
+
+    rec.onstop = async function () {
+      try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+      if (window._vcTimer) { clearInterval(window._vcTimer); window._vcTimer = null; }
+      if (btn) { btn.textContent = '🎤 Голос'; btn.classList.remove('rec-active'); btn.disabled = true; }
+      window._vcBusy = true;
+      toast('⏳ Распознаю...');
+
+      var blob = new Blob(window._vcChunks, { type: rec.mimeType || 'audio/webm' });
+      if (!blob.size) {
+        window._vcBusy = false;
+        if (btn) btn.disabled = false;
+        toast('Пустая запись');
+        return;
+      }
+      var ext = (rec.mimeType || '').indexOf('ogg') >= 0 ? 'ogg'
+              : (rec.mimeType || '').indexOf('mp4') >= 0 ? 'm4a' : 'webm';
+
+      try {
+        var fd = new FormData();
+        fd.append('file', blob, 'voice_' + Date.now() + '.' + ext);
+        var r = await fetch('/api/voice_create?kind=' + kind, { method: 'POST', body: fd });
+        var d = await r.json();
+        window._vcBusy = false;
+        if (btn) btn.disabled = false;
+
+        if (!d.ok) {
+          toast('❌ ' + (d.error || 'Ошибка') + (d.text ? ': «' + d.text + '»' : ''));
+          return;
+        }
+        if (kind === 'reminder') {
+          toast('✅ ' + d.datetime_local + ' — ' + d.text);
+          loadReminders();
+        } else if (kind === 'todo') {
+          toast('✅ Задача: ' + d.text);
+          loadTodos();
+        } else {
+          toast('✅ Заметка создана');
+          loadNotes();
+        }
+      } catch (e) {
+        window._vcBusy = false;
+        if (btn) btn.disabled = false;
+        toast('Ошибка отправки');
+      }
+    };
+
+    rec.start();
+    var sec = 0;
+    if (btn) { btn.classList.add('rec-active'); btn.textContent = '⏹ Стоп 0:00'; }
+    window._vcTimer = setInterval(function () {
+      sec++;
+      var m = Math.floor(sec / 60), ss = sec % 60;
+      if (btn) btn.textContent = '⏹ Стоп ' + m + ':' + (ss < 10 ? '0' : '') + ss;
+      if (sec >= 120) { try { rec.stop(); } catch (e) {} }  // лимит 2 мин
+    }, 1000);
+  } catch (e) {
+    toast('Нет доступа к микрофону');
+  }
+};
+
 // ── Массовые действия: режим выделения (долгий тап) ───────────────────
 window._selMode = false;
 window._selType = null;
@@ -1708,6 +1808,11 @@ function showTab(tab) {
   document.getElementById('notes-filter').style.display = (tab === 'notes') ? '' : 'none';
   document.getElementById('fab').style.display =
     (tab === 'reminders' || tab === 'notes' || tab === 'todos') ? '' : 'none';
+  // панель «🎤 Голос» — только на вкладках, где можно создать запись голосом
+  [['note', 'notes'], ['todo', 'todos'], ['reminder', 'reminders']].forEach(function (m) {
+    var bar = document.getElementById('vc-bar-' + m[0]);
+    if (bar) bar.style.display = (tab === m[1]) ? 'flex' : 'none';
+  });
   if (tab === 'system') loadSystem();
   else if (tab === 'today') loadToday();
   else if (tab === 'reminders') loadReminders();
