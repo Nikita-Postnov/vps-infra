@@ -997,24 +997,101 @@ async def api_note_attach_delete(note_id: int, att_id: str):
     return {"ok": True}
 
 
+# ── Undo: отмена последнего действия в Mini App ───────────────────────────
+# Своё хранилище (в памяти процесса dashboard), т.к. undo_addon бота держит
+# историю в своей памяти — межпроцессно не разделить.
+_UNDO_TTL = 300  # 5 минут
+_undo_last = {"kind": None, "data": None, "ts": 0.0, "desc": ""}
+
+
+def _undo_record(kind: str, data: dict, desc: str = "") -> None:
+    _undo_last.update({"kind": kind, "data": data, "ts": time.time(), "desc": desc})
+
+
+def _undo_pop():
+    if not _undo_last.get("kind"):
+        return None
+    if (time.time() - _undo_last.get("ts", 0)) > _UNDO_TTL:
+        _undo_last.update({"kind": None, "data": None, "ts": 0.0, "desc": ""})
+        return None
+    action = dict(_undo_last)
+    _undo_last.update({"kind": None, "data": None, "ts": 0.0, "desc": ""})
+    return action
+
+
+@app.get("/api/undo")
+async def api_undo_peek():
+    """Что можно отменить (для показа кнопки)."""
+    if not _undo_last.get("kind"):
+        return {"available": False}
+    if (time.time() - _undo_last.get("ts", 0)) > _UNDO_TTL:
+        return {"available": False}
+    left = int(_UNDO_TTL - (time.time() - _undo_last["ts"]))
+    return {"available": True, "desc": _undo_last.get("desc", ""), "seconds_left": left}
+
+
+@app.post("/api/undo")
+async def api_undo():
+    """Отменить последнее действие."""
+    action = _undo_pop()
+    if not action:
+        return {"ok": False, "error": "Нечего отменять (или прошло больше 5 минут)"}
+
+    kind, data = action["kind"], action["data"]
+
+    # Восстановление заметки
+    if kind == "note_delete":
+        notes = _read_json(_NOTES_PATH)
+        if not isinstance(notes, list):
+            notes = []
+        notes.append(data["note"])
+        notes.sort(key=lambda n: n.get("id", 0) if isinstance(n, dict) else 0)
+        _write_json(_NOTES_PATH, notes)
+        return {"ok": True, "restored": "note", "desc": action.get("desc", "")}
+
+    # Восстановление задачи
+    if kind == "todo_delete":
+        todos = _read_json(_TODOS_PATH)
+        if not isinstance(todos, dict):
+            todos = {}
+        cont = _todos_container(todos)
+        lname = data.get("list", "default")
+        cont.setdefault(lname, []).append(data["todo"])
+        _write_json(_TODOS_PATH, todos)
+        return {"ok": True, "restored": "todo", "desc": action.get("desc", "")}
+
+    # Восстановление напоминания (удаление soft: enabled=DISABLED → возвращаем прежний)
+    if kind == "rem_delete":
+        try:
+            conn = sqlite3.connect(DB_PATH)
+            conn.execute(
+                "UPDATE reminders SET enabled = ? WHERE id = ? AND user_id = ?",
+                (data.get("enabled", ENABLED_ACTIVE), data["id"], ADMIN_USER_ID_FOR_REMINDERS),
+            )
+            conn.commit()
+            conn.close()
+            return {"ok": True, "restored": "reminder", "desc": action.get("desc", "")}
+        except Exception as e:
+            return {"ok": False, "error": str(e)[:200]}
+
+    return {"ok": False, "error": "unknown action"}
+
+
 @app.delete("/api/notes/{note_id}")
 async def api_notes_delete(note_id: int):
     notes = _read_json(_NOTES_PATH)
     if not isinstance(notes, list):
         return {"ok": False, "error": "no notes"}
+    victim = next((n for n in notes if isinstance(n, dict) and n.get("id") == note_id), None)
     before = len(notes)
     notes = [n for n in notes if not (isinstance(n, dict) and n.get("id") == note_id)]
     if len(notes) == before:
         return {"ok": False, "error": "not found"}
     _write_json(_NOTES_PATH, notes)
-    # вместе с заметкой удаляем её вложения с диска (иначе останутся сиротами)
-    try:
-        import shutil as _shutil
-        d = _attach_note_dir(note_id)
-        if os.path.isdir(d):
-            _shutil.rmtree(d, ignore_errors=True)
-    except Exception:
-        pass
+    if victim:
+        _undo_record("note_delete", {"note": victim},
+                     "заметка «" + str(victim.get("text", ""))[:40] + "»")
+    _cleanup_orphan_attachments()
     return {"ok": True}
 
 @app.post("/api/qa_cache_clear")
@@ -1478,15 +1555,24 @@ async def api_todo_delete(todo_id: int):
     data = _read_json(_TODOS_PATH)
     cont = _todos_container(data)
     changed = False
+    victim = None
+    victim_list = None
     for list_name, items in list(cont.items()):
         if not isinstance(items, list):
             continue
+        for i in items:
+            if isinstance(i, dict) and i.get("id") == todo_id:
+                victim, victim_list = i, list_name
+                break
         new_items = [i for i in items if not (isinstance(i, dict) and i.get("id") == todo_id)]
         if len(new_items) != len(items):
             cont[list_name] = new_items
             changed = True
     if changed:
         _write_json(_TODOS_PATH, data)
+        if victim:
+            _undo_record("todo_delete", {"todo": victim, "list": victim_list},
+                         "задача «" + str(victim.get("text", ""))[:40] + "»")
         return {"ok": True}
     return {"ok": False}
 
@@ -1528,19 +1614,56 @@ async def api_note_toggle_pin(note_id: int):
 
 
 @app.delete("/api/note/{note_id}")
+def _cleanup_orphan_attachments() -> int:
+    """Удаляет папки вложений заметок, которых больше нет в notes.json.
+
+    Ленивая уборка: вызывается при удалении заметки. Папку заметки, лежащей
+    в undo-буфере, не трогаем — её ещё можно восстановить (TTL 5 мин).
+    """
+    import shutil as _shutil
+    removed = 0
+    try:
+        if not os.path.isdir(_ATTACH_DIR):
+            return 0
+        notes = _read_json(_NOTES_PATH)
+        alive = {
+            str(n.get("id")) for n in notes
+            if isinstance(n, dict) and n.get("id") is not None
+        } if isinstance(notes, list) else set()
+
+        # заметка в undo-буфере — её вложения нужны для восстановления
+        pending = None
+        if _undo_last.get("kind") == "note_delete":
+            if (time.time() - _undo_last.get("ts", 0)) <= _UNDO_TTL:
+                note = (_undo_last.get("data") or {}).get("note") or {}
+                if note.get("id") is not None:
+                    pending = str(note["id"])
+
+        for name in os.listdir(_ATTACH_DIR):
+            path = os.path.join(_ATTACH_DIR, name)
+            if not os.path.isdir(path):
+                continue
+            if name in alive or name == pending:
+                continue
+            _shutil.rmtree(path, ignore_errors=True)
+            removed += 1
+    except Exception:
+        pass
+    return removed
+
+
 async def api_note_delete(note_id: int):
     notes = _read_json(_NOTES_PATH)
     if isinstance(notes, list):
+        victim = next((n for n in notes if isinstance(n, dict) and n.get("id") == note_id), None)
         notes = [n for n in notes if n.get("id") != note_id]
         _write_json(_NOTES_PATH, notes)
-        # чистим вложения заметки с диска
-        try:
-            import shutil as _shutil
-            d = _attach_note_dir(note_id)
-            if os.path.isdir(d):
-                _shutil.rmtree(d, ignore_errors=True)
-        except Exception:
-            pass
+        if victim:
+            _undo_record("note_delete", {"note": victim},
+                         "заметка «" + str(victim.get("text", ""))[:40] + "»")
+        # Вложения текущей заметки НЕ трогаем — её можно вернуть через undo.
+        # Зато подчищаем сирот от прошлых удалений (ленивая уборка).
+        _cleanup_orphan_attachments()
         return {"ok": True}
     return {"ok": False}
 
@@ -2061,7 +2184,13 @@ async def api_reminders_resume(rid: int):
 @app.delete("/api/reminders/{rid}")
 async def api_reminders_delete(rid: int):
     conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
     try:
+        # запомним текст и прежний enabled — для undo (удаление тут soft: enabled=DISABLED)
+        row = conn.execute(
+            "SELECT text, enabled FROM reminders WHERE id = ? AND user_id = ?",
+            (rid, ADMIN_USER_ID_FOR_REMINDERS),
+        ).fetchone()
         cur = conn.execute(
             "UPDATE reminders SET enabled = ? "
             "WHERE id = ? AND user_id = ? AND enabled IN (?, ?)",
@@ -2072,6 +2201,9 @@ async def api_reminders_delete(rid: int):
         affected = cur.rowcount
     finally:
         conn.close()
+    if affected > 0 and row is not None:
+        _undo_record("rem_delete", {"id": rid, "enabled": row["enabled"]},
+                     "напоминание «" + str(row["text"] or "")[:40] + "»")
     return {"ok": affected > 0}
 
 # ────────────────────── /REMINDERS API ────────────────────────────────

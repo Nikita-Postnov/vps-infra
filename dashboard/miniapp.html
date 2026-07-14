@@ -256,6 +256,14 @@ body {
   border-radius: 5px; margin-bottom: 5px; font-size: 12px; font-family: monospace; word-break: break-word; }
 .sys-ts { font-size: 12px; opacity: 0.5; text-align: center; padding: 8px 0 20px; }
 .sys-ts a { color: var(--btn); }
+#undo-bar { position: fixed; left: 12px; right: 12px; bottom: -80px; z-index: 900;
+  background: #2c2c2e; color: #fff; border-radius: 12px; padding: 12px 16px;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.4); transition: bottom 0.28s ease; font-size: 14px; }
+#undo-bar.show { bottom: 16px; }
+#undo-bar button { background: transparent; border: none; color: #6ab7ff; font-size: 14px;
+  font-weight: 600; cursor: pointer; padding: 4px 8px; white-space: nowrap; }
+#undo-text { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .attach-add-btn { padding: 5px 12px; border-radius: 8px; border: 1px solid var(--btn); background: transparent; color: var(--btn); font-size: 13px; cursor: pointer; }
 .attach-add-btn.rec-active { border-color: #e74c3c; color: #e74c3c; animation: recPulse 1.2s infinite; }
 @keyframes recPulse { 0%,100% { opacity: 1; } 50% { opacity: 0.55; } }
@@ -502,6 +510,10 @@ body {
   </div>
 </div>
 
+<div id="undo-bar">
+  <span id="undo-text">Удалено</span>
+  <button onclick="doUndo()">Отменить</button>
+</div>
 <div id="qc-overlay" class="modal-overlay">
   <div class="modal">
     <h3 id="qc-title">Новый элемент</h3>
@@ -1276,6 +1288,43 @@ async function delQANote(id) {
   } catch (e) { alert('Ошибка удаления'); }
 }
 
+window._undoTimer = null;
+
+window.showUndoBar = function (desc) {
+  var bar = document.getElementById('undo-bar');
+  var txt = document.getElementById('undo-text');
+  if (!bar) return;
+  if (txt) txt.textContent = 'Удалено: ' + (desc || 'запись');
+  bar.classList.add('show');
+  if (window._undoTimer) clearTimeout(window._undoTimer);
+  // прячем через 8с (сама отмена доступна 5 мин на бэке)
+  window._undoTimer = setTimeout(function () { bar.classList.remove('show'); }, 8000);
+};
+
+window.hideUndoBar = function () {
+  var bar = document.getElementById('undo-bar');
+  if (bar) bar.classList.remove('show');
+  if (window._undoTimer) { clearTimeout(window._undoTimer); window._undoTimer = null; }
+};
+
+window.doUndo = async function () {
+  try {
+    var r = await fetch('/api/undo', { method: 'POST' });
+    var d = await r.json();
+    if (!d.ok) { toast(d.error || 'Не удалось отменить'); hideUndoBar(); return; }
+    hideUndoBar();
+    toast('↩️ Восстановлено');
+    // обновить активную вкладку
+    var t = window._activeTab || 'notes';
+    if (d.restored === 'note' && typeof loadNotes === 'function') loadNotes();
+    else if (d.restored === 'todo' && typeof loadTodos === 'function') loadTodos();
+    else if (d.restored === 'reminder' && typeof loadReminders === 'function') loadReminders();
+    if (t === 'today' && typeof loadToday === 'function') loadToday();
+  } catch (e) {
+    toast('Ошибка отмены');
+  }
+};
+
 async function loadSystem() {
   var box = document.getElementById('system-list');
   if (!box) return;
@@ -1906,7 +1955,9 @@ async function resumeRem(id) {
 
 async function delRem(id) {
   if (!confirm('Удалить напоминание #' + id + '?')) return;
-  await fetch(`/api/reminders/${id}`, { method: 'DELETE' });
+  var _rr = await fetch(`/api/reminders/${id}`, { method: 'DELETE' });
+  try { var _rd = await _rr.json(); } catch (e) { var _rd = {}; }
+  if (_rd.ok !== false) showUndoBar('напоминание');
   toast('🗑 Удалено');
   loadReminders();
 }
@@ -2224,7 +2275,9 @@ async function togglePin(id) {
 
 async function delNote(id) {
   if (!confirm('Удалить заметку #' + id + '?')) return;
-  await fetch('/api/note/' + id, { method: 'DELETE' });
+  var _dr = await fetch('/api/note/' + id, { method: 'DELETE' });
+  try { var _dd = await _dr.json(); } catch (e) { var _dd = {}; }
+  if (_dd.ok !== false) showUndoBar('заметка');
   loadNotes();
 }
 
@@ -2433,7 +2486,9 @@ async function doneTodo(id) {
 
 async function delTodo(id) {
   if (!confirm('Удалить задачу #' + id + '?')) return;
-  await fetch('/api/todo/' + id, { method: 'DELETE' });
+  var _tr = await fetch('/api/todo/' + id, { method: 'DELETE' });
+  try { var _td = await _tr.json(); } catch (e) { var _td = {}; }
+  if (_td.ok !== false) showUndoBar('задача');
   loadTodos();
 }
 
