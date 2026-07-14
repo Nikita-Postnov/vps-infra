@@ -745,6 +745,29 @@ async def api_todos():
     return data if isinstance(data, list) else []
 
 
+_NOTE_SEQ_PATH = "/root/telegram_bot/Data/notes_seq.txt"
+
+
+def _next_note_id(notes) -> int:
+    """Монотонный id: не переиспользуется после удаления заметок.
+
+    Иначе после удаления #47 следующая новая тоже получит #47 — и undo,
+    восстановив старую, создаст дубль id (а UI удалит «не ту» карточку).
+    """
+    cur_max = max((n.get("id", 0) for n in notes if isinstance(n, dict)), default=0)
+    try:
+        saved = int(open(_NOTE_SEQ_PATH, encoding="utf-8").read().strip())
+    except Exception:
+        saved = 0
+    nxt = max(cur_max, saved) + 1
+    try:
+        with open(_NOTE_SEQ_PATH, "w", encoding="utf-8") as f:
+            f.write(str(nxt))
+    except Exception:
+        pass
+    return nxt
+
+
 @app.post("/api/notes")
 async def api_notes_create(body: dict):
     text = (body.get("text") or "").strip()
@@ -758,7 +781,7 @@ async def api_notes_create(body: dict):
     if not isinstance(notes, list):
         notes = []
 
-    next_id = max((n.get("id", 0) for n in notes if isinstance(n, dict)), default=0) + 1
+    next_id = _next_note_id(notes)
     item = {
         "id": next_id,
         "text": text,
@@ -1017,6 +1040,102 @@ def _undo_pop():
     action = dict(_undo_last)
     _undo_last.update({"kind": None, "data": None, "ts": 0.0, "desc": ""})
     return action
+
+
+def _groq_parse_when(text: str) -> dict:
+    """Извлекает дату/время из фразы через Groq. Возвращает {'dt': 'YYYY-MM-DD HH:MM', 'text': '...'}.
+
+    Локальный парсер бота (bot_parsers) переиспользовать нельзя — он тянет PTB,
+    которого нет в системном python дашборда.
+    """
+    import httpx
+    try:
+        key = open(_GROQ_KEY_PATH, encoding="utf-8").read().strip()
+    except Exception:
+        return {}
+    now = datetime.now(MSK)
+    prompt = (
+        "Ты парсер напоминаний. Сейчас: " + now.strftime("%Y-%m-%d %H:%M") + " (Europe/Moscow, "
+        + ["понедельник","вторник","среда","четверг","пятница","суббота","воскресенье"][now.weekday()] + ").\n"
+        "Из фразы пользователя извлеки дату/время напоминания и текст.\n"
+        "Отвечай ТОЛЬКО JSON без пояснений: {\"dt\": \"YYYY-MM-DD HH:MM\", \"text\": \"суть напоминания\"}\n"
+        "Правила:\n"
+        "- Если время не указано — ставь 09:00.\n"
+        "- Дата всегда в будущем.\n"
+        "- В text — только суть, без слов «напомни», «напоминание».\n"
+        "- Если дату определить невозможно — верни {\"dt\": null, \"text\": \"вся фраза\"}.\n\n"
+        "Фраза: " + text
+    )
+    try:
+        with httpx.Client(proxy=_groq_proxy_url(), timeout=30) as c:
+            r = c.post(
+                "https://api.groq.com/openai/v1/chat/completions",
+                headers={"Authorization": f"Bearer {key}"},
+                json={
+                    "model": "llama-3.3-70b-versatile",
+                    "messages": [{"role": "user", "content": prompt}],
+                    "temperature": 0,
+                    "response_format": {"type": "json_object"},
+                },
+            )
+        if r.status_code != 200:
+            return {}
+        content = r.json()["choices"][0]["message"]["content"]
+        return _json.loads(content)
+    except Exception:
+        return {}
+
+
+@app.post("/api/voice_create")
+async def api_voice_create(kind: str, file: UploadFile = File(...)):
+    """Голосом создать заметку / задачу / напоминание.
+
+    kind: note | todo | reminder. Аудио → Whisper → (для reminder ещё и Groq-парсер даты).
+    """
+    if kind not in ("note", "todo", "reminder"):
+        return {"ok": False, "error": "unknown kind"}
+
+    raw = await file.read()
+    if not raw:
+        return {"ok": False, "error": "empty audio"}
+    if len(raw) > _ATTACH_MAX_BYTES:
+        return {"ok": False, "error": "audio too large"}
+
+    src_name = _safe_filename(file.filename or "voice.webm")
+    src_ext = (src_name.rsplit(".", 1)[-1] or "webm").lower()
+    audio, ext, _mime = await asyncio.to_thread(_fix_audio_duration, raw, src_ext)
+
+    text = await asyncio.to_thread(_whisper_transcribe, audio, "voice." + ext)
+    if not text:
+        return {"ok": False, "error": "не удалось распознать речь"}
+
+    if kind == "note":
+        r = await api_notes_create({"text": text, "tags": []})
+        return {"ok": bool(r.get("ok")), "kind": "note", "text": text, "id": r.get("id")}
+
+    if kind == "todo":
+        r = await api_todos_create({"text": text, "list": "default"})
+        return {"ok": bool(r.get("ok")), "kind": "todo", "text": text, "id": r.get("id")}
+
+    # reminder: нужна дата — просим Groq распарсить
+    parsed = await asyncio.to_thread(_groq_parse_when, text)
+    dt_s = parsed.get("dt")
+    body_text = (parsed.get("text") or text).strip()
+    if not dt_s:
+        return {"ok": False, "error": "не понял, когда напомнить", "text": text}
+
+    try:
+        dt = datetime.strptime(dt_s, "%Y-%m-%d %H:%M").replace(tzinfo=MSK)
+    except Exception:
+        return {"ok": False, "error": "плохая дата от AI: " + str(dt_s), "text": text}
+
+    r = await api_reminders_create(_RemCreateBody(
+        text=body_text,
+        datetime=dt.strftime("%Y-%m-%dT%H:%M"),
+        kind="once",
+    ))
+    return {"ok": bool(r.get("ok")), "kind": "reminder", "text": body_text,
+            "datetime_local": dt.strftime("%Y-%m-%d %H:%M"), "id": r.get("id")}
 
 
 @app.post("/api/bulk/delete")
@@ -1765,7 +1884,6 @@ async def api_note_toggle_pin(note_id: int):
     return {"ok": True, "id": note_id, "pinned": note["pinned"]}
 
 
-@app.delete("/api/note/{note_id}")
 def _cleanup_orphan_attachments() -> int:
     """Удаляет папки вложений заметок, которых больше нет в notes.json.
 
@@ -1804,6 +1922,7 @@ def _cleanup_orphan_attachments() -> int:
     return removed
 
 
+@app.delete("/api/note/{note_id}")
 async def api_note_delete(note_id: int):
     notes = _read_json(_NOTES_PATH)
     if isinstance(notes, list):
