@@ -3443,6 +3443,7 @@ function openRecurringModal() {
     <label for="rec-text">Текст</label>
     <textarea id="rec-text" rows="4" placeholder="Что напомнить?"></textarea>
     ${recurringFieldsHTML('rec')}
+    <button type="button" onclick="closeRecurringModalToOnce()" style="margin-top:8px;background:rgba(255,255,255,0.08);color:var(--text);border:none;padding:8px 12px;border-radius:8px;cursor:pointer;font-size:14px;">⏰ Сделать разовым…</button>
     <div style="display:flex; gap:8px; margin-top:12px; justify-content:flex-end">
       <button onclick="closeRecurringModal()">Отмена</button>
       <button class="btn-primary" onclick="saveRecurring()">Создать</button>
@@ -3534,8 +3535,26 @@ async function _postConvertRecurring(fromType, id, rec) {
 
 // мост: из модалки Напоминания открыть повторяющееся
 function closeRemModalToRecurring() {
-  try { document.getElementById('modal-overlay').style.display='none'; } catch(e){}
+  var _t = '';
+  try { _t = (document.getElementById('rem-text').value || '').trim(); } catch (e) {}
+  // модалка управляется классом .show, а не inline-стилем — иначе не закроется
+  closeModal();
   openRecurringModal();
+  // перенесём уже введённый текст, чтобы не набирать заново
+  if (_t) {
+    try { document.getElementById('rec-text').value = _t; } catch (e) {}
+  }
+}
+
+// мост обратно: из повторяющегося → в разовое
+function closeRecurringModalToOnce() {
+  var _t = '';
+  try { _t = (document.getElementById('rec-text').value || '').trim(); } catch (e) {}
+  closeRecurringModal();
+  openCreateModal();
+  if (_t) {
+    try { document.getElementById('rem-text').value = _t; } catch (e) {}
+  }
 }
 
 </script>
