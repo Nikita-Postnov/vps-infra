@@ -1138,6 +1138,244 @@ async def api_voice_create(kind: str, file: UploadFile = File(...)):
             "datetime_local": dt.strftime("%Y-%m-%d %H:%M"), "id": r.get("id")}
 
 
+# ── POS-инструменты: EMV-теги, коды ответа, TLV, RRN ──────────────────────
+_EMV_TAGS = {
+    "4F": "AID (Application Identifier)",
+    "50": "Application Label",
+    "57": "Track 2 Equivalent Data",
+    "5A": "PAN (номер карты)",
+    "5F20": "Cardholder Name",
+    "5F24": "Application Expiration Date (YYMMDD)",
+    "5F25": "Application Effective Date",
+    "5F28": "Issuer Country Code",
+    "5F2A": "Transaction Currency Code",
+    "5F2D": "Language Preference",
+    "5F34": "PAN Sequence Number",
+    "82": "AIP (Application Interchange Profile)",
+    "84": "DF Name",
+    "8A": "Authorisation Response Code",
+    "8E": "CVM List",
+    "95": "TVR (Terminal Verification Results)",
+    "9A": "Transaction Date (YYMMDD)",
+    "9B": "TSI (Transaction Status Information)",
+    "9C": "Transaction Type",
+    "9F02": "Amount, Authorised",
+    "9F03": "Amount, Other",
+    "9F06": "AID терминала",
+    "9F07": "Application Usage Control",
+    "9F08": "Application Version Number",
+    "9F09": "Application Version Number (Terminal)",
+    "9F0D": "IAC — Default",
+    "9F0E": "IAC — Denial",
+    "9F0F": "IAC — Online",
+    "9F10": "Issuer Application Data (IAD)",
+    "9F12": "Application Preferred Name",
+    "9F1A": "Terminal Country Code",
+    "9F1E": "IFD Serial Number",
+    "9F21": "Transaction Time (HHMMSS)",
+    "9F26": "ARQC / Application Cryptogram",
+    "9F27": "CID (Cryptogram Information Data)",
+    "9F33": "Terminal Capabilities",
+    "9F34": "CVM Results",
+    "9F35": "Terminal Type",
+    "9F36": "ATC (Application Transaction Counter)",
+    "9F37": "Unpredictable Number",
+    "9F39": "POS Entry Mode",
+    "9F40": "Additional Terminal Capabilities",
+    "9F41": "Transaction Sequence Counter",
+    "9F53": "Transaction Category Code",
+    "9F6E": "Form Factor Indicator",
+    "9F7C": "Customer Exclusive Data",
+}
+
+_RESP_CODES = {
+    "00": ("Одобрено", "ok"),
+    "01": ("Обратитесь к эмитенту", "decline"),
+    "03": ("Недействительный мерчант", "decline"),
+    "04": ("Изъять карту", "decline"),
+    "05": ("Отказ (без объяснения)", "decline"),
+    "12": ("Недопустимая транзакция", "decline"),
+    "13": ("Недопустимая сумма", "decline"),
+    "14": ("Недействительный номер карты", "decline"),
+    "19": ("Повторите транзакцию", "retry"),
+    "30": ("Ошибка формата сообщения", "error"),
+    "33": ("Срок действия карты истёк", "decline"),
+    "34": ("Подозрение в мошенничестве", "decline"),
+    "38": ("Превышено число попыток ввода PIN", "decline"),
+    "41": ("Утерянная карта", "decline"),
+    "43": ("Украденная карта", "decline"),
+    "51": ("Недостаточно средств", "decline"),
+    "54": ("Срок действия карты истёк", "decline"),
+    "55": ("Неверный PIN", "decline"),
+    "57": ("Транзакция не разрешена для карты", "decline"),
+    "58": ("Транзакция не разрешена для терминала", "decline"),
+    "61": ("Превышен лимит суммы", "decline"),
+    "62": ("Ограниченная карта", "decline"),
+    "65": ("Превышен лимит числа операций", "decline"),
+    "75": ("Превышено число попыток ввода PIN", "decline"),
+    "82": ("Ошибка CVV", "decline"),
+    "89": ("Ошибка аутентификации", "decline"),
+    "91": ("Эмитент недоступен", "retry"),
+    "92": ("Невозможно маршрутизировать", "error"),
+    "96": ("Системная ошибка", "error"),
+    "Z1": ("Офлайн-отказ", "decline"),
+    "Z3": ("Офлайн-одобрение", "ok"),
+}
+
+
+def _parse_tlv(hex_str: str) -> list:
+    """Разбирает BER-TLV дамп в список {tag, len, value, name}. Поддерживает вложенность."""
+    data = "".join(c for c in hex_str.upper() if c in "0123456789ABCDEF")
+    if len(data) % 2:
+        data = data[:-1]
+    out = []
+    i = 0
+    n = len(data)
+    while i + 4 <= n:
+        # тег: 1 или 2 байта (если младшие 5 бит первого = 11111)
+        t1 = data[i:i + 2]
+        try:
+            b1 = int(t1, 16)
+        except ValueError:
+            break
+        tag = t1
+        i += 2
+        if (b1 & 0x1F) == 0x1F:          # многобайтовый тег
+            while i + 2 <= n:
+                nb = data[i:i + 2]
+                tag += nb
+                i += 2
+                if not (int(nb, 16) & 0x80):
+                    break
+        if i + 2 > n:
+            break
+        # длина: короткая или длинная форма (81/82)
+        l1 = int(data[i:i + 2], 16)
+        i += 2
+        if l1 & 0x80:
+            nbytes = l1 & 0x7F
+            if nbytes == 0 or i + nbytes * 2 > n:
+                break
+            length = int(data[i:i + nbytes * 2], 16)
+            i += nbytes * 2
+        else:
+            length = l1
+        value = data[i:i + length * 2]
+        i += length * 2
+
+        constructed = bool(b1 & 0x20)
+        item = {
+            "tag": tag,
+            "len": length,
+            "value": value,
+            "name": _EMV_TAGS.get(tag, ""),
+        }
+        if constructed and value:
+            item["children"] = _parse_tlv(value)
+        out.append(item)
+        if length and not value:
+            break
+    return out
+
+
+def _decode_rrn(rrn: str) -> dict:
+    """Разбор RRN (12 символов).
+
+    ВАЖНО: формат RRN не стандартизирован ISO — каждый эквайер волен нарезать
+    12 символов по-своему. Поэтому показываем наиболее распространённую
+    трактовку (YDDDHHNNNNNN) и честно помечаем сомнительные значения.
+    """
+    r = rrn.strip().upper()
+    if len(r) != 12:
+        return {"ok": False, "error": f"RRN = 12 символов (введено {len(r)})"}
+    if not r.isalnum():
+        return {"ok": False, "error": "RRN: только буквы и цифры"}
+
+    y, ddd, hh, seq = r[0], r[1:4], r[4:6], r[6:]
+    parts = []
+    warn = []
+
+    # год
+    year_txt = "—"
+    if y.isdigit():
+        now = datetime.now(MSK)
+        decade = (now.year // 10) * 10
+        year = decade + int(y)
+        if year > now.year:
+            year -= 10
+        year_txt = str(year)
+    else:
+        warn.append("первый символ не цифра — год не определить")
+
+    # день года
+    date_txt = "—"
+    if ddd.isdigit() and 1 <= int(ddd) <= 366 and year_txt != "—":
+        dt = datetime(int(year_txt), 1, 1) + timedelta(days=int(ddd) - 1)
+        date_txt = dt.strftime("%d.%m.%Y")
+    else:
+        warn.append(f"день года «{ddd}» вне диапазона 001–366")
+
+    # час
+    hour_txt = hh
+    if hh.isdigit() and 0 <= int(hh) <= 23:
+        hour_txt = f"{int(hh):02d}:xx"
+    else:
+        hour_txt = f"{hh} (не похоже на час)"
+        warn.append(f"позиции 5–6 = «{hh}» — не час; у этого эквайера другая нарезка")
+
+    return {
+        "ok": True,
+        "rrn": r,
+        "date": date_txt,
+        "hour": hour_txt,
+        "seq": seq,
+        "layout": [
+            {"pos": "1", "raw": y, "means": "год (последняя цифра)", "value": year_txt},
+            {"pos": "2–4", "raw": ddd, "means": "день года", "value": date_txt},
+            {"pos": "5–6", "raw": hh, "means": "час", "value": hour_txt},
+            {"pos": "7–12", "raw": seq, "means": "счётчик/терминал", "value": seq},
+        ],
+        "warnings": warn,
+        "note": "Формат RRN не закреплён стандартом. Разбивка YDDDHHNNNNNN — самая частая, "
+                "но у отдельных эквайеров структура другая (сверяйтесь с их спецификацией).",
+    }
+
+
+@app.post("/api/pos/tlv")
+async def api_pos_tlv(body: dict):
+    """Разбор TLV/EMV-дампа."""
+    raw = (body.get("data") or "").strip()
+    if not raw:
+        return {"ok": False, "error": "пустой дамп"}
+    try:
+        items = _parse_tlv(raw)
+    except Exception as e:
+        return {"ok": False, "error": str(e)[:200]}
+    if not items:
+        return {"ok": False, "error": "не удалось разобрать — проверьте hex"}
+    return {"ok": True, "items": items}
+
+
+@app.get("/api/pos/lookup")
+async def api_pos_lookup(q: str = ""):
+    """Поиск по кодам ответа и EMV-тегам."""
+    q = (q or "").strip().upper()
+    codes, tags = [], []
+    for code, (desc, kind) in _RESP_CODES.items():
+        if not q or q in code or q.lower() in desc.lower():
+            codes.append({"code": code, "desc": desc, "kind": kind})
+    for tag, name in _EMV_TAGS.items():
+        if not q or q in tag or q.lower() in name.lower():
+            tags.append({"tag": tag, "name": name})
+    return {"ok": True, "codes": codes[:30], "tags": tags[:40]}
+
+
+@app.get("/api/pos/rrn")
+async def api_pos_rrn(rrn: str = ""):
+    """Декодирование RRN."""
+    return _decode_rrn(rrn)
+
+
 @app.post("/api/bulk/delete")
 async def api_bulk_delete(body: dict):
     """Массовое удаление: {"type": "note|todo|reminder", "ids": [1,2,3]}."""

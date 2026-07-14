@@ -276,6 +276,33 @@ body {
 .vc-btn.rec-active { border-color: #e74c3c; color: #e74c3c; background: rgba(231,76,60,0.12);
   animation: recPulse 1.2s infinite; }
 .vc-btn:disabled { opacity: 0.5; }
+.pos-tabs { display: flex; gap: 6px; margin-bottom: 12px; }
+.pos-tab { flex: 1; background: var(--secondary); border: none; color: var(--text);
+  border-radius: 8px; padding: 9px 6px; font-size: 13px; cursor: pointer; }
+.pos-tab.active { background: var(--btn); color: #fff; }
+#pos-body label { display: block; font-size: 13px; opacity: 0.75; margin-bottom: 5px; }
+#pos-body textarea, #pos-body input { width: 100%; background: var(--secondary);
+  border: 1px solid rgba(255,255,255,0.1); color: var(--text); border-radius: 8px;
+  padding: 9px 11px; font-size: 14px; font-family: monospace; box-sizing: border-box; }
+.pos-go { margin: 10px 0; padding: 9px 18px; border: none; border-radius: 8px;
+  background: var(--btn); color: #fff; font-size: 14px; cursor: pointer; }
+.pos-tlv { background: var(--secondary); border-radius: 8px; padding: 9px 11px; margin-bottom: 6px; }
+.pos-tlv-hd { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 5px; }
+.pos-tag { font-family: monospace; font-weight: 600; color: var(--btn); }
+.pos-tlv-name { flex: 1; font-size: 13px; }
+.pos-len { font-size: 11px; opacity: 0.5; }
+.pos-val { font-family: monospace; font-size: 12px; word-break: break-all;
+  background: rgba(0,0,0,0.25); padding: 6px 8px; border-radius: 5px; cursor: pointer; }
+.pos-sec-hd { font-size: 13px; opacity: 0.7; margin: 14px 0 7px; }
+.pos-row { display: flex; gap: 10px; align-items: flex-start; background: var(--secondary);
+  border-radius: 7px; padding: 8px 11px; margin-bottom: 5px; font-size: 13px; }
+.pos-row.ok { border-left: 3px solid #2ecc71; }
+.pos-row.decline { border-left: 3px solid #e74c3c; }
+.pos-row.retry, .pos-row.error { border-left: 3px solid #f39c12; }
+.pos-code { font-family: monospace; font-weight: 600; min-width: 46px; color: var(--btn); }
+.pos-warn { background: rgba(243,156,18,0.14); border-left: 3px solid #f39c12;
+  padding: 8px 11px; border-radius: 6px; margin: 6px 0; font-size: 12px; }
+.pos-note { font-size: 12px; opacity: 0.6; padding: 8px 2px; line-height: 1.45; }
 #sel-actions { display: flex; gap: 6px; flex: 1; flex-wrap: wrap; }
 #sel-bar button { background: rgba(255,255,255,0.18); border: none; color: #fff;
   border-radius: 8px; padding: 6px 10px; font-size: 13px; cursor: pointer; white-space: nowrap; }
@@ -475,6 +502,7 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
 <button class="tab" data-tab="help" onclick="showTab('help')">📖 Команды</button>
 <button class="tab" data-tab="qa" onclick="showTab('qa')">🧪 Тестирование</button>
   <button class="tab" data-tab="system" onclick="showTab('system')">🖥️ Система</button>
+  <button class="tab" data-tab="pos" onclick="showTab('pos')">💳 POS</button>
   <button class="tab" data-tab="game" onclick="openGame()">🎮 Игра</button>
 </div>
 
@@ -500,6 +528,7 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
 <div id="help-list" style="display:none"><div class="loading">Загрузка...</div></div>
 <div id="qa-list" style="display:none"></div>
 <div id="system-list" style="display:none"><div class="loading">Загрузка...</div></div>
+<div id="pos-list" style="display:none"></div>
 <div id="search-list" style="display:none">
   <div style="padding:8px 4px;">
     <input id="search-input" type="text" placeholder="Поиск: заметки, задачи, чек-листы, напоминания" oninput="onSearchInput()" style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid #3a3a3a;background:#1e1e1e;color:#eee;font-size:15px;">
@@ -1629,6 +1658,148 @@ window.doUndo = async function () {
   }
 };
 
+let _posTool = 'tlv';
+
+function loadPos() {
+  var box = document.getElementById('pos-list');
+  if (!box) return;
+  box.innerHTML =
+    '<div class="pos-tabs">' +
+      '<button class="pos-tab" data-t="tlv" onclick="posSwitch(\'tlv\')">TLV / EMV</button>' +
+      '<button class="pos-tab" data-t="ref" onclick="posSwitch(\'ref\')">Справочник</button>' +
+      '<button class="pos-tab" data-t="rrn" onclick="posSwitch(\'rrn\')">RRN</button>' +
+    '</div>' +
+    '<div id="pos-body"></div>';
+  posSwitch(_posTool);
+}
+
+function posSwitch(t) {
+  _posTool = t;
+  document.querySelectorAll('.pos-tab').forEach(function (b) {
+    b.classList.toggle('active', b.dataset.t === t);
+  });
+  var body = document.getElementById('pos-body');
+  if (!body) return;
+
+  if (t === 'tlv') {
+    body.innerHTML =
+      '<label>HEX-дамп с терминала</label>' +
+      '<textarea id="pos-tlv-in" rows="5" placeholder="9F2608A1B2C3... (пробелы можно)"></textarea>' +
+      '<button class="pos-go" onclick="posParseTlv()">Разобрать</button>' +
+      '<div id="pos-tlv-out"></div>';
+  } else if (t === 'ref') {
+    body.innerHTML =
+      '<label>Поиск по кодам ответа и EMV-тегам</label>' +
+      '<input id="pos-ref-in" placeholder="05, 9F26, недостаточно средств..." oninput="posLookup()">' +
+      '<div id="pos-ref-out"></div>';
+    posLookup();
+  } else {
+    body.innerHTML =
+      '<label>RRN (12 символов)</label>' +
+      '<input id="pos-rrn-in" placeholder="619500123456" maxlength="12">' +
+      '<button class="pos-go" onclick="posDecodeRrn()">Разобрать</button>' +
+      '<div id="pos-rrn-out"></div>';
+  }
+}
+
+window.posParseTlv = async function () {
+  var inp = document.getElementById('pos-tlv-in');
+  var out = document.getElementById('pos-tlv-out');
+  if (!inp || !out) return;
+  var v = (inp.value || '').trim();
+  if (!v) { out.innerHTML = '<div class="pos-warn">Вставьте дамп</div>'; return; }
+  out.innerHTML = '<div class="loading">Разбираю...</div>';
+  try {
+    var r = await fetch('/api/pos/tlv', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ data: v })
+    });
+    var d = await r.json();
+    if (!d.ok) { out.innerHTML = '<div class="pos-warn">' + escHtml(d.error || 'Ошибка') + '</div>'; return; }
+    out.innerHTML = _tlvRows(d.items, 0);
+  } catch (e) {
+    out.innerHTML = '<div class="pos-warn">Ошибка запроса</div>';
+  }
+};
+
+function _tlvRows(items, depth) {
+  return items.map(function (it) {
+    var pad = depth ? ' style="margin-left:' + (depth * 14) + 'px"' : '';
+    var kids = it.children && it.children.length ? _tlvRows(it.children, depth + 1) : '';
+    return '<div class="pos-tlv"' + pad + '>' +
+      '<div class="pos-tlv-hd"><span class="pos-tag">' + escHtml(it.tag) + '</span>' +
+        '<span class="pos-tlv-name">' + escHtml(it.name || '—') + '</span>' +
+        '<span class="pos-len">len ' + it.len + '</span></div>' +
+      '<div class="pos-val" onclick="posCopy(this)">' + escHtml(it.value || '') + '</div>' +
+      '</div>' + kids;
+  }).join('');
+}
+
+window.posLookup = async function () {
+  var inp = document.getElementById('pos-ref-in');
+  var out = document.getElementById('pos-ref-out');
+  if (!out) return;
+  var q = inp ? (inp.value || '').trim() : '';
+  try {
+    var r = await fetch('/api/pos/lookup?q=' + encodeURIComponent(q));
+    var d = await r.json();
+    var html = '';
+    if (d.codes && d.codes.length) {
+      html += '<div class="pos-sec-hd">Коды ответа</div>';
+      html += d.codes.map(function (c) {
+        return '<div class="pos-row ' + c.kind + '">' +
+          '<span class="pos-code">' + escHtml(c.code) + '</span>' +
+          '<span>' + escHtml(c.desc) + '</span></div>';
+      }).join('');
+    }
+    if (d.tags && d.tags.length) {
+      html += '<div class="pos-sec-hd">EMV-теги</div>';
+      html += d.tags.map(function (t) {
+        return '<div class="pos-row">' +
+          '<span class="pos-code">' + escHtml(t.tag) + '</span>' +
+          '<span>' + escHtml(t.name) + '</span></div>';
+      }).join('');
+    }
+    out.innerHTML = html || '<div class="empty">Ничего не найдено</div>';
+  } catch (e) {
+    out.innerHTML = '<div class="pos-warn">Ошибка</div>';
+  }
+};
+
+window.posDecodeRrn = async function () {
+  var inp = document.getElementById('pos-rrn-in');
+  var out = document.getElementById('pos-rrn-out');
+  if (!inp || !out) return;
+  var v = (inp.value || '').trim();
+  try {
+    var r = await fetch('/api/pos/rrn?rrn=' + encodeURIComponent(v));
+    var d = await r.json();
+    if (!d.ok) { out.innerHTML = '<div class="pos-warn">' + escHtml(d.error || 'Ошибка') + '</div>'; return; }
+    var html = (d.layout || []).map(function (p) {
+      return '<div class="pos-row">' +
+        '<span class="pos-code">' + escHtml(p.raw) + '</span>' +
+        '<span><b>' + escHtml(p.means) + '</b><br><span style="opacity:0.75">' +
+        escHtml(p.value) + '</span></span></div>';
+    }).join('');
+    (d.warnings || []).forEach(function (w) {
+      html += '<div class="pos-warn">' + escHtml(w) + '</div>';
+    });
+    if (d.note) html += '<div class="pos-note">' + escHtml(d.note) + '</div>';
+    out.innerHTML = html;
+  } catch (e) {
+    out.innerHTML = '<div class="pos-warn">Ошибка</div>';
+  }
+};
+
+window.posCopy = function (el) {
+  var t = el.textContent || '';
+  if (!t) return;
+  try {
+    navigator.clipboard.writeText(t);
+    toast('Скопировано');
+  } catch (e) {}
+};
+
 async function loadSystem() {
   var box = document.getElementById('system-list');
   if (!box) return;
@@ -1801,7 +1972,7 @@ function showTab(tab) {
   document.querySelectorAll('.tab').forEach(t => {
     t.classList.toggle('active', t.dataset.tab === tab);
   });
-  ['today', 'reminders', 'notes', 'todos', 'checks', 'calendar', 'search', 'birthdays', 'help', 'qa', 'system'].forEach(t => {
+  ['today', 'reminders', 'notes', 'todos', 'checks', 'calendar', 'search', 'birthdays', 'help', 'qa', 'system', 'pos'].forEach(t => {
     document.getElementById(t + '-list').style.display =
       tab === t ? '' : 'none';
   });
@@ -1813,7 +1984,8 @@ function showTab(tab) {
     var bar = document.getElementById('vc-bar-' + m[0]);
     if (bar) bar.style.display = (tab === m[1]) ? 'flex' : 'none';
   });
-  if (tab === 'system') loadSystem();
+  if (tab === 'pos') loadPos();
+  else if (tab === 'system') loadSystem();
   else if (tab === 'today') loadToday();
   else if (tab === 'reminders') loadReminders();
   else if (tab === 'notes') loadNotes();
@@ -1827,7 +1999,7 @@ function showTab(tab) {
 }
 
 // === Свайп между вкладками (влево=следующая, вправо=предыдущая) ===
-const _SWIPE_TABS = ['today', 'reminders', 'notes', 'todos', 'checks', 'calendar', 'birthdays', 'search', 'help', 'qa', 'system'];
+const _SWIPE_TABS = ['today', 'reminders', 'notes', 'todos', 'checks', 'calendar', 'birthdays', 'search', 'help', 'qa', 'system', 'pos'];
 let _swipeX = 0, _swipeY = 0, _swipeT = 0;
 
 function _switchTabBy(delta) {
