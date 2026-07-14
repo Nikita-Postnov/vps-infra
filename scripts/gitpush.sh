@@ -3,13 +3,13 @@
 SMOKE_OK=1
 echo "=== SMOKE TG (pre-push) ==="
 if /root/telegram_bot/venv/bin/python /root/telegram_bot/smoke_test.py; then
-  echo "✅  TG smoke OK"
+  echo "✅ TG smoke OK"
   # --- regress tests (pytest) in the same TG gate ---
   echo "=== PYTEST TG (pre-push) ==="
   if cd /root/telegram_bot && /root/telegram_bot/venv/bin/python -m pytest -q --tb=short; then
     echo "TG pytest OK"
     if /root/telegram_bot/venv/bin/python /root/telegram_bot/help_coverage.py; then
-      echo "✅   help coverage OK"
+      echo "✅ help coverage OK"
     else
       echo "🚫 help coverage FAILED — есть недокументированные команды"; SMOKE_OK=0
     fi
@@ -25,10 +25,10 @@ echo ""
 
 VK_OK=1
 if /root/vk_bot/venv/bin/python /root/vk_bot/smoke_vk.py; then
-  echo "✅  VK smoke OK"
+  echo "✅ VK smoke OK"
   echo "=== PYTEST VK (pre-push) ==="
   if cd /root/vk_bot && /root/vk_bot/venv/bin/python -m pytest -q; then
-    echo "✅  VK pytest OK"
+    echo "✅ VK pytest OK"
   else
     VK_OK=0
     echo "❌  VK PYTEST FAILED — vk_bot НЕ будет запушен (почини и повтори)"

@@ -1019,6 +1019,119 @@ def _undo_pop():
     return action
 
 
+@app.post("/api/bulk/delete")
+async def api_bulk_delete(body: dict):
+    """Массовое удаление: {"type": "note|todo|reminder", "ids": [1,2,3]}."""
+    kind = (body.get("type") or "").strip()
+    ids = body.get("ids") or []
+    if not isinstance(ids, list) or not ids:
+        return {"ok": False, "error": "empty ids"}
+    ids = [int(i) for i in ids]
+
+    if kind == "note":
+        notes = _read_json(_NOTES_PATH)
+        if not isinstance(notes, list):
+            return {"ok": False, "error": "no notes"}
+        victims = [n for n in notes if isinstance(n, dict) and n.get("id") in ids]
+        if not victims:
+            return {"ok": False, "error": "not found"}
+        notes = [n for n in notes if not (isinstance(n, dict) and n.get("id") in ids)]
+        _write_json(_NOTES_PATH, notes)
+        _undo_record("note_delete_bulk", {"notes": victims},
+                     "заметок: " + str(len(victims)))
+        _cleanup_orphan_attachments()
+        return {"ok": True, "count": len(victims)}
+
+    if kind == "todo":
+        data = _read_json(_TODOS_PATH)
+        cont = _todos_container(data)
+        victims = []
+        for lname, items in list(cont.items()):
+            if not isinstance(items, list):
+                continue
+            for i in items:
+                if isinstance(i, dict) and i.get("id") in ids:
+                    victims.append({"todo": i, "list": lname})
+            cont[lname] = [i for i in items if not (isinstance(i, dict) and i.get("id") in ids)]
+        if not victims:
+            return {"ok": False, "error": "not found"}
+        _write_json(_TODOS_PATH, data)
+        _undo_record("todo_delete_bulk", {"todos": victims},
+                     "задач: " + str(len(victims)))
+        return {"ok": True, "count": len(victims)}
+
+    if kind == "reminder":
+        conn = sqlite3.connect(DB_PATH)
+        conn.row_factory = sqlite3.Row
+        try:
+            q = ",".join("?" * len(ids))
+            rows = conn.execute(
+                "SELECT id, enabled FROM reminders WHERE id IN (" + q + ") AND user_id = ?",
+                (*ids, ADMIN_USER_ID_FOR_REMINDERS),
+            ).fetchall()
+            prev = [{"id": r["id"], "enabled": r["enabled"]} for r in rows]
+            cur = conn.execute(
+                "UPDATE reminders SET enabled = ? WHERE id IN (" + q + ") "
+                "AND user_id = ? AND enabled IN (?, ?)",
+                (ENABLED_DISABLED, *ids, ADMIN_USER_ID_FOR_REMINDERS,
+                 ENABLED_ACTIVE, ENABLED_PAUSED),
+            )
+            conn.commit()
+            affected = cur.rowcount
+        finally:
+            conn.close()
+        if affected:
+            _undo_record("rem_delete_bulk", {"reminders": prev},
+                         "напоминаний: " + str(affected))
+        return {"ok": affected > 0, "count": affected}
+
+    return {"ok": False, "error": "unknown type"}
+
+
+@app.post("/api/bulk/todo_done")
+async def api_bulk_todo_done(body: dict):
+    """Массовая отметка задач выполненными."""
+    ids = [int(i) for i in (body.get("ids") or [])]
+    if not ids:
+        return {"ok": False, "error": "empty ids"}
+    data = _read_json(_TODOS_PATH)
+    cont = _todos_container(data)
+    now = datetime.now(MSK).strftime("%Y-%m-%d %H:%M")
+    n = 0
+    for items in cont.values():
+        if not isinstance(items, list):
+            continue
+        for i in items:
+            if isinstance(i, dict) and i.get("id") in ids and not i.get("done"):
+                i["done"] = True
+                i["done_at"] = now
+                n += 1
+    if n:
+        _write_json(_TODOS_PATH, data)
+    return {"ok": n > 0, "count": n}
+
+
+@app.post("/api/bulk/rem_pause")
+async def api_bulk_rem_pause(body: dict):
+    """Массовая пауза напоминаний."""
+    ids = [int(i) for i in (body.get("ids") or [])]
+    if not ids:
+        return {"ok": False, "error": "empty ids"}
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        q = ",".join("?" * len(ids))
+        cur = conn.execute(
+            "UPDATE reminders SET enabled = ? WHERE id IN (" + q + ") "
+            "AND user_id = ? AND enabled = ?",
+            (ENABLED_PAUSED, *ids, ADMIN_USER_ID_FOR_REMINDERS, ENABLED_ACTIVE),
+        )
+        conn.commit()
+        affected = cur.rowcount
+    finally:
+        conn.close()
+    return {"ok": affected > 0, "count": affected}
+
+
 @app.get("/api/undo")
 async def api_undo_peek():
     """Что можно отменить (для показа кнопки)."""
@@ -1059,6 +1172,45 @@ async def api_undo():
         cont.setdefault(lname, []).append(data["todo"])
         _write_json(_TODOS_PATH, todos)
         return {"ok": True, "restored": "todo", "desc": action.get("desc", "")}
+
+    # Массовое восстановление заметок
+    if kind == "note_delete_bulk":
+        notes = _read_json(_NOTES_PATH)
+        if not isinstance(notes, list):
+            notes = []
+        notes.extend(data["notes"])
+        notes.sort(key=lambda n: n.get("id", 0) if isinstance(n, dict) else 0)
+        _write_json(_NOTES_PATH, notes)
+        return {"ok": True, "restored": "note", "count": len(data["notes"]),
+                "desc": action.get("desc", "")}
+
+    # Массовое восстановление задач
+    if kind == "todo_delete_bulk":
+        todos = _read_json(_TODOS_PATH)
+        if not isinstance(todos, dict):
+            todos = {}
+        cont = _todos_container(todos)
+        for rec in data["todos"]:
+            cont.setdefault(rec.get("list", "default"), []).append(rec["todo"])
+        _write_json(_TODOS_PATH, todos)
+        return {"ok": True, "restored": "todo", "count": len(data["todos"]),
+                "desc": action.get("desc", "")}
+
+    # Массовое восстановление напоминаний
+    if kind == "rem_delete_bulk":
+        try:
+            conn = sqlite3.connect(DB_PATH)
+            for rec in data["reminders"]:
+                conn.execute(
+                    "UPDATE reminders SET enabled = ? WHERE id = ? AND user_id = ?",
+                    (rec.get("enabled", ENABLED_ACTIVE), rec["id"], ADMIN_USER_ID_FOR_REMINDERS),
+                )
+            conn.commit()
+            conn.close()
+            return {"ok": True, "restored": "reminder", "count": len(data["reminders"]),
+                    "desc": action.get("desc", "")}
+        except Exception as e:
+            return {"ok": False, "error": str(e)[:200]}
 
     # Восстановление напоминания (удаление soft: enabled=DISABLED → возвращаем прежний)
     if kind == "rem_delete":

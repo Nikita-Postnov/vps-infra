@@ -264,6 +264,20 @@ body {
 #undo-bar button { background: transparent; border: none; color: #6ab7ff; font-size: 14px;
   font-weight: 600; cursor: pointer; padding: 4px 8px; white-space: nowrap; }
 #undo-text { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#sel-bar { position: fixed; left: 12px; right: 12px; bottom: -90px; z-index: 950;
+  background: var(--btn, #7a5cff); color: #fff; border-radius: 12px; padding: 10px 14px;
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.4); transition: bottom 0.25s ease; font-size: 14px; }
+#sel-bar.show { bottom: 16px; }
+#sel-count { font-weight: 600; white-space: nowrap; }
+#sel-actions { display: flex; gap: 6px; flex: 1; flex-wrap: wrap; }
+#sel-bar button { background: rgba(255,255,255,0.18); border: none; color: #fff;
+  border-radius: 8px; padding: 6px 10px; font-size: 13px; cursor: pointer; white-space: nowrap; }
+#sel-bar button.sel-del { background: rgba(231,76,60,0.85); }
+#sel-bar button.sel-cancel { background: transparent; text-decoration: underline; padding: 6px 4px; }
+.sel-checked { outline: 2px solid var(--btn, #7a5cff); outline-offset: -2px;
+  background: rgba(122,92,255,0.12) !important; }
+body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
 .attach-add-btn { padding: 5px 12px; border-radius: 8px; border: 1px solid var(--btn); background: transparent; color: var(--btn); font-size: 13px; cursor: pointer; }
 .attach-add-btn.rec-active { border-color: #e74c3c; color: #e74c3c; animation: recPulse 1.2s infinite; }
 @keyframes recPulse { 0%,100% { opacity: 1; } 50% { opacity: 0.55; } }
@@ -510,6 +524,11 @@ body {
   </div>
 </div>
 
+<div id="sel-bar">
+  <span id="sel-count">Выбрано: 0</span>
+  <div id="sel-actions"></div>
+  <button onclick="exitSelMode()" class="sel-cancel">Отмена</button>
+</div>
 <div id="undo-bar">
   <span id="undo-text">Удалено</span>
   <button onclick="doUndo()">Отменить</button>
@@ -1286,6 +1305,191 @@ async function delQANote(id) {
     if (d.ok) { loadQANotes(); }
     else { alert(d.error || 'Ошибка'); }
   } catch (e) { alert('Ошибка удаления'); }
+}
+
+// ── Массовые действия: режим выделения (долгий тап) ───────────────────
+window._selMode = false;
+window._selType = null;
+window._selIds = new Set();
+window._lpTimer = null;
+
+window.enterSelMode = function (type, id) {
+  window._selMode = true;
+  window._selType = type;
+  window._selIds = new Set([id]);
+  document.body.classList.add('sel-mode');
+  _renderSelBar();
+  _markSelected();
+  if (tg && tg.HapticFeedback) { try { tg.HapticFeedback.impactOccurred('medium'); } catch (e) {} }
+};
+
+window.exitSelMode = function () {
+  window._selMode = false;
+  window._selType = null;
+  window._selIds = new Set();
+  document.body.classList.remove('sel-mode');
+  var bar = document.getElementById('sel-bar');
+  if (bar) bar.classList.remove('show');
+  document.querySelectorAll('.sel-checked').forEach(function (el) {
+    el.classList.remove('sel-checked');
+  });
+};
+
+window.toggleSel = function (type, id) {
+  if (!window._selMode || window._selType !== type) return false;
+  if (window._selIds.has(id)) window._selIds.delete(id);
+  else window._selIds.add(id);
+  if (window._selIds.size === 0) { exitSelMode(); return true; }
+  _renderSelBar();
+  _markSelected();
+  return true;
+};
+
+function _markSelected() {
+  document.querySelectorAll('.sel-checked').forEach(function (el) {
+    el.classList.remove('sel-checked');
+  });
+  var prefix = window._selType === 'note' ? 'note-'
+             : window._selType === 'todo' ? 'todo-' : 'rem-';
+  window._selIds.forEach(function (id) {
+    var el = document.getElementById(prefix + id);
+    if (el) el.classList.add('sel-checked');
+  });
+}
+
+function _renderSelBar() {
+  var bar = document.getElementById('sel-bar');
+  var cnt = document.getElementById('sel-count');
+  var acts = document.getElementById('sel-actions');
+  if (!bar) return;
+  if (cnt) cnt.textContent = 'Выбрано: ' + window._selIds.size;
+  if (acts) {
+    var html = '';
+    if (window._selType === 'todo') html += '<button onclick="bulkTodoDone()">✅ Готово</button>';
+    if (window._selType === 'reminder') html += '<button onclick="bulkRemPause()">⏸ Пауза</button>';
+    html += '<button class="sel-del" onclick="bulkDelete()">🗑 Удалить</button>';
+    acts.innerHTML = html;
+  }
+  bar.classList.add('show');
+}
+
+// Делегирование: вешаем обработчики один раз на контейнеры вкладок.
+// Карточки перерисовываются при каждой загрузке, поэтому слушать надо контейнер.
+window._bindSelHandlers = function () {
+  var map = [
+    ['notes-list', 'note', 'note-'],
+    ['todos-list', 'todo', 'todo-'],
+    ['reminders-list', 'reminder', 'rem-']
+  ];
+  map.forEach(function (m) {
+    var box = document.getElementById(m[0]);
+    if (!box || box._selBound) return;
+    box._selBound = true;
+    var type = m[1], prefix = m[2];
+
+    function cardOf(target) {
+      var el = target;
+      while (el && el !== box) {
+        if (el.id && el.id.indexOf(prefix) === 0) return el;
+        el = el.parentElement;
+      }
+      return null;
+    }
+
+    box.addEventListener('touchstart', function (e) {
+      if (window._selMode) return;
+      var card = cardOf(e.target);
+      if (!card) return;
+      var id = parseInt(card.id.slice(prefix.length), 10);
+      if (isNaN(id)) return;
+      window._lpTimer = setTimeout(function () { enterSelMode(type, id); }, 500);
+    }, { passive: true });
+
+    ['touchend', 'touchmove', 'touchcancel'].forEach(function (ev) {
+      box.addEventListener(ev, function () {
+        if (window._lpTimer) { clearTimeout(window._lpTimer); window._lpTimer = null; }
+      }, { passive: true });
+    });
+
+    // в режиме выделения клик по карточке переключает выбор (а не открывает редактор)
+    box.addEventListener('click', function (e) {
+      if (!window._selMode || window._selType !== type) return;
+      var card = cardOf(e.target);
+      if (!card) return;
+      e.preventDefault();
+      e.stopPropagation();
+      var id = parseInt(card.id.slice(prefix.length), 10);
+      if (!isNaN(id)) toggleSel(type, id);
+    }, true);  // capture: перехватываем до onclick карточки
+  });
+};
+
+window.attachLongPress = function (el, type, id) {
+  if (!el) return;
+  el.addEventListener('touchstart', function () {
+    if (window._selMode) return;
+    window._lpTimer = setTimeout(function () { enterSelMode(type, id); }, 500);
+  }, { passive: true });
+  ['touchend', 'touchmove', 'touchcancel'].forEach(function (ev) {
+    el.addEventListener(ev, function () {
+      if (window._lpTimer) { clearTimeout(window._lpTimer); window._lpTimer = null; }
+    }, { passive: true });
+  });
+};
+
+window.bulkDelete = async function () {
+  var ids = Array.from(window._selIds);
+  var type = window._selType;
+  if (!ids.length) return;
+  var ok = confirm('Удалить выбранное (' + ids.length + ')?');
+  if (ok !== true) return;
+  try {
+    var r = await fetch('/api/bulk/delete', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: type, ids: ids })
+    });
+    var d = await r.json();
+    if (!d.ok) { toast('Ошибка: ' + (d.error || '?')); return; }
+    exitSelMode();
+    showUndoBar((type === 'note' ? 'заметок: ' : type === 'todo' ? 'задач: ' : 'напоминаний: ') + d.count);
+    _reloadForType(type);
+  } catch (e) { toast('Ошибка удаления'); }
+};
+
+window.bulkTodoDone = async function () {
+  var ids = Array.from(window._selIds);
+  if (!ids.length) return;
+  try {
+    var r = await fetch('/api/bulk/todo_done', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids: ids })
+    });
+    var d = await r.json();
+    exitSelMode();
+    if (d.ok) { toast('✅ Отмечено: ' + d.count); loadTodos(); }
+    else toast('Нечего отмечать');
+  } catch (e) { toast('Ошибка'); }
+};
+
+window.bulkRemPause = async function () {
+  var ids = Array.from(window._selIds);
+  if (!ids.length) return;
+  try {
+    var r = await fetch('/api/bulk/rem_pause', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids: ids })
+    });
+    var d = await r.json();
+    exitSelMode();
+    if (d.ok) { toast('⏸ На паузе: ' + d.count); loadReminders(); }
+    else toast('Нечего ставить на паузу');
+  } catch (e) { toast('Ошибка'); }
+};
+
+function _reloadForType(type) {
+  if (type === 'note' && typeof loadNotes === 'function') loadNotes();
+  else if (type === 'todo' && typeof loadTodos === 'function') loadTodos();
+  else if (type === 'reminder' && typeof loadReminders === 'function') loadReminders();
 }
 
 window._undoTimer = null;
@@ -2494,6 +2698,7 @@ async function delTodo(id) {
 
 // init
 showTab('today');
+if (typeof _bindSelHandlers === 'function') _bindSelHandlers();
 
     // ─── Гео-секция в edit-модалке ───
     let _placesCache = [];
