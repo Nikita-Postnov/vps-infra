@@ -1625,10 +1625,21 @@ window._bindSelHandlers = function () {
       if (!card) return;
       var id = parseInt(card.id.slice(prefix.length), 10);
       if (isNaN(id)) return;
+      var _t = e.touches && e.touches[0];
+      window._lpStartXY = _t ? { x: _t.clientX, y: _t.clientY } : { x: 0, y: 0 };
       window._lpTimer = setTimeout(function () { enterSelMode(type, id); }, 500);
     }, { passive: true });
+    box.addEventListener('touchmove', function (e) {
+      if (!window._lpTimer || !window._lpStartXY) return;
+      var _m = e.touches && e.touches[0];
+      if (!_m) return;
+      if (Math.abs(_m.clientX - window._lpStartXY.x) > 10 ||
+          Math.abs(_m.clientY - window._lpStartXY.y) > 10) {
+        clearTimeout(window._lpTimer); window._lpTimer = null;
+      }
+    }, { passive: true });
 
-    ['touchend', 'touchmove', 'touchcancel'].forEach(function (ev) {
+    ['touchend', 'touchcancel'].forEach(function (ev) {
       box.addEventListener(ev, function () {
         if (window._lpTimer) { clearTimeout(window._lpTimer); window._lpTimer = null; }
       }, { passive: true });
@@ -1653,7 +1664,7 @@ window.attachLongPress = function (el, type, id) {
     if (window._selMode) return;
     window._lpTimer = setTimeout(function () { enterSelMode(type, id); }, 500);
   }, { passive: true });
-  ['touchend', 'touchmove', 'touchcancel'].forEach(function (ev) {
+  ['touchend', 'touchcancel'].forEach(function (ev) {
     el.addEventListener(ev, function () {
       if (window._lpTimer) { clearTimeout(window._lpTimer); window._lpTimer = null; }
     }, { passive: true });
@@ -1816,14 +1827,31 @@ window.shopAdd = async function () {
   var v = (inp.value || '').trim();
   if (!v) return;
   inp.value = '';
+  inp.focus();
   try {
     var r = await fetch('/api/shop', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text: v })
     });
     var d = await r.json();
-    if (d.ok) loadShop();
-    else toast('Ошибка: ' + (d.error || '?'));
+    if (!d.ok) { toast('Ошибка: ' + (d.error || '?')); return; }
+    var box = document.getElementById('shop-list');
+    if (!box) return;
+    var empty = box.querySelector('.empty');
+    if (empty) empty.remove();
+    var el = document.createElement('div');
+    el.className = 'shop-item';
+    el.id = 'shop-' + d.id;
+    el.innerHTML =
+      '<div class="shop-check" onclick="shopToggle(' + d.id + ')"></div>' +
+      '<div class="shop-text" onclick="shopToggle(' + d.id + ')">' + escHtml(v) + '</div>' +
+      '<button class="icon-btn del" onclick="shopDel(' + d.id + ')">' + _icon('trash') + '</button>';
+    var clearBtn = box.querySelector('.shop-clear');
+    if (clearBtn) box.insertBefore(el, clearBtn);
+    else box.appendChild(el);
+    var cnt = document.getElementById('shop-count');
+    if (cnt) cnt.textContent = (parseInt(cnt.textContent || '0', 10) || 0) + 1;
+    inp.focus();
   } catch (e) { toast('Ошибка'); }
 };
 
