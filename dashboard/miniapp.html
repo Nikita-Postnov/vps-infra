@@ -1570,7 +1570,8 @@ function _markSelected() {
     el.classList.remove('sel-checked');
   });
   var prefix = window._selType === 'note' ? 'note-'
-             : window._selType === 'todo' ? 'todo-' : 'rem-';
+             : window._selType === 'todo' ? 'todo-'
+             : window._selType === 'shop' ? 'shop-' : 'rem-';
   window._selIds.forEach(function (id) {
     var el = document.getElementById(prefix + id);
     if (el) el.classList.add('sel-checked');
@@ -1587,6 +1588,7 @@ function _renderSelBar() {
     var html = '';
     if (window._selType === 'todo') html += '<button onclick="bulkTodoDone()">✅ Готово</button>';
     if (window._selType === 'reminder') html += '<button onclick="bulkRemPause()">⏸ Пауза</button>';
+    if (window._selType === 'shop') html += '<button onclick="bulkShopBought()">✅ Куплено</button>';
     html += '<button class="sel-del" onclick="bulkDelete()">🗑 Удалить</button>';
     acts.innerHTML = html;
   }
@@ -1599,7 +1601,8 @@ window._bindSelHandlers = function () {
   var map = [
     ['notes-list', 'note', 'note-'],
     ['todos-list', 'todo', 'todo-'],
-    ['reminders-list', 'reminder', 'rem-']
+    ['reminders-list', 'reminder', 'rem-'],
+    ['shop-list', 'shop', 'shop-']
   ];
   map.forEach(function (m) {
     var box = document.getElementById(m[0]);
@@ -1706,10 +1709,26 @@ window.bulkRemPause = async function () {
   } catch (e) { toast('Ошибка'); }
 };
 
+window.bulkShopBought = async function () {
+  var ids = Array.from(window._selIds);
+  if (!ids.length) return;
+  try {
+    var r = await fetch('/api/bulk/shop_bought', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids: ids })
+    });
+    var d = await r.json();
+    exitSelMode();
+    if (d.ok) { toast('✅ Куплено: ' + d.count); loadShop(); }
+    else toast('Нечего отмечать');
+  } catch (e) { toast('Ошибка'); }
+};
+
 function _reloadForType(type) {
   if (type === 'note' && typeof loadNotes === 'function') loadNotes();
   else if (type === 'todo' && typeof loadTodos === 'function') loadTodos();
   else if (type === 'reminder' && typeof loadReminders === 'function') loadReminders();
+  else if (type === 'shop' && typeof loadShop === 'function') loadShop();
 }
 
 window._undoTimer = null;
