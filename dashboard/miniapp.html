@@ -137,7 +137,10 @@ body {
 }
 .modal-overlay.show { display: flex; }
 .modal-overlay.kb-open { align-items: flex-start; padding-top: 12px; overflow-y: auto; }
-.modal-overlay.kb-open .modal { margin-bottom: 40vh; }
+.modal-overlay.kb-open .modal { margin-bottom: 12px; }
+
+#rec-overlay.kb-open { align-items: flex-start; padding-top: 12px; overflow-y: auto; }
+
 .modal {
   background: var(--secondary); border-radius: 14px; padding: 18px;
   width: 100%; max-width: 420px;
@@ -152,6 +155,8 @@ body {
   font-family: inherit; resize: vertical;
 }
 .modal textarea { min-height: 180px; line-height: 1.4; }
+.modal-overlay.kb-open textarea, #rec-overlay.kb-open textarea {
+  min-height: 72px !important; max-height: 22vh !important; }
 .modal input:focus, .modal textarea:focus {
   outline: none; border-color: var(--btn);
 }
@@ -742,16 +747,37 @@ const tg = window.Telegram?.WebApp;
     if (rec) rec.classList.toggle('kb-open', open);
   }
   // фокус в поле ввода → считаем клавиатуру открытой, скроллим поле к себе
+  // при фокусе textarea физически уменьшаем высоту (rows не перебивается CSS),
+  // чтобы поле + заголовок влезли над клавиатурой; при расфокусе возвращаем
+  function _shrinkField(t) {
+    if (t.tagName !== 'TEXTAREA') return;
+    if (t.dataset.savedRows == null) t.dataset.savedRows = t.rows || 8;
+    t.rows = 3;
+    t.style.height = 'auto';
+  }
+  function _restoreField(t) {
+    if (t.tagName !== 'TEXTAREA') return;
+    if (t.dataset.savedRows != null) {
+      t.rows = parseInt(t.dataset.savedRows, 10) || 8;
+      t.style.height = '';
+    }
+  }
   document.addEventListener('focusin', function (e) {
     var t = e.target;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) {
       setKb(true);
+      _shrinkField(t);
       setTimeout(function () {
-        try { t.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (err) {}
-      }, 250);
+        try {
+          var modal = t.closest('.modal') || t.closest('#rec-overlay > div');
+          if (modal) modal.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        } catch (err) {}
+      }, 200);
     }
   });
-  document.addEventListener('focusout', function () {
+  document.addEventListener('focusout', function (e) {
+    var t = e.target;
+    if (t && t.tagName === 'TEXTAREA') _restoreField(t);
     setTimeout(function () {
       var a = document.activeElement;
       if (!a || (a.tagName !== 'INPUT' && a.tagName !== 'TEXTAREA')) setKb(false);
@@ -763,7 +789,10 @@ const tg = window.Telegram?.WebApp;
       var stable = tg.viewportStableHeight || 0;
       var full = tg.viewportHeight || 0;
       // клавиатура открыта, если стабильная высота заметно меньше полной
-      if (full && stable) setKb(stable < full - 120);
+      if (full && stable && stable < full - 120) {
+        var a = document.activeElement;
+        if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA')) setKb(true);
+      }
     });
   }
 })();
