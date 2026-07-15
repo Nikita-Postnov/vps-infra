@@ -426,6 +426,13 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
     }
     return document.getElementById('__dbg_log__');
   }
+  var _DBG_ON = /[?&]debug=1\b/.test(location.search);
+  if (!_DBG_ON) {
+    window._dbg = function(msg){ try { console.log('_dbg:', msg); } catch(e){} };
+    window.addEventListener('error', function(e){ try { console.log('ERR', e.lineno, e.message); } catch(_){} });
+    window.addEventListener('unhandledrejection', function(e){ try { console.log('REJECT', e.reason); } catch(_){} });
+    return;
+  }
   window._dbg = function(msg) {
     var logEl = getEl();
     if (logEl) logEl.textContent = '[' + new Date().toTimeString().substring(0,8) + '] ' + msg + '\n' + logEl.textContent;
