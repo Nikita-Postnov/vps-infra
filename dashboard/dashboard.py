@@ -1499,6 +1499,17 @@ async def api_bulk_delete(body: dict):
                      "задач: " + str(len(victims)))
         return {"ok": True, "count": len(victims)}
 
+    if kind == "shop":
+        items = _shop_load()
+        victims = [i for i in items if isinstance(i, dict) and i.get("id") in ids]
+        if not victims:
+            return {"ok": False, "error": "not found"}
+        items = [i for i in items if not (isinstance(i, dict) and i.get("id") in ids)]
+        _write_json(_SHOP_PATH, items)
+        _undo_record("shop_delete_bulk", {"items": victims},
+                     "покупок: " + str(len(victims)))
+        return {"ok": True, "count": len(victims)}
+
     if kind == "reminder":
         conn = sqlite3.connect(DB_PATH)
         conn.row_factory = sqlite3.Row
@@ -1547,6 +1558,25 @@ async def api_bulk_todo_done(body: dict):
                 n += 1
     if n:
         _write_json(_TODOS_PATH, data)
+    return {"ok": n > 0, "count": n}
+
+
+@app.post("/api/bulk/shop_bought")
+async def api_bulk_shop_bought(body: dict):
+    """Массово отметить покупки купленными."""
+    ids = [int(i) for i in (body.get("ids") or [])]
+    if not ids:
+        return {"ok": False, "error": "empty ids"}
+    items = _shop_load()
+    now = datetime.now(MSK).strftime("%Y-%m-%d %H:%M")
+    n = 0
+    for i in items:
+        if isinstance(i, dict) and i.get("id") in ids and not i.get("done"):
+            i["done"] = True
+            i["done_at"] = now
+            n += 1
+    if n:
+        _write_json(_SHOP_PATH, items)
     return {"ok": n > 0, "count": n}
 
 
@@ -1619,6 +1649,15 @@ async def api_undo():
         items.sort(key=lambda i: i.get("id", 0) if isinstance(i, dict) else 0)
         _write_json(_SHOP_PATH, items)
         return {"ok": True, "restored": "shop", "desc": action.get("desc", "")}
+
+    # Массовое восстановление удалённых покупок
+    if kind == "shop_delete_bulk":
+        items = _shop_load()
+        items.extend(data["items"])
+        items.sort(key=lambda i: i.get("id", 0) if isinstance(i, dict) else 0)
+        _write_json(_SHOP_PATH, items)
+        return {"ok": True, "restored": "shop", "count": len(data["items"]),
+                "desc": action.get("desc", "")}
 
     # Возврат очищенных купленных
     if kind == "shop_clear":
