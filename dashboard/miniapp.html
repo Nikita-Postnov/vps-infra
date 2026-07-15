@@ -136,6 +136,8 @@ body {
   z-index: 100; padding: 16px;
 }
 .modal-overlay.show { display: flex; }
+.modal-overlay.kb-open { align-items: flex-start; padding-top: 12px; overflow-y: auto; }
+.modal-overlay.kb-open .modal { margin-bottom: 40vh; }
 .modal {
   background: var(--secondary); border-radius: 14px; padding: 18px;
   width: 100%; max-width: 420px;
@@ -724,6 +726,47 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
 
 <script>
 const tg = window.Telegram?.WebApp;
+
+// ── Фикс клавиатуры: модалка не должна уезжать под клавиатуру ──────────
+(function _kbFix() {
+  function anyModalOpen() {
+    return document.querySelector('.modal-overlay.show') ||
+           (document.getElementById('rec-overlay') || {}).style && document.getElementById('rec-overlay').style.display === 'flex' ||
+           (document.getElementById('qc-overlay') || {}).classList && document.getElementById('qc-overlay').classList.contains('show');
+  }
+  function setKb(open) {
+    document.querySelectorAll('.modal-overlay').forEach(function (m) {
+      m.classList.toggle('kb-open', open);
+    });
+    var rec = document.getElementById('rec-overlay');
+    if (rec) rec.classList.toggle('kb-open', open);
+  }
+  // фокус в поле ввода → считаем клавиатуру открытой, скроллим поле к себе
+  document.addEventListener('focusin', function (e) {
+    var t = e.target;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) {
+      setKb(true);
+      setTimeout(function () {
+        try { t.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (err) {}
+      }, 250);
+    }
+  });
+  document.addEventListener('focusout', function () {
+    setTimeout(function () {
+      var a = document.activeElement;
+      if (!a || (a.tagName !== 'INPUT' && a.tagName !== 'TEXTAREA')) setKb(false);
+    }, 150);
+  });
+  // Telegram сообщает реальную высоту вьюпорта при появлении клавиатуры
+  if (tg && typeof tg.onEvent === 'function') {
+    tg.onEvent('viewportChanged', function (ev) {
+      var stable = tg.viewportStableHeight || 0;
+      var full = tg.viewportHeight || 0;
+      // клавиатура открыта, если стабильная высота заметно меньше полной
+      if (full && stable) setKb(stable < full - 120);
+    });
+  }
+})();
 
 // Глобальная обёртка fetch: ко всем запросам на /api/ добавляем подпись
 // Telegram (initData) в заголовок X-Telegram-Init-Data. Сервер проверяет
