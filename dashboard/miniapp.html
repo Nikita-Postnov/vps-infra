@@ -2598,6 +2598,72 @@ function _keepScroll(containerId) {
   setTimeout(() => { obs.disconnect(); }, 1000);
 }
 
+function _renderEscSettings() {
+  var host = document.getElementById('esc-settings');
+  if (!host) {
+    var list = document.getElementById('reminders-list');
+    if (!list || !list.parentNode) return;
+    host = document.createElement('div');
+    host.id = 'esc-settings';
+    host.style.cssText = 'background:var(--secondary);border-radius:12px;padding:12px 14px;margin-bottom:12px;';
+    host.innerHTML =
+      '<div style="font-size:14px;font-weight:500;margin-bottom:9px;">\u2699\ufe0f \u041f\u043e\u0432\u0442\u043e\u0440 \u043d\u0430\u043f\u043e\u043c\u0438\u043d\u0430\u043d\u0438\u0439</div>' +
+      '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">' +
+        '<label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:14px;">' +
+          '<input type="checkbox" id="esc-on" onchange="_escToggle()" style="width:18px;height:18px;"> \u0432\u043a\u043b' +
+        '</label>' +
+        '<span style="font-size:14px;opacity:0.8;">\u043a\u0430\u0436\u0434\u044b\u0435</span>' +
+        '<input type="number" id="esc-min" min="1" max="120" value="10" ' +
+          'style="width:64px;padding:6px 8px;border-radius:8px;border:1px solid rgba(255,255,255,0.15);background:var(--bg);color:var(--text);font-size:14px;text-align:center;">' +
+        '<span style="font-size:14px;opacity:0.8;">\u043c\u0438\u043d</span>' +
+        '<button onclick="_escSave()" style="margin-left:auto;background:var(--btn);color:#fff;border:none;border-radius:8px;padding:7px 14px;font-size:14px;cursor:pointer;">\u0421\u043e\u0445\u0440\u0430\u043d\u0438\u0442\u044c</button>' +
+      '</div>' +
+      '<div id="esc-hint" style="font-size:12px;opacity:0.55;margin-top:7px;">\u0415\u0441\u043b\u0438 \u043d\u0435 \u043e\u0442\u043c\u0435\u0442\u0438\u0442\u044c \u00ab\u0421\u0434\u0435\u043b\u0430\u043d\u043e\u00bb \u2014 \u043d\u0430\u043f\u043e\u043c\u043d\u0438\u0442 \u043f\u043e\u0432\u0442\u043e\u0440\u043d\u043e.</div>';
+    list.parentNode.insertBefore(host, list);
+  }
+  _escLoad();
+}
+async function _escLoad() {
+  try {
+    var r = await fetch('/api/rem_settings');
+    var d = await r.json();
+    var ev = (d && typeof d.escalate_every === 'number') ? d.escalate_every : 600;
+    var on = document.getElementById('esc-on');
+    var mn = document.getElementById('esc-min');
+    if (!on || !mn) return;
+    if (ev > 0) { on.checked = true; mn.value = Math.round(ev / 60); mn.disabled = false; }
+    else { on.checked = false; mn.disabled = true; }
+  } catch (e) {}
+}
+function _escToggle() {
+  var on = document.getElementById('esc-on');
+  var mn = document.getElementById('esc-min');
+  if (on && mn) mn.disabled = !on.checked;
+}
+async function _escSave() {
+  var on = document.getElementById('esc-on');
+  var mn = document.getElementById('esc-min');
+  if (!on || !mn) return;
+  var ev = 0;
+  if (on.checked) {
+    var m = parseInt(mn.value, 10);
+    if (isNaN(m) || m < 1) m = 1;
+    if (m > 120) m = 120;
+    ev = m * 60;
+  }
+  try {
+    var r = await fetch('/api/rem_settings', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ escalate_every: ev })
+    });
+    var d = await r.json();
+    if (d && d.ok) {
+      if (typeof toast === 'function') toast(ev > 0 ? ('\u2713 \u041f\u043e\u0432\u0442\u043e\u0440 ' + Math.round(ev/60) + ' \u043c\u0438\u043d') : '\u2713 \u041f\u043e\u0432\u0442\u043e\u0440 \u0432\u044b\u043a\u043b');
+    } else if (typeof toast === 'function') { toast('\u041e\u0448\u0438\u0431\u043a\u0430'); }
+  } catch (e) {
+    if (typeof toast === 'function') toast('\u041e\u0448\u0438\u0431\u043a\u0430');
+  }
+}
 async function loadReminders() {
   const el = document.getElementById('reminders-list');
   _keepScroll('reminders-list');
@@ -2610,6 +2676,7 @@ async function loadReminders() {
     items = items.filter(r => !isBirthdayReminder(r.text));
     document.getElementById('reminders-count').textContent =
       items.length ? items.length : '';
+    _renderEscSettings();
 
     if (!items.length) {
       el.innerHTML = '<div class="empty">Напоминаний нет</div>';

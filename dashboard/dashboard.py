@@ -2635,6 +2635,48 @@ def _rem_row_to_dict(row) -> dict:
     }
 
 
+@app.get("/api/rem_settings")
+async def api_rem_settings_get():
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        try:
+            row = conn.execute(
+                "SELECT escalate_every FROM user_settings WHERE user_id = ?",
+                (ADMIN_USER_ID_FOR_REMINDERS,),
+            ).fetchone()
+        except Exception:
+            row = None
+        ev = int(row[0]) if row and row[0] is not None else 600
+    finally:
+        conn.close()
+    return {"ok": True, "escalate_every": ev}
+
+
+@app.post("/api/rem_settings")
+async def api_rem_settings_set(body: dict):
+    try:
+        ev = int(body.get("escalate_every", 600))
+    except (TypeError, ValueError):
+        return {"ok": False, "error": "bad value"}
+    if ev < 0:
+        ev = 0
+    if ev > 0 and ev < 60:
+        ev = 60          # минимум 1 минута, если включено
+    if ev > 7200:
+        ev = 7200        # максимум 2 часа
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        conn.execute(
+            "INSERT INTO user_settings (user_id, escalate_every) VALUES (?, ?) "
+            "ON CONFLICT(user_id) DO UPDATE SET escalate_every = excluded.escalate_every",
+            (ADMIN_USER_ID_FOR_REMINDERS, ev),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return {"ok": True, "escalate_every": ev}
+
+
 @app.get("/api/reminders")
 async def api_reminders_list():
     """List ALL reminders (active + paused + disabled) for the admin user.
