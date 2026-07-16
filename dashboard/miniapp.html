@@ -637,7 +637,7 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
     </div>
     <div style="display:flex; gap:8px; margin-top:12px; justify-content:flex-end">
       <button onclick="qcClose()">Отмена</button>
-      <button class="btn-primary" onclick="qcSave()">Сохранить</button>
+      <button class="btn-primary" onmousedown="event.preventDefault()" onclick="qcSave()">Сохранить</button>
     </div>
   </div>
 </div>
@@ -673,7 +673,7 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
     </div>
     <div style="display:flex; gap:8px; margin-top:12px; justify-content:flex-end">
       <button onclick="closeBdayModal()">Отмена</button>
-      <button class="btn-primary" onclick="saveBirthday()">Сохранить</button>
+      <button class="btn-primary" onmousedown="event.preventDefault()" onclick="saveBirthday()">Сохранить</button>
     </div>
   </div>
 </div>
@@ -729,7 +729,7 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
       </div>
     <div class="modal-buttons">
       <button class="btn-secondary" onclick="closeModal()">Отмена</button>
-      <button class="btn-primary" id="modal-save" onclick="saveReminder()">Сохранить</button>
+      <button class="btn-primary" id="modal-save" onmousedown="event.preventDefault()" onclick="saveReminder()">Сохранить</button>
     </div>
   </div>
 </div>
