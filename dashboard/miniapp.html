@@ -522,7 +522,7 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
 <div id="conn-badge" onclick="_connTogglePop()"><span id="conn-dot"></span><span id="conn-label"></span></div>
 <div id="conn-pop"></div>
 <div class="tabs">
-  <button class="tab active" data-tab="today" onclick="showTab('today')">☀️ Сегодня</button>
+  <button class="tab active" data-tab="today" onclick="showTab('today')">☀️ Сегодня<span class="counter" id="today-count"></span></button>
   <button class="tab" data-tab="reminders" onclick="showTab('reminders')">🔔 Напоминания<span class="counter" id="reminders-count"></span></button>
   <button class="tab" data-tab="notes" onclick="showTab('notes')">📝 Заметки<span class="counter" id="notes-count"></span></button>
   <button class="tab" data-tab="todos" onclick="showTab('todos')">✅ Задачи<span class="counter" id="todos-count"></span></button>
@@ -2252,11 +2252,29 @@ async function loadToday() {
     var r = await fetch('/api/today');
     var d = await r.json();
     box.innerHTML = _renderToday(d);
+    _updateTodayBadge(d);
   } catch (e) {
     box.innerHTML = '<div class="empty">Ошибка загрузки</div>';
   }
 }
 
+function _updateTodayBadge(d) {
+  try {
+    var el = document.getElementById('today-count');
+    if (!el) return;
+    var nowMsk = new Date(new Date().toLocaleString('en-US', { timeZone: 'Europe/Moscow' }));
+    var nowMin = nowMsk.getHours() * 60 + nowMsk.getMinutes();
+    var overdue = 0;
+    (d.reminders || []).forEach(function (r) {
+      var t = (r.datetime_local || '').slice(11, 16);
+      if (!t) return;
+      var m = parseInt(t.slice(0, 2), 10) * 60 + parseInt(t.slice(3, 5), 10);
+      if (m < nowMin) overdue++;
+    });
+    var total = overdue + (d.todos || []).length;
+    el.textContent = total ? total : '';
+  } catch (e) {}
+}
 function _renderToday(d) {
   var rems = d.reminders || [], todos = d.todos || [], bdays = d.birthdays || [];
   var total = rems.length + todos.length + bdays.length;
