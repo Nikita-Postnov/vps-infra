@@ -2881,7 +2881,7 @@ async def api_reminders_delete(rid: int):
             (rid, ADMIN_USER_ID_FOR_REMINDERS),
         ).fetchone()
         cur = conn.execute(
-            "UPDATE reminders SET enabled = ? "
+            "UPDATE reminders SET enabled = ?, escalate_count = 0 "
             "WHERE id = ? AND user_id = ? AND enabled IN (?, ?)",
             (ENABLED_DISABLED, rid, ADMIN_USER_ID_FOR_REMINDERS,
              ENABLED_ACTIVE, ENABLED_PAUSED),
