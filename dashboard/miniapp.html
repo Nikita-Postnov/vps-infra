@@ -2324,6 +2324,8 @@ function showTab(tab) {
     document.getElementById(t + '-list').style.display =
       tab === t ? '' : 'none';
   });
+  var _escBox = document.getElementById('esc-settings');
+  if (_escBox) _escBox.style.display = (tab === 'reminders') ? '' : 'none';
   document.getElementById('notes-filter').style.display = (tab === 'notes') ? '' : 'none';
   document.getElementById('fab').style.display =
     (tab === 'reminders' || tab === 'notes' || tab === 'todos') ? '' : 'none';

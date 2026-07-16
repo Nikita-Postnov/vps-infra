@@ -2557,7 +2557,8 @@ from pydantic import BaseModel as _RemBaseModel
 from typing import Optional as _RemOptional
 
 ADMIN_USER_ID_FOR_REMINDERS = 507121583
-ADMIN_CHAT_ID_FOR_REMINDERS = 507121583  # DM chat = same as user_id for solo bots
+ADMIN_CHAT_ID_FOR_REMINDERS = -1003710661511  # топик группы «Напоминания»
+ADMIN_THREAD_ID_FOR_REMINDERS = 837
 
 ENABLED_ACTIVE = 1
 ENABLED_DISABLED = 0
@@ -2716,10 +2717,11 @@ async def api_reminders_create(body: _RemCreateBody):
             "chat_id, user_id, thread_id, text, kind, "
             "interval_seconds, weekday_time_hhmm, next_run_utc_ts, "
             "enabled, created_at_utc_ts, source"
-            ") VALUES (?, ?, NULL, ?, ?, NULL, NULL, ?, ?, ?, 'tg')",
+            ") VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, 'tg')",
             (
                 ADMIN_CHAT_ID_FOR_REMINDERS,
                 ADMIN_USER_ID_FOR_REMINDERS,
+                ADMIN_THREAD_ID_FOR_REMINDERS,
                 text,
                 body.kind or "once",
                 next_ts,
