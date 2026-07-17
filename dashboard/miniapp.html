@@ -3063,6 +3063,21 @@ async function delBirthday(idx) {
 }
 
 // ─────── NOTES ───────
+async function dupNote(id) {
+  try {
+    var r = await fetch('/api/notes/' + id + '/duplicate', { method: 'POST' });
+    var d = await r.json();
+    if (d && d.ok && d.id != null) {
+      if (typeof toast === 'function') toast('\u29c9 \u041a\u043e\u043f\u0438\u044f \u0441\u043e\u0437\u0434\u0430\u043d\u0430');
+      if (typeof loadNotes === 'function') { await loadNotes(); }
+      if (typeof editNote === 'function') editNote(d.id);
+    } else if (typeof toast === 'function') {
+      toast('\u041e\u0448\u0438\u0431\u043a\u0430 \u043a\u043e\u043f\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u044f');
+    }
+  } catch (e) {
+    if (typeof toast === 'function') toast('\u041e\u0448\u0438\u0431\u043a\u0430');
+  }
+}
 async function loadNotes() {
   const el = document.getElementById('notes-list');
   _keepScroll('notes-list');
@@ -3189,6 +3204,7 @@ function _noteCard(n) {
   const actions = '<div class="actions">' +
     '<button class="icon-btn' + (n.pinned ? ' pinned' : '') + '" onclick="togglePin(' + n.id + ')" title="\u0417\u0430\u043a\u0440\u0435\u043f\u0438\u0442\u044c">' + _icon('pin') + '</button>' +
     '<button class="icon-btn" onclick="editNote(' + n.id + ')" title="\u0418\u0437\u043c\u0435\u043d\u0438\u0442\u044c">' + _icon('edit') + '</button>' +
+    '<button class="icon-btn" onclick="dupNote(' + n.id + ')" title="\u0414\u0443\u0431\u043b\u0438\u0440\u043e\u0432\u0430\u0442\u044c">\u29c9</button>' +
     '<button class="icon-btn" onclick="convertRecord(\'note\',' + n.id + ')" title="\u041f\u0435\u0440\u0435\u043d\u0435\u0441\u0442\u0438">' + _icon('convert') + '</button>' +
     '<button class="icon-btn del" onclick="delNote(' + n.id + ')" title="\u0423\u0434\u0430\u043b\u0438\u0442\u044c">' + _icon('trash') + '</button>' +
     '</div>';
