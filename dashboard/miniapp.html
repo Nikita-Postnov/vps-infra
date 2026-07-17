@@ -2740,6 +2740,7 @@ async function loadReminders() {
           <button class="icon-btn" title="Изменить" onclick='openEditModal(${JSON.stringify({
             id: r.id, text: r.text, datetime_local: r.datetime_local,
           }).replace(/'/g, "&#39;")})'>${_icon('edit')}</button>
+          <button class="icon-btn" title="Дублировать" onclick='dupReminder(${JSON.stringify(r.text).replace(/'/g, "&#39;")})'>⧉</button>
           <button class="icon-btn" title="Перенести" onclick="convertRecord('reminder',${r.id})">${_icon('convert')}</button>
           <button class="icon-btn del" title="Удалить" onclick="delRem(${r.id})">${_icon('trash')}</button>
         </div>
@@ -2768,6 +2769,14 @@ function _localNowDatetime() {
   return parts;
 }
 
+function dupReminder(text) {
+  try {
+    openCreateModal();
+    var el = document.getElementById('rem-text');
+    if (el) { el.value = text || ''; }
+    if (typeof toast === 'function') toast('\u29c9 \u041a\u043e\u043f\u0438\u044f \u2014 \u0432\u044b\u0431\u0435\u0440\u0438 \u0432\u0440\u0435\u043c\u044f');
+  } catch (e) {}
+}
 function openCreateModal() {
   editingRemId = null;
   document.getElementById('modal-title').textContent = 'Новое напоминание';
