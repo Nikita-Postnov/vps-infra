@@ -1760,6 +1760,16 @@ window.showUndoBar = function (desc) {
   if (window._undoTimer) clearTimeout(window._undoTimer);
   // прячем через 8с (сама отмена доступна 5 мин на бэке)
   window._undoTimer = setTimeout(function () { bar.classList.remove('show'); }, 8000);
+  if (window._undoDismiss) { document.removeEventListener('pointerdown', window._undoDismiss, true); window._undoDismiss = null; }
+  setTimeout(function () {
+    window._undoDismiss = function (e) {
+      if (bar.contains(e.target)) return;
+      hideUndoBar();
+      document.removeEventListener('pointerdown', window._undoDismiss, true);
+      window._undoDismiss = null;
+    };
+    document.addEventListener('pointerdown', window._undoDismiss, true);
+  }, 0);
 };
 
 window.hideUndoBar = function () {
@@ -2415,11 +2425,27 @@ document.addEventListener('touchend', function (e) {
 }, { passive: true });
 
 
+let _toastTimer = null;
+let _toastDismiss = null;
 function toast(msg) {
   const el = document.getElementById('toast');
   el.textContent = msg;
   el.classList.add('show');
-  setTimeout(() => el.classList.remove('show'), 1800);
+  if (_toastTimer) { clearTimeout(_toastTimer); _toastTimer = null; }
+  if (_toastDismiss) { document.removeEventListener('pointerdown', _toastDismiss, true); _toastDismiss = null; }
+  function _hide() {
+    el.classList.remove('show');
+    if (_toastTimer) { clearTimeout(_toastTimer); _toastTimer = null; }
+    if (_toastDismiss) { document.removeEventListener('pointerdown', _toastDismiss, true); _toastDismiss = null; }
+  }
+  _toastTimer = setTimeout(_hide, 1800);
+  setTimeout(function () {
+    _toastDismiss = function (e) {
+      if (el.contains(e.target)) return;
+      _hide();
+    };
+    document.addEventListener('pointerdown', _toastDismiss, true);
+  }, 0);
 }
 
 // ─────── REMINDERS ───────
