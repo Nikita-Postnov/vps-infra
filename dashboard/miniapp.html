@@ -38,11 +38,15 @@ body {
   margin-bottom: 10px; position: relative;
 }
 .card.paused { opacity: 0.55; }
-.card .text { font-size: 14px; word-break: break-word; white-space: pre-wrap; padding-right: 150px; min-height: 28px; }
+.card .text { font-size: 14px; word-break: break-word; white-space: pre-wrap; min-height: 28px; }
 .card .meta { font-size: 11px; color: var(--hint); margin-top: 6px; }
+.card { display: flex; flex-direction: column; }
 .card .actions {
-  position: absolute; top: 8px; right: 8px; display: flex; gap: 4px;
+  order: 99; display: flex; flex-direction: row; gap: 6px; margin-top: 10px;
+  padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.06);
+  justify-content: flex-end;
 }
+.card .actions button { font-size: 18px; }
 .card .actions button {
   background: none; border: none; color: var(--text);
   padding: 4px 6px; font-size: 20px; cursor: pointer; line-height: 1;
@@ -3208,11 +3212,12 @@ function _noteCard(n) {
     '<button class="icon-btn" onclick="convertRecord(\'note\',' + n.id + ')" title="\u041f\u0435\u0440\u0435\u043d\u0435\u0441\u0442\u0438">' + _icon('convert') + '</button>' +
     '<button class="icon-btn del" onclick="delNote(' + n.id + ')" title="\u0423\u0434\u0430\u043b\u0438\u0442\u044c">' + _icon('trash') + '</button>' +
     '</div>';
-  return '<div class="card" id="note-' + n.id + '">' + actions +
+  return '<div class="card" id="note-' + n.id + '">' +
     '<div class="text" style="cursor:pointer" onclick="editNote(' + n.id + ')">' + (n.pinned ? '\ud83d\udccc ' : '') + escHtml(n.text || '') + '</div>' +
     (tags ? '<div class="tags">' + tags + '</div>' : '') +
     _noteAttachPreview(n) +
     '<div class="meta">' + escHtml(src) + ' \u00b7 #' + n.id + ' \u00b7 ' + escHtml(date) + ed + '</div>' +
+    actions +
     '</div>';
 }
 
