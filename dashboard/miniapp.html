@@ -2371,6 +2371,13 @@ function showTab(tab) {
 const _SWIPE_TABS = ['today', 'reminders', 'notes', 'todos', 'checks', 'calendar', 'birthdays', 'search', 'help', 'qa', 'system', 'pos', 'shop'];
 let _swipeX = 0, _swipeY = 0, _swipeT = 0;
 
+function _pullRefresh() {
+  try {
+    var cur = (typeof currentTab !== 'undefined' && currentTab) ? currentTab : 'reminders';
+    if (typeof showTab === 'function') showTab(cur);
+    if (typeof toast === 'function') toast('\u21bb \u041e\u0431\u043d\u043e\u0432\u043b\u0435\u043d\u043e');
+  } catch (e) {}
+}
 function _switchTabBy(delta) {
   const cur = (typeof currentTab !== 'undefined' && currentTab) ? currentTab : 'reminders';
   let i = _SWIPE_TABS.indexOf(cur);
@@ -2393,6 +2400,10 @@ document.addEventListener('touchend', function (e) {
   const dy = e.changedTouches[0].clientY - _swipeY;
   const dt = Date.now() - _swipeT;
   _swipeT = 0;
+  if (dy > 90 && dy > Math.abs(dx) * 1.5 && _swipeY < 160 && dt < 800) {
+    var _sy = window.pageYOffset || document.documentElement.scrollTop || 0;
+    if (_sy <= 4) { _pullRefresh(); return; }
+  }
   // условия: горизонтальный жест доминирует, достаточно длинный, не слишком медленный,
   // не начат на интерактивных элементах (кнопки/поля/модалки)
   if (Math.abs(dx) < 60) return;
