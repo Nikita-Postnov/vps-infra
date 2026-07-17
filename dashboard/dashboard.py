@@ -795,6 +795,54 @@ async def api_notes_create(body: dict):
     return {"ok": True, "id": next_id}
 
 
+@app.post("/api/notes/{note_id}/duplicate")
+async def api_note_duplicate(note_id: int):
+    """Копия заметки: текст + теги + вложения (файлы физически копируются)."""
+    notes = _read_json(_NOTES_PATH)
+    if not isinstance(notes, list):
+        return {"ok": False, "error": "no notes"}
+    src_note = next((n for n in notes if isinstance(n, dict) and n.get("id") == note_id), None)
+    if src_note is None:
+        return {"ok": False, "error": "note not found"}
+    new_id = _next_note_id(notes)
+    new_atts = []
+    src_atts = src_note.get("attachments") or []
+    if src_atts:
+        try:
+            src_dir = _attach_note_dir(note_id)
+            dst_dir = _attach_note_dir(new_id)
+            os.makedirs(dst_dir, exist_ok=True)
+            for a in src_atts:
+                if not isinstance(a, dict):
+                    continue
+                old_aid = a.get("id", "")
+                name = a.get("name", "file")
+                old_path = os.path.join(src_dir, str(old_aid) + "_" + name)
+                if not os.path.exists(old_path):
+                    continue
+                new_aid = _uuid.uuid4().hex[:12]
+                new_path = os.path.join(dst_dir, new_aid + "_" + name)
+                shutil.copy2(old_path, new_path)
+                meta = dict(a)
+                meta["id"] = new_aid
+                new_atts.append(meta)
+        except Exception:
+            new_atts = []
+    item = {
+        "id": new_id,
+        "text": src_note.get("text", ""),
+        "tags": list(src_note.get("tags") or []),
+        "pinned": False,
+        "user_id": 507121583,
+        "created_at": datetime.now(MSK).strftime("%Y-%m-%d %H:%M"),
+    }
+    if new_atts:
+        item["attachments"] = new_atts
+    notes.append(item)
+    _write_json(_NOTES_PATH, notes)
+    return {"ok": True, "id": new_id}
+
+
 import os
 import tempfile
 import uuid as _uuid
