@@ -553,7 +553,15 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
     <option value="pin">Закреплённые сверху</option>
   </select>
   <button id="tags-toggle" onclick="toggleTagsPanel()">🏷️ Теги <span id="tags-toggle-arrow">▾</span></button>
+  <button id="tpl-btn" onclick="openTemplatePicker()">📋 Из шаблона</button>
   <div id="notes-chips" style="display:none"></div>
+</div>
+<div id="tpl-overlay" onclick="if(event.target===this)closeTemplatePicker()" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:950;align-items:center;justify-content:center;padding:16px;">
+  <div style="background:var(--secondary);border-radius:14px;max-width:420px;width:100%;max-height:70vh;overflow:auto;padding:14px;">
+    <div style="font-size:15px;font-weight:600;margin-bottom:10px;">📋 Выбери шаблон</div>
+    <div id="tpl-list"></div>
+    <button onclick="closeTemplatePicker()" style="margin-top:12px;width:100%;padding:9px;border-radius:9px;border:none;background:rgba(255,255,255,0.08);color:var(--text);font-size:14px;cursor:pointer;">Закрыть</button>
+  </div>
 </div>
 <div class="vc-bar" id="vc-bar-note" style="display:none"><button class="vc-btn" id="vc-btn-note" onclick="toggleVoiceCreate('note')">🎤 Голос</button></div>
 <div id="notes-list" style="display:none"><div class="loading">Загрузка...</div></div>
@@ -640,7 +648,7 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
       <input id="qc-list-custom" type="text" placeholder="Имя нового списка" style="display:none; margin-top:6px; width:100%;">
     </div>
     <div style="display:flex; gap:8px; margin-top:12px; justify-content:flex-end">
-      <button onclick="qcClose()">Отмена</button>
+      <button onclick="qcCancel()">Отмена</button>
       <button class="btn-primary" onmousedown="event.preventDefault()" onclick="qcSave()">Сохранить</button>
     </div>
   </div>
@@ -3092,6 +3100,7 @@ async function dupNote(id) {
     var d = await r.json();
     if (d && d.ok && d.id != null) {
       if (typeof toast === 'function') toast('\u29c9 \u041a\u043e\u043f\u0438\u044f \u0441\u043e\u0437\u0434\u0430\u043d\u0430');
+      window._freshNoteId = d.id;
       if (typeof loadNotes === 'function') { await loadNotes(); }
       if (typeof editNote === 'function') editNote(d.id);
     } else if (typeof toast === 'function') {
@@ -3100,6 +3109,45 @@ async function dupNote(id) {
   } catch (e) {
     if (typeof toast === 'function') toast('\u041e\u0448\u0438\u0431\u043a\u0430');
   }
+}
+async function qcCancel() {
+  var fresh = window._freshNoteId;
+  var editing = window._qcEditNoteId;
+  window._freshNoteId = null;
+  if (fresh != null && editing != null && Number(fresh) === Number(editing)) {
+    try {
+      await fetch('/api/notes/' + fresh, { method: 'DELETE' });
+      if (typeof toast === 'function') toast('\u041e\u0442\u043c\u0435\u043d\u0435\u043d\u043e');
+      if (typeof loadNotes === 'function') await loadNotes();
+    } catch (e) {}
+  }
+  if (typeof qcClose === 'function') qcClose();
+}
+function openTemplatePicker() {
+  var box = document.getElementById('tpl-list');
+  var ov = document.getElementById('tpl-overlay');
+  if (!box || !ov) return;
+  var tpls = (window._notesCache || []).filter(function (n) {
+    return (n.tags || []).some(function (t) { return String(t).toLowerCase() === '\u0448\u0430\u0431\u043b\u043e\u043d'; });
+  });
+  if (!tpls.length) {
+    box.innerHTML = '<div style="opacity:.6;font-size:13px;padding:8px 0;">\u041d\u0435\u0442 \u0437\u0430\u043c\u0435\u0442\u043e\u043a \u0441 \u0442\u0435\u0433\u043e\u043c #\u0428\u0430\u0431\u043b\u043e\u043d</div>';
+  } else {
+    box.innerHTML = tpls.map(function (n) {
+      var t = String(n.text || '').slice(0, 60);
+      return '<div onclick="useTemplate(' + n.id + ')" style="padding:10px;border-radius:9px;background:var(--bg);margin-bottom:7px;cursor:pointer;font-size:14px;">' +
+        escHtml(t) + (String(n.text || '').length > 60 ? '\u2026' : '') + '</div>';
+    }).join('');
+  }
+  ov.style.display = 'flex';
+}
+function closeTemplatePicker() {
+  var ov = document.getElementById('tpl-overlay');
+  if (ov) ov.style.display = 'none';
+}
+async function useTemplate(id) {
+  closeTemplatePicker();
+  if (typeof dupNote === 'function') await dupNote(id);
 }
 async function loadNotes() {
   const el = document.getElementById('notes-list');
@@ -4161,7 +4209,7 @@ function escCal(s) {
             body: JSON.stringify({ text, tags })
           });
           const d = await r.json();
-          if (d.ok) { if (typeof toast === 'function') toast('Сохранено'); window._qcEditNoteId = null; qcClose(); loadNotes(); }
+          if (d.ok) { if (typeof toast === 'function') toast('Сохранено'); window._freshNoteId = null; window._qcEditNoteId = null; qcClose(); loadNotes(); }
           else { if (typeof toast === 'function') toast('Ошибка: ' + (d.error || '?')); }
         } catch (e) { if (typeof toast === 'function') toast('Ошибка: ' + e.message); }
         return;
