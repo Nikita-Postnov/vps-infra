@@ -2604,25 +2604,49 @@ function _hl(text, q) {
 function _grp(title) {
   return '<div style="margin:14px 0 6px;font-weight:bold;opacity:.75;">' + title + '</div>';
 }
+function setSearchFilter(f) {
+  window._searchFilter = f;
+  if (window._searchData) renderSearch(window._searchData);
+}
+function _srChips(d) {
+  var f = window._searchFilter || 'all';
+  var items = [
+    ['all', '\u0412\u0441\u0451', d.notes.length + d.todos.length + d.checks.length + d.reminders.length],
+    ['notes', '\ud83d\udcdd', d.notes.length],
+    ['todos', '\u2705', d.todos.length],
+    ['checks', '\ud83d\udccb', d.checks.length],
+    ['reminders', '\ud83d\udd14', d.reminders.length]
+  ];
+  return '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">' +
+    items.filter(function (it) { return it[2] > 0 || it[0] === 'all'; }).map(function (it) {
+      var on = (f === it[0]);
+      return '<button onclick="setSearchFilter(\'' + it[0] + '\')" style="padding:6px 11px;border-radius:16px;font-size:13px;cursor:pointer;' +
+        'border:1px solid ' + (on ? 'var(--btn)' : '#3a3a3a') + ';' +
+        'background:' + (on ? 'var(--btn)' : 'transparent') + ';' +
+        'color:' + (on ? '#fff' : 'var(--text)') + ';">' + it[1] + ' ' + it[2] + '</button>';
+    }).join('') + '</div>';
+}
 function renderSearch(d) {
   const box = document.getElementById('search-results');
   const q = d.q || '';
+  window._searchData = d;
+  const f = window._searchFilter || 'all';
   const total = d.notes.length + d.todos.length + d.checks.length + d.reminders.length;
   if (!total) { box.innerHTML = '<div class="empty">Ничего не найдено</div>'; return; }
-  let html = '';
-  if (d.notes.length) {
+  let html = _srChips(d);
+  if (d.notes.length && (f === 'all' || f === 'notes')) {
     html += _grp('📝 Заметки (' + d.notes.length + ')');
     html += d.notes.map(n => '<div class="card" onclick="toggleSrCard(this)"><div class="text">' + _hl(n.text, q) + '</div><div class="meta">#' + (n.id != null ? n.id : '') + '</div>' + _srActions('notes', n.id) + '</div>').join('');
   }
-  if (d.todos.length) {
+  if (d.todos.length && (f === 'all' || f === 'todos')) {
     html += _grp('✅ Задачи (' + d.todos.length + ')');
     html += d.todos.map(it => '<div class="card" onclick="toggleSrCard(this)"><div class="text">' + (it.done ? '✅ ' : '☐ ') + _hl(it.text, q) + '</div><div class="meta">' + escHtml(listLabel(it.list)) + '</div>' + _srActions('todos', it.id) + '</div>').join('');
   }
-  if (d.checks.length) {
+  if (d.checks.length && (f === 'all' || f === 'checks')) {
     html += _grp('📋 Чек-листы (' + d.checks.length + ')');
     html += d.checks.map(it => '<div class="card" onclick="toggleSrCard(this)"><div class="text">' + (it.done ? '✅ ' : '☐ ') + _hl(it.text, q) + '</div><div class="meta">' + escHtml(it.list || '') + '</div>' + _srActions('checks', (it.list || '')) + '</div>').join('');
   }
-  if (d.reminders.length) {
+  if (d.reminders.length && (f === 'all' || f === 'reminders')) {
     html += _grp('🔔 Напоминания (' + d.reminders.length + ')');
     html += d.reminders.map(r => '<div class="card" onclick="toggleSrCard(this)"><div class="text">' + _hl(r.text, q) + '</div><div class="meta">' + escHtml(r.datetime_local || '') + ' · ' + escHtml(r.status || '') + '</div>' + _srActions('reminders', r.id) + '</div>').join('');
   }
