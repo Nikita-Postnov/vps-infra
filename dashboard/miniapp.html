@@ -2190,6 +2190,7 @@ function _renderSystem(d) {
     return '<div class="sys-row">' + dot +
       '<span class="sys-name">' + escHtml(s.name) + '</span>' +
       '<span class="sys-val ' + (s.active ? 'ok' : 'bad') + '">' + (s.active ? 'active' : 'DOWN') + '</span>' +
+      ((s.uptime || s.restarts) ? '<span class="sys-sub" style="font-size:11px;opacity:.55;margin-left:6px;white-space:nowrap;">' + escHtml(s.uptime || '') + (s.restarts ? ' \u00b7 \u21bb' + s.restarts : '') + '</span>' : '') +
       btn + '</div>';
   }).join('');
   html += '</div>';
@@ -2213,11 +2214,29 @@ function _renderSystem(d) {
     ['RAM', (sys.mem || '—') + (sys.mem ? ' MB' : '')],
     ['Диск', sys.disk || '—'],
     ['Load', sys.load || '—'],
-    ['Uptime', sys.uptime || '—']
+    ['Uptime', sys.uptime_short || sys.uptime || '—']
   ];
+  function _pctColor(p) {
+    if (p == null) return '';
+    if (p >= 90) return '#ff5c5c';
+    if (p >= 70) return '#ffb84d';
+    return '#4ccf70';
+  }
+  function _bar(p) {
+    if (p == null) return '';
+    var c = _pctColor(p);
+    return '<div class="sys-bar" style="height:4px;border-radius:3px;background:rgba(255,255,255,0.08);margin-top:5px;overflow:hidden;">' +
+      '<div style="height:100%;width:' + Math.min(100, Math.max(0, p)) + '%;background:' + c + ';"></div></div>';
+  }
+  var _pcts = { 'CPU': sys.cpu_pct, 'RAM': sys.mem_pct, 'Диск': sys.disk_pct };
   html += metrics.map(function (m) {
-    return '<div class="sys-row"><span class="sys-name">' + m[0] + '</span>' +
-      '<span class="sys-val">' + escHtml(String(m[1])) + '</span></div>';
+    var p = _pcts[m[0]];
+    var col = (p != null) ? (';color:' + _pctColor(p)) : '';
+    return '<div class="sys-row" style="flex-wrap:wrap;"><span class="sys-name">' + m[0] + '</span>' +
+      '<span class="sys-val" style="' + col.slice(1) + '">' + escHtml(String(m[1])) +
+      ((p != null && String(m[1]).indexOf('%') === -1) ? ' · ' + p + '%' : '') + '</span>' +
+      ((p != null) ? '<div style="flex-basis:100%;">' + _bar(p) + '</div>' : '') +
+      '</div>';
   }).join('');
   html += '</div>';
 

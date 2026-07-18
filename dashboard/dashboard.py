@@ -125,9 +125,45 @@ async def _run(cmd: str) -> str:
 
 async def get_services() -> list[dict]:
     results = []
+    try:
+        with open("/proc/uptime") as _f:
+            _up_us = float(_f.read().split()[0]) * 1_000_000
+    except Exception:
+        _up_us = 0.0
     for svc in SERVICES:
-        status = await _run(f"systemctl is-active {svc}.service")
-        results.append({"name": svc, "active": status == "active"})
+        raw = await _run(
+            f"systemctl show {svc}.service -p ActiveState -p NRestarts "
+            f"-p ActiveEnterTimestampMonotonic --no-pager"
+        )
+        state, restarts, since_us = "", 0, 0
+        for line in (raw or "").splitlines():
+            if line.startswith("ActiveState="):
+                state = line.split("=", 1)[1].strip()
+            elif line.startswith("NRestarts="):
+                try:
+                    restarts = int(line.split("=", 1)[1].strip())
+                except ValueError:
+                    restarts = 0
+            elif line.startswith("ActiveEnterTimestampMonotonic="):
+                try:
+                    since_us = int(line.split("=", 1)[1].strip())
+                except ValueError:
+                    since_us = 0
+        secs = int((_up_us - since_us) / 1_000_000) if (since_us and _up_us) else -1
+        if secs < 0:
+            up_h = ""
+        elif secs < 3600:
+            up_h = f"{secs // 60}м"
+        elif secs < 86400:
+            up_h = f"{secs // 3600}ч {(secs % 3600) // 60}м"
+        else:
+            up_h = f"{secs // 86400}д {(secs % 86400) // 3600}ч"
+        results.append({
+            "name": svc,
+            "active": state == "active",
+            "uptime": up_h,
+            "restarts": restarts,
+        })
     return results
 
 
@@ -142,7 +178,40 @@ async def get_system() -> dict:
     disk_raw = await _run("df -h / | awk 'NR==2{printf \"%s/%s (%s)\", $3, $2, $5}'")
     uptime = await _run("uptime -p")
     load = await _run("cat /proc/loadavg | awk '{print $1, $2, $3}'")
-    return {"cpu": cpu, "mem": mem_raw, "disk": disk_raw, "uptime": uptime, "load": load}
+    # короткий uptime: "up 8 weeks, 6 days, 15 hours, 50 minutes" -> "8н 6д 15ч"
+    up_short = ""
+    try:
+        import re as _re
+        _pairs = [("week", "н"), ("day", "д"), ("hour", "ч"), ("minute", "м")]
+        _parts = []
+        for _en, _ru in _pairs:
+            _m = _re.search(r"(\d+)\s+" + _en, uptime or "")
+            if _m:
+                _parts.append(_m.group(1) + _ru)
+        up_short = " ".join(_parts[:3])
+    except Exception:
+        up_short = ""
+    # числовые проценты для индикации
+    mem_pct = disk_pct = cpu_pct = None
+    try:
+        cpu_pct = float(str(cpu).strip())
+    except Exception:
+        pass
+    try:
+        _u, _t = str(mem_raw).split("/")
+        mem_pct = round(int(_u) * 100 / int(_t))
+    except Exception:
+        pass
+    try:
+        import re as _re2
+        _m = _re2.search(r"\((\d+)%\)", str(disk_raw))
+        if _m:
+            disk_pct = int(_m.group(1))
+    except Exception:
+        pass
+    return {"cpu": cpu, "mem": mem_raw, "disk": disk_raw, "uptime": uptime,
+            "uptime_short": up_short, "load": load,
+            "cpu_pct": cpu_pct, "mem_pct": mem_pct, "disk_pct": disk_pct}
 
 
 def get_healthchecks() -> dict:
