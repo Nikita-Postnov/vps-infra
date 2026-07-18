@@ -958,6 +958,37 @@ const escHtml = (s) => String(s ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 const listLabel = (name) => (name || 'default') === 'default' ? 'Обычный' : name;
+async function dupCheck(li) {
+  var cl = (window._checksCache || [])[li];
+  if (!cl) return;
+  var base = String(cl.name || '') + ' (\u043a\u043e\u043f\u0438\u044f)';
+  var name = base;
+  var existing = (window._checksCache || []).map(function (c) { return c.name; });
+  var n = 2;
+  while (existing.indexOf(name) !== -1) { name = base + ' ' + n; n++; }
+  try {
+    var r = await fetch('/api/checks/create', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: name })
+    });
+    var d = await r.json();
+    if (d && d.ok === false) {
+      if (typeof toast === 'function') toast('\u041e\u0448\u0438\u0431\u043a\u0430: ' + (d.error || '?'));
+      return;
+    }
+    var items = cl.items || [];
+    for (var i = 0; i < items.length; i++) {
+      await fetch('/api/checks/add', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: name, text: items[i].t || '' })
+      });
+    }
+    if (typeof toast === 'function') toast('\u29c9 \u041a\u043e\u043f\u0438\u044f: ' + name);
+    if (typeof loadChecks === 'function') await loadChecks();
+  } catch (e) {
+    if (typeof toast === 'function') toast('\u041e\u0448\u0438\u0431\u043a\u0430');
+  }
+}
 async function loadChecks() {
   const el = document.getElementById('checks-list');
   el.innerHTML = '<div class="loading">Загрузка...</div>';
@@ -983,6 +1014,7 @@ async function loadChecks() {
         + '<div class="actions">'
         + '<button class="icon-btn" title="Переименовать" onclick="renameCheck(' + li + ')">' + _icon('edit') + '</button>'
         + '<button class="icon-btn" title="Напомнить" onclick="remindCheck(' + li + ')">' + _icon('clock') + '</button>'
+        + '<button class="icon-btn" title="Дублировать" onclick="dupCheck(' + li + ')">\u29c9</button>'
         + '<button class="icon-btn del" title="Удалить" onclick="dropCheck(' + li + ')">' + _icon('trash') + '</button>'
         + '</div>'
         + '<div style="display:flex;align-items:center;margin-bottom:6px;padding-right:120px;">'
