@@ -958,10 +958,58 @@ const escHtml = (s) => String(s ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 const listLabel = (name) => (name || 'default') === 'default' ? 'Обычный' : name;
+async function toggleCheckTemplate(li) {
+  var cl = (window._checksCache || [])[li];
+  if (!cl) return;
+  var cur = String(cl.name || '');
+  var isTpl = cur.trim().indexOf('\u2b50') === 0;
+  var next = isTpl ? cur.replace(/^\s*\u2b50\s*/, '') : ('\u2b50 ' + cur);
+  if (!next.trim()) return;
+  try {
+    var r = await fetch('/api/checks/rename', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ old: cur, new: next })
+    });
+    var d = await r.json();
+    if (d && d.ok === false) {
+      if (typeof toast === 'function') toast('Ошибка: ' + (d.error || '?'));
+      return;
+    }
+    if (typeof toast === 'function') toast(isTpl ? 'Больше не шаблон' : '\u2b50 Помечено как шаблон');
+    if (typeof loadChecks === 'function') await loadChecks();
+  } catch (e) {
+    if (typeof toast === 'function') toast('Ошибка');
+  }
+}
+function openCheckTemplatePicker() {
+  var box = document.getElementById('tpl-list');
+  var ov = document.getElementById('tpl-overlay');
+  if (!box || !ov) return;
+  var all = window._checksCache || [];
+  var tpls = [];
+  for (var i = 0; i < all.length; i++) {
+    if (String(all[i].name || '').trim().indexOf('\u2b50') === 0) tpls.push({ i: i, name: all[i].name, n: (all[i].items || []).length });
+  }
+  if (!tpls.length) {
+    box.innerHTML = '<div style="opacity:.6;font-size:13px;padding:8px 0;">\u041d\u0435\u0442 \u0448\u0430\u0431\u043b\u043e\u043d\u043e\u0432. \u041d\u0430\u0437\u043e\u0432\u0438 \u0447\u0435\u043a-\u043b\u0438\u0441\u0442, \u043d\u0430\u0447\u0430\u0432 \u0438\u043c\u044f \u0441 \u2b50</div>';
+  } else {
+    box.innerHTML = tpls.map(function (t) {
+      return '<div onclick="useCheckTemplate(' + t.i + ')" style="padding:10px;border-radius:9px;background:var(--bg);margin-bottom:7px;cursor:pointer;font-size:14px;">' +
+        escHtml(t.name) + ' <span style="opacity:.5;font-size:12px;">\u00b7 ' + t.n + '</span></div>';
+    }).join('');
+  }
+  ov.style.display = 'flex';
+}
+async function useCheckTemplate(li) {
+  if (typeof closeTemplatePicker === 'function') closeTemplatePicker();
+  await dupCheck(li, true);
+}
 async function dupCheck(li) {
   var cl = (window._checksCache || [])[li];
   if (!cl) return;
-  var base = String(cl.name || '') + ' (\u043a\u043e\u043f\u0438\u044f)';
+  var _fromTpl = (arguments.length > 1 && arguments[1] === true);
+  var _clean = String(cl.name || '').replace(/^\u2b50\s*/, '');
+  var base = _fromTpl ? _clean : (String(cl.name || '') + ' (\u043a\u043e\u043f\u0438\u044f)');
   var name = base;
   var existing = (window._checksCache || []).map(function (c) { return c.name; });
   var n = 2;
@@ -999,7 +1047,8 @@ async function loadChecks() {
     document.getElementById('checks-count').textContent = window._checksCache.length || '';
     const bar = '<div class="rem-toolbar" style="display:flex;gap:6px;margin-bottom:10px;">'
       + '<input id="new-check-name" placeholder="Новый чек-лист..." style="flex:1;padding:8px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);">'
-      + '<button onclick="createCheck()" style="background:var(--btn);color:var(--btn-text);border:none;padding:8px 14px;border-radius:6px;cursor:pointer;">＋</button></div>';
+      + '<button onclick="createCheck()" style="background:var(--btn);color:var(--btn-text);border:none;padding:8px 14px;border-radius:6px;cursor:pointer;">＋</button>'
+      + '<button onclick="openCheckTemplatePicker()" title="\u0418\u0437 \u0448\u0430\u0431\u043b\u043e\u043d\u0430" style="background:transparent;border:1px solid #3a3a3a;color:var(--text);padding:8px 12px;border-radius:6px;cursor:pointer;">\u2b50</button></div>';
     if (!window._checksCache.length) { el.innerHTML = bar + '<div class="empty">Чек-листов нет</div>'; return; }
     el.innerHTML = bar + window._checksCache.map((cl, li) => {
       const items = cl.items || [];
@@ -1014,6 +1063,7 @@ async function loadChecks() {
         + '<div class="actions">'
         + '<button class="icon-btn" title="Переименовать" onclick="renameCheck(' + li + ')">' + _icon('edit') + '</button>'
         + '<button class="icon-btn" title="Напомнить" onclick="remindCheck(' + li + ')">' + _icon('clock') + '</button>'
+        + '<button class="icon-btn" title="Пометить как шаблон" onclick="toggleCheckTemplate(' + li + ')" style="' + (String(cl.name || '').trim().indexOf('\u2b50') === 0 ? '' : 'opacity:.45;') + '">\u2b50</button>'
         + '<button class="icon-btn" title="Дублировать" onclick="dupCheck(' + li + ')">\u29c9</button>'
         + '<button class="icon-btn del" title="Удалить" onclick="dropCheck(' + li + ')">' + _icon('trash') + '</button>'
         + '</div>'
