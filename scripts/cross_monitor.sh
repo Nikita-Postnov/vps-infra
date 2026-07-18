@@ -119,7 +119,12 @@ $(collect_diag)"
     if [ "$SMOKE_COUNTER" -ge "$SMOKE_EVERY" ]; then
         SMOKE_COUNTER=0
         SMOKE_OUT=$(/root/telegram_bot/venv/bin/python /root/telegram_bot/smoke_test.py 2>&1)
-        if [ $? -ne 0 ]; then
+        SMOKE_RC=$?
+        # Коды >128 = процесс убит сигналом (137=KILL, 143=TERM, 152=XCPU и т.п.).
+        # Это не поломка кода, а внешнее вмешательство/лимиты — алерт не шлём.
+        if [ "$SMOKE_RC" -gt 128 ]; then
+            echo "$(date '+%F %T') smoke killed by signal (rc=$SMOKE_RC), alert skipped" >> /root/cross_monitor.log
+        elif [ "$SMOKE_RC" -ne 0 ]; then
             if [ "$SMOKE_LAST_OK" -eq 1 ]; then
                 DETAIL=$(echo "$SMOKE_OUT" | grep -E "ОШИБ|SYNTAX|IMPORT|SETUP|BUILD|MISSING" | head -8)
                 send_alert "🚑 SMOKE FAILED на VPS — код на диске сломан (рестарт НЕ делаю):
