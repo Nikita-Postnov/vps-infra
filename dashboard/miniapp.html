@@ -2917,7 +2917,7 @@ async function loadReminders() {
           <button class="icon-btn" title="Изменить" onclick='openEditModal(${JSON.stringify({
             id: r.id, text: r.text, datetime_local: r.datetime_local,
           }).replace(/'/g, "&#39;")})'>${_icon('edit')}</button>
-          <button class="icon-btn" title="Пометить как шаблон" onclick="toggleRemTemplate(${r.id})" style="${String(r.text || '').trim().indexOf('\u2b50') === 0 ? '' : 'opacity:.45;'}">\u2b50</button>
+          <button class="icon-btn" title="Пометить как шаблон" onclick="toggleRemTemplate(${r.id})" style="${String(r.text || '').trim().indexOf('\u2b50') === 0 ? 'filter:none;opacity:1;' : 'filter:grayscale(1);opacity:.5;'}">\u2b50</button>
           <button class="icon-btn" title="Дублировать" onclick='dupReminder(${JSON.stringify(r.text).replace(/'/g, "&#39;")})'>⧉</button>
           <button class="icon-btn" title="Перенести" onclick="convertRecord('reminder',${r.id})">${_icon('convert')}</button>
           <button class="icon-btn del" title="Удалить" onclick="delRem(${r.id})">${_icon('trash')}</button>
