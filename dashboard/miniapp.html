@@ -2467,6 +2467,8 @@ function showTab(tab) {
   });
   var _escBox = document.getElementById('esc-settings');
   if (_escBox) _escBox.style.display = (tab === 'reminders') ? '' : 'none';
+  var _remTplBox = document.getElementById('rem-tpl-btn');
+  if (_remTplBox) _remTplBox.style.display = (tab === 'reminders') ? '' : 'none';
   document.getElementById('notes-filter').style.display = (tab === 'notes') ? '' : 'none';
   document.getElementById('fab').style.display =
     (tab === 'reminders' || tab === 'notes' || tab === 'todos') ? '' : 'none';
