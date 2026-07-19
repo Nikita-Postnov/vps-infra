@@ -1,18 +1,37 @@
 #!/usr/bin/env bash
-# Удаляет патчер-бэкапы (*.py/.sh/.html/.json .bak.*) старше N дней.
-# НЕ трогает ручные бэкапы вроде .bashrc.bak (нет расширения перед .bak).
-DAYS=14
-LOG=/root/cleanup_baks.log
-DIRS=(/root /root/dashboard /root/telegram_bot/Data /root/vps-infra)
-ts() { date '+%Y-%m-%d %H:%M:%S'; }
-found=$(find "${DIRS[@]}" -maxdepth 1 \
-  \( -name "*.py.bak.*" -o -name "*.sh.bak.*" -o -name "*.html.bak.*" -o -name "*.json.bak.*" \) \
-  -mtime +$DAYS 2>/dev/null)
-if [ -n "$found" ]; then
-  count=$(echo "$found" | wc -l)
-  echo "$(ts) удаляю $count файл(ов):" >> "$LOG"
-  echo "$found" >> "$LOG"
-  echo "$found" | xargs -r rm -f
-else
-  echo "$(ts) нечего удалять" >> "$LOG"
-fi
+# Удаляет *.bak* в /root старше KEEP_DAYS дней,
+# оставляя не менее KEEP_MIN свежих копий на каждый исходный файл.
+set -uo pipefail
+
+KEEP_DAYS=14
+KEEP_MIN=3
+DRY="${1:-}"
+
+TMP=$(mktemp)
+find /root -maxdepth 3 -name '*.bak*' -type f 2>/dev/null | sort > "$TMP"
+
+total=$(wc -l < "$TMP")
+removed=0
+freed=0
+
+# Список уникальных «баз» (имя файла до .bak)
+bases=$(sed 's/\.bak.*$//' "$TMP" | sort -u)
+
+for base in $bases; do
+    n=0
+    for f in $(ls -t "$base".bak* 2>/dev/null); do
+        n=$((n+1))
+        [ "$n" -le "$KEEP_MIN" ] && continue
+        [ -z "$(find "$f" -mtime +$KEEP_DAYS 2>/dev/null)" ] && continue
+        sz=$(stat -c%s "$f" 2>/dev/null || echo 0)
+        if [ "$DRY" = "--dry-run" ]; then
+            echo "  [dry] $f ($((sz/1024))K)"
+        else
+            rm -f "$f" && freed=$((freed+sz))
+        fi
+        removed=$((removed+1))
+    done
+done
+
+rm -f "$TMP"
+echo "$(date '+%F %T') cleanup_baks: всего=$total удалено=$removed освобождено=$((freed/1024))K${DRY:+ (dry-run)}"
