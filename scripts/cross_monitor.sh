@@ -33,10 +33,54 @@ CPU_HIGH_CYCLES=2
 CPU_HIGH_COUNT=0
 CPU_ALERTED=0
 
+# ── Процессы в состоянии D (uninterruptible sleep) дольше 30 мин ──
+D_STUCK_MIN=30
+D_STUCK_ALERTED=""
+
+
 send_alert() {
     curl -sS --max-time 15 --proxy "$PROXY" \
         "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" \
         -d chat_id="$CHAT_ID" -d text="$1" > /dev/null 2>&1
+}
+
+# Ищет процессы в состоянии D дольше D_STUCK_MIN минут и шлёт алерт.
+# Дедупликация по PID: повторно про тот же процесс не пишем.
+check_d_processes() {
+    local now_pids=""
+    while read -r st pid etimes cmd; do
+        case "$st" in
+            D*) ;;
+            *) continue ;;
+        esac
+        [ -z "$etimes" ] && continue
+        [ "$etimes" -lt $((D_STUCK_MIN * 60)) ] && continue
+        now_pids="$now_pids $pid"
+        case " $D_STUCK_ALERTED " in
+            *" $pid "*) continue ;;
+        esac
+        D_STUCK_ALERTED="$D_STUCK_ALERTED $pid"
+        local wchan mins cg
+        wchan=$(cat "/proc/$pid/wchan" 2>/dev/null || echo "?")
+        cg=$(awk -F/ '{print $NF}' "/proc/$pid/cgroup" 2>/dev/null | head -1)
+        mins=$((etimes / 60))
+        send_alert "🧊 Процесс завис в состоянии D
+PID $pid, уже $mins мин
+cmd: ${cmd:0:80}
+wchan: $wchan
+cgroup: $cg
+
+Если wchan=mem_cgroup_handle_over_high — упёрся в MemoryHigh своей cgroup."
+        echo "$(date '+%F %T') D-stuck pid=$pid mins=$mins wchan=$wchan cmd=${cmd:0:60}" >> /root/cross_monitor.log
+    done < <(ps -eo state=,pid=,etimes=,args= 2>/dev/null)
+    # чистим список алертов от исчезнувших PID
+    local keep=""
+    for p in $D_STUCK_ALERTED; do
+        case " $now_pids " in
+            *" $p "*) keep="$keep $p" ;;
+        esac
+    done
+    D_STUCK_ALERTED="$keep"
 }
 
 check_tg_api() {
@@ -115,6 +159,8 @@ $(collect_diag)"
     fi
 
     # Периодический smoke-тест (только алерт, без рестарта)
+    # Зависшие процессы в состоянии D
+    check_d_processes
     SMOKE_COUNTER=$((SMOKE_COUNTER + 1))
     if [ "$SMOKE_COUNTER" -ge "$SMOKE_EVERY" ]; then
         SMOKE_COUNTER=0
