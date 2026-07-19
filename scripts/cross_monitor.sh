@@ -37,11 +37,45 @@ CPU_ALERTED=0
 D_STUCK_MIN=30
 D_STUCK_ALERTED=""
 
+# ── Приближение к MemoryHigh: алерт при >=90%, повтор не чаще раза в час ──
+MEM_PCT_THRESHOLD=90
+MEM_ALERT_COOLDOWN=3600
+MEM_WATCH_SERVICES="united_bot vk_bot dashboard cross_monitor prometheus grafana-server node_exporter bot_exporter"
+declare -A MEM_LAST_ALERT
+
 
 send_alert() {
     curl -sS --max-time 15 --proxy "$PROXY" \
         "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" \
         -d chat_id="$CHAT_ID" -d text="$1" > /dev/null 2>&1
+}
+
+# Проверяет, не подошёл ли сервис к своему MemoryHigh.
+check_memory_limits() {
+    local now_ts svc high cur pct last
+    now_ts=$(date +%s)
+    for svc in $MEM_WATCH_SERVICES; do
+        high=$(systemctl show "$svc.service" -p MemoryHigh --value 2>/dev/null)
+        cur=$(systemctl show "$svc.service" -p MemoryCurrent --value 2>/dev/null)
+        case "$high" in
+            ''|infinity|'[not set]') continue ;;
+        esac
+        case "$cur" in
+            ''|'[not set]'|0) continue ;;
+        esac
+        [ "$high" -gt 0 ] 2>/dev/null || continue
+        pct=$(( cur * 100 / high ))
+        [ "$pct" -lt "$MEM_PCT_THRESHOLD" ] && continue
+        last="${MEM_LAST_ALERT[$svc]:-0}"
+        [ $(( now_ts - last )) -lt "$MEM_ALERT_COOLDOWN" ] && continue
+        MEM_LAST_ALERT[$svc]=$now_ts
+        send_alert "🧠 $svc подошёл к лимиту памяти
+$(( cur / 1048576 ))M из $(( high / 1048576 ))M MemoryHigh ($pct%)
+
+При превышении ядро начнёт тормозить процесс (состояние D).
+Поднять: /etc/systemd/system/$svc.service.d/limits.conf"
+        echo "$(date '+%F %T') mem-high svc=$svc pct=$pct cur=$cur high=$high" >> /root/cross_monitor.log
+    done
 }
 
 # Ищет процессы в состоянии D дольше D_STUCK_MIN минут и шлёт алерт.
@@ -161,6 +195,8 @@ $(collect_diag)"
     # Периодический smoke-тест (только алерт, без рестарта)
     # Зависшие процессы в состоянии D
     check_d_processes
+    # Приближение к MemoryHigh
+    check_memory_limits
     SMOKE_COUNTER=$((SMOKE_COUNTER + 1))
     if [ "$SMOKE_COUNTER" -ge "$SMOKE_EVERY" ]; then
         SMOKE_COUNTER=0
