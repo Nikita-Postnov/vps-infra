@@ -17,6 +17,11 @@ PROXY="socks5h://${PROXY_USER}:${PROXY_PASS}@${PROXY_HOST}:${PROXY_PORT}"
 TG_API_FAILS=0
 TG_API_FAIL_THRESHOLD=3
 
+# ── Отозванный токен: алерт уходит в VK, т.к. в TG он не дойдёт ──
+TOKEN_DEAD_ALERTED=0
+TOKEN_DEAD_COOLDOWN=3600
+TOKEN_DEAD_LAST=0
+
 # Active health endpoint (реально читает БД)
 HEALTH_URL="http://127.0.0.1:9102/healthz"
 HEALTH_FAILS=0
@@ -121,6 +126,21 @@ check_tg_api() {
     local resp
     resp=$(curl -sS --max-time 15 --proxy "$PROXY" \
         "https://api.telegram.org/bot${TG_TOKEN}/getMe" 2>/dev/null)
+    # 401 = токен отозван. Telegram-алерт не дойдёт, шлём в VK.
+    if [[ "$resp" == *'"error_code":401'* ]]; then
+        local now_ts=$(date +%s)
+        if [ $(( now_ts - TOKEN_DEAD_LAST )) -ge "$TOKEN_DEAD_COOLDOWN" ]; then
+            TOKEN_DEAD_LAST=$now_ts
+            /root/telegram_bot/venv/bin/python -c "
+import sys
+sys.path.insert(0, '/root/telegram_bot')
+from cross_notify import send_vk_message_sync
+send_vk_message_sync('🔑 ТОКЕН БОТА ОТОЗВАН (401). Telegram недоступен. Запусти на VPS: bash /root/rotate_bot_credentials.sh')
+" >/dev/null 2>&1
+            echo "$(date '+%F %T') token dead (401), VK alert sent" >> /root/cross_monitor.log
+        fi
+        return 1
+    fi
     [[ "$resp" == *'"ok":true'* ]]
 }
 
