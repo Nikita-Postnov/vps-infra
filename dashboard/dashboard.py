@@ -238,6 +238,16 @@ def get_metrics() -> list[dict]:
     return []
 
 
+def _is_fresh_error(line: str, hours: int = 3) -> bool:
+    """True, если строка лога свежее N часов. Строки без даты считаем свежими."""
+    from datetime import datetime as _dt, timedelta as _td
+    try:
+        ts = _dt.strptime(line[:19], "%Y-%m-%d %H:%M:%S")
+    except Exception:
+        return True
+    return ts >= _dt.now() - _td(hours=hours)
+
+
 def _mask_secrets(s: str) -> str:
     """Маскирует токены ботов и похожие секреты в тексте для UI."""
     import re as _re
@@ -256,13 +266,13 @@ async def get_errors(limit: int = 10) -> list[dict]:
             "grep -E '\\b(ERROR|CRITICAL)\\b|^[A-Za-z_.]+(Error|Exception):' "
             "/root/telegram_bot/run.log 2>/dev/null "
             "| grep -vE '\\b(INFO|DEBUG|WARNING)\\b' "
-            "| tail -" + str(limit)
+            "| tail -200"
         )
         lines = await _run(cmd)
-        for line in lines.split("\n"):
-            line = line.strip()
-            if line:
-                errors.append({"src": "TG", "text": _mask_secrets(line)[:160]})
+        fresh = [l.strip() for l in lines.split("\n")
+                 if l.strip() and _is_fresh_error(l.strip())]
+        for line in fresh[-limit:]:
+            errors.append({"src": "TG", "text": _mask_secrets(line)[:160]})
     except Exception:
         pass
     # VK bot errors from journalctl
