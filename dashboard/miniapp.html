@@ -2792,7 +2792,20 @@ function _keepScroll(containerId) {
   setTimeout(() => { obs.disconnect(); }, 1000);
 }
 
+function _renderRemTplBtn() {
+  if (document.getElementById('rem-tpl-btn')) return;
+  var list = document.getElementById('reminders-list');
+  if (!list || !list.parentNode) return;
+  var b = document.createElement('button');
+  b.id = 'rem-tpl-btn';
+  b.textContent = '\u2b50 \u0418\u0437 \u0448\u0430\u0431\u043b\u043e\u043d\u0430';
+  b.style.cssText = 'margin-bottom:10px;padding:7px 14px;border-radius:8px;border:1px solid #3a3a3a;' +
+    'background:#1e1e1e;color:#eee;font-size:14px;cursor:pointer;';
+  b.onclick = function () { if (typeof openRemTemplatePicker === 'function') openRemTemplatePicker(); };
+  list.parentNode.insertBefore(b, list);
+}
 function _renderEscSettings() {
+  _renderRemTplBtn();
   var host = document.getElementById('esc-settings');
   if (!host) {
     var list = document.getElementById('reminders-list');
@@ -2868,6 +2881,7 @@ async function loadReminders() {
     let items = data.items || [];
     // ДР вынесены в отдельную вкладку 🎂 — здесь их не показываем
     items = items.filter(r => !isBirthdayReminder(r.text));
+    window._remsCache = items;
     document.getElementById('reminders-count').textContent =
       items.length ? items.length : '';
     _renderEscSettings();
@@ -2903,6 +2917,7 @@ async function loadReminders() {
           <button class="icon-btn" title="Изменить" onclick='openEditModal(${JSON.stringify({
             id: r.id, text: r.text, datetime_local: r.datetime_local,
           }).replace(/'/g, "&#39;")})'>${_icon('edit')}</button>
+          <button class="icon-btn" title="Пометить как шаблон" onclick="toggleRemTemplate(${r.id})" style="${String(r.text || '').trim().indexOf('\u2b50') === 0 ? '' : 'opacity:.45;'}">\u2b50</button>
           <button class="icon-btn" title="Дублировать" onclick='dupReminder(${JSON.stringify(r.text).replace(/'/g, "&#39;")})'>⧉</button>
           <button class="icon-btn" title="Перенести" onclick="convertRecord('reminder',${r.id})">${_icon('convert')}</button>
           <button class="icon-btn del" title="Удалить" onclick="delRem(${r.id})">${_icon('trash')}</button>
@@ -3032,6 +3047,53 @@ async function saveReminder() {
   }
 }
 
+async function toggleRemTemplate(id) {
+  var r = (window._remsCache || []).filter(function (x) { return x.id === id; })[0];
+  if (!r) { if (typeof toast === 'function') toast('\u041d\u0435\u0442 \u0434\u0430\u043d\u043d\u044b\u0445'); return; }
+  var cur = String(r.text || '');
+  var isTpl = cur.trim().indexOf('\u2b50') === 0;
+  var next = isTpl ? cur.replace(/^\s*\u2b50\s*/, '') : ('\u2b50 ' + cur);
+  if (!next.trim()) return;
+  try {
+    var resp = await fetch('/api/reminders/' + id, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: next })
+    });
+    var d = await resp.json();
+    if (d && d.ok === false) { if (typeof toast === 'function') toast('\u041e\u0448\u0438\u0431\u043a\u0430'); return; }
+    if (!isTpl) {
+      try { await fetch('/api/reminders/' + id + '/pause', { method: 'POST' }); } catch (e) {}
+      if (typeof toast === 'function') toast('\u2b50 \u0428\u0430\u0431\u043b\u043e\u043d (\u043d\u0430 \u043f\u0430\u0443\u0437\u0435)');
+    } else {
+      if (typeof toast === 'function') toast('\u0411\u043e\u043b\u044c\u0448\u0435 \u043d\u0435 \u0448\u0430\u0431\u043b\u043e\u043d');
+    }
+    if (typeof loadReminders === 'function') await loadReminders();
+  } catch (e) {
+    if (typeof toast === 'function') toast('\u041e\u0448\u0438\u0431\u043a\u0430');
+  }
+}
+function openRemTemplatePicker() {
+  var box = document.getElementById('tpl-list');
+  var ov = document.getElementById('tpl-overlay');
+  if (!box || !ov) return;
+  var tpls = (window._remsCache || []).filter(function (r) {
+    return String(r.text || '').trim().indexOf('\u2b50') === 0;
+  });
+  if (!tpls.length) {
+    box.innerHTML = '<div style="opacity:.6;font-size:13px;padding:8px 0;">\u041d\u0435\u0442 \u0448\u0430\u0431\u043b\u043e\u043d\u043e\u0432. \u041f\u043e\u043c\u0435\u0442\u044c \u043d\u0430\u043f\u043e\u043c\u0438\u043d\u0430\u043d\u0438\u0435 \u0437\u0432\u0451\u0437\u0434\u043e\u0447\u043a\u043e\u0439</div>';
+  } else {
+    box.innerHTML = tpls.map(function (r) {
+      var clean = String(r.text || '').replace(/^\s*\u2b50\s*/, '');
+      return '<div onclick="useRemTemplate(' + JSON.stringify(clean).replace(/"/g, '&quot;') + ')" style="padding:10px;border-radius:9px;background:var(--bg);margin-bottom:7px;cursor:pointer;font-size:14px;">' +
+        escHtml(clean) + '</div>';
+    }).join('');
+  }
+  ov.style.display = 'flex';
+}
+function useRemTemplate(text) {
+  if (typeof closeTemplatePicker === 'function') closeTemplatePicker();
+  if (typeof dupReminder === 'function') dupReminder(text);
+}
 async function pauseRem(id) {
   await fetch(`/api/reminders/${id}/pause`, { method: 'POST' });
   toast('⏸ Пауза');
