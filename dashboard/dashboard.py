@@ -2023,10 +2023,11 @@ async def api_checks_remind(body: dict):
                 "chat_id, user_id, thread_id, text, kind, "
                 "interval_seconds, weekday_time_hhmm, next_run_utc_ts, "
                 "enabled, created_at_utc_ts, source, checklist, cron_expr"
-                ") VALUES (?, ?, NULL, ?, 'cron', NULL, NULL, ?, ?, ?, 'tg', ?, ?)",
+                ") VALUES (?, ?, ?, ?, 'cron', NULL, NULL, ?, ?, ?, 'tg', ?, ?)",
                 (
                     ADMIN_CHAT_ID_FOR_REMINDERS,
                     ADMIN_USER_ID_FOR_REMINDERS,
+                    ADMIN_THREAD_ID_FOR_REMINDERS,
                     "\U0001f4cb " + name,
                     next_ts,
                     ENABLED_ACTIVE,
@@ -2053,10 +2054,11 @@ async def api_checks_remind(body: dict):
             "chat_id, user_id, thread_id, text, kind, "
             "interval_seconds, weekday_time_hhmm, next_run_utc_ts, "
             "enabled, created_at_utc_ts, source, checklist"
-            ") VALUES (?, ?, NULL, ?, 'once', NULL, NULL, ?, ?, ?, 'tg', ?)",
+            ") VALUES (?, ?, ?, ?, 'once', NULL, NULL, ?, ?, ?, 'tg', ?)",
             (
                 ADMIN_CHAT_ID_FOR_REMINDERS,
                 ADMIN_USER_ID_FOR_REMINDERS,
+                ADMIN_THREAD_ID_FOR_REMINDERS,
                 "\U0001f4cb " + name,
                 next_ts,
                 ENABLED_ACTIVE,
@@ -3230,8 +3232,8 @@ def _create_target(to_type: str, text: str, when: str | None, list_name: str | N
                 "chat_id, user_id, thread_id, text, kind, "
                 "interval_seconds, weekday_time_hhmm, next_run_utc_ts, "
                 "enabled, created_at_utc_ts, source"
-                ") VALUES (?, ?, NULL, ?, 'once', NULL, NULL, ?, ?, ?, 'tg')",
-                (ADMIN_CHAT_ID_FOR_REMINDERS, ADMIN_USER_ID_FOR_REMINDERS,
+                ") VALUES (?, ?, ?, ?, 'once', NULL, NULL, ?, ?, ?, 'tg')",
+                (ADMIN_CHAT_ID_FOR_REMINDERS, ADMIN_USER_ID_FOR_REMINDERS, ADMIN_THREAD_ID_FOR_REMINDERS,
                  text, next_ts, ENABLED_ACTIVE, int(time.time())),
             )
             rid = cur.lastrowid
@@ -3263,8 +3265,8 @@ def _create_recurring_reminder(text: str, kind: str, params: dict):
             "chat_id, user_id, thread_id, text, kind, "
             "interval_seconds, weekday_time_hhmm, next_run_utc_ts, "
             "enabled, created_at_utc_ts, source"
-            ") VALUES (?, ?, NULL, ?, ?, NULL, ?, ?, ?, ?, 'tg')",
-            (ADMIN_CHAT_ID_FOR_REMINDERS, ADMIN_USER_ID_FOR_REMINDERS,
+            ") VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, 'tg')",
+            (ADMIN_CHAT_ID_FOR_REMINDERS, ADMIN_USER_ID_FOR_REMINDERS, ADMIN_THREAD_ID_FOR_REMINDERS,
              text.strip(), k, spec, next_ts, ENABLED_ACTIVE, int(time.time())),
         )
         rid = cur.lastrowid
