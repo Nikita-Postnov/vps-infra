@@ -8,7 +8,7 @@
 30 4 * * 0 /usr/bin/python3 /root/cleanup_backups.py --keep 5 >> /root/cleanup_backups.log 2>&1
 0 5 * * * /root/geocode_cache_purge.sh >> /root/geocode_cache_purge.log 2>&1
 */10 * * * * /root/monitor.sh >> /var/log/monitor.log 2>&1
-45 4 * * 0 /root/cleanup_baks.sh
+45 4 * * 0 /root/cleanup_baks.sh >> /var/log/cleanup_baks.log 2>&1
 */2 * * * * /usr/bin/python3 /root/vps-infra/scripts/proxy_failover.py >> /var/log/proxy_failover.log 2>&1
 0 8 * * * cd /root/telegram_bot && proxychains4 -q /usr/bin/python3 doctor_cron.py >> /var/log/doctor_cron.log 2>&1
 0 4 * * 0 /root/backup_verify.sh >> /var/log/backup_verify.log 2>&1

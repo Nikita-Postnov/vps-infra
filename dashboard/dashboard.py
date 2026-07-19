@@ -238,6 +238,14 @@ def get_metrics() -> list[dict]:
     return []
 
 
+def _mask_secrets(s: str) -> str:
+    """Маскирует токены ботов и похожие секреты в тексте для UI."""
+    import re as _re
+    # Telegram bot token: 1234567890:AA...
+    s = _re.sub(r"(\d{6,12}):[A-Za-z0-9_-]{20,}", r"\1:***", s)
+    return s
+
+
 async def get_errors(limit: int = 10) -> list[dict]:
     errors = []
     # TG bot errors from run.log
@@ -254,7 +262,7 @@ async def get_errors(limit: int = 10) -> list[dict]:
         for line in lines.split("\n"):
             line = line.strip()
             if line:
-                errors.append({"src": "TG", "text": line[:160]})
+                errors.append({"src": "TG", "text": _mask_secrets(line)[:160]})
     except Exception:
         pass
     # VK bot errors from journalctl
@@ -271,7 +279,7 @@ async def get_errors(limit: int = 10) -> list[dict]:
                 # Trim systemd prefix
                 parts = line.split("|", 1)
                 short = parts[-1].strip()[:120] if parts else line[:120]
-                errors.append({"src": "VK", "text": short})
+                errors.append({"src": "VK", "text": _mask_secrets(short)})
     except Exception:
         pass
     return errors[-limit:]
