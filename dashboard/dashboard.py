@@ -3403,6 +3403,44 @@ def _validate_bday(name, day, month, birth_year):
 _WEATHER_CACHE = {"ts": 0, "data": None}
 
 
+_WEATHER_RU_MAP = {
+    "sunny": "Ясно", "clear": "Ясно",
+    "partly cloudy": "Переменная облачность",
+    "cloudy": "Облачно", "overcast": "Пасмурно",
+    "mist": "Дымка", "fog": "Туман", "freezing fog": "Ледяной туман",
+    "patchy rain possible": "Возможен дождь",
+    "patchy rain nearby": "Местами дождь",
+    "light rain": "Небольшой дождь",
+    "moderate rain": "Умеренный дождь",
+    "heavy rain": "Сильный дождь",
+    "light drizzle": "Изморось", "patchy light drizzle": "Изморось",
+    "light rain shower": "Небольшой ливень",
+    "moderate or heavy rain shower": "Ливень",
+    "patchy snow possible": "Возможен снег",
+    "light snow": "Небольшой снег", "moderate snow": "Снег",
+    "heavy snow": "Сильный снег", "blizzard": "Метель",
+    "thundery outbreaks possible": "Возможна гроза",
+}
+
+_WEATHER_FALLBACK_MAP = [
+    ("thunder", "Гроза"), ("snow", "Снег"), ("sleet", "Мокрый снег"),
+    ("drizzle", "Морось"), ("rain", "Дождь"), ("shower", "Ливень"),
+    ("fog", "Туман"), ("mist", "Дымка"), ("overcast", "Пасмурно"),
+    ("cloud", "Облачно"), ("clear", "Ясно"), ("sun", "Ясно"),
+]
+
+
+def _weather_desc_ru(desc: str) -> str:
+    """Перевод описания погоды wttr.in на русский."""
+    d = (desc or "").lower().strip()
+    if d in _WEATHER_RU_MAP:
+        return _WEATHER_RU_MAP[d]
+    for _kw, _ru in _WEATHER_FALLBACK_MAP:
+        if _kw in d:
+            return _ru
+    return desc
+
+
 def _fetch_weather(city: str = "Moscow") -> dict | None:
     """Погода с wttr.in (через SOCKS5, т.к. RU IP блокируются). Кэш 30 мин."""
     import time as _t
@@ -3423,7 +3461,7 @@ def _fetch_weather(city: str = "Moscow") -> dict | None:
                 "-H", "User-Agent: curl/7.68.0", url]
         if PROXY_URL:
             _cmd[1:1] = ["--proxy", PROXY_URL]
-        _env = dict(_os_env())
+        _env = dict(_os_env)
         _env["LD_PRELOAD"] = ""
         _r = _sp.run(_cmd, capture_output=True, text=True, timeout=35, env=_env)
         if _r.returncode != 0 or not _r.stdout:
@@ -3434,7 +3472,7 @@ def _fetch_weather(city: str = "Moscow") -> dict | None:
         out = {
             "temp": cur["temp_C"],
             "feels": cur["FeelsLikeC"],
-            "desc": cur["weatherDesc"][0]["value"],
+            "desc": _weather_desc_ru(cur["weatherDesc"][0]["value"]),
             "today": {"min": days[0]["mintempC"], "max": days[0]["maxtempC"]},
             "tomorrow": {"min": days[1]["mintempC"], "max": days[1]["maxtempC"]}
             if len(days) > 1 else None,
