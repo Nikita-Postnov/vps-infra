@@ -238,6 +238,17 @@ def get_metrics() -> list[dict]:
     return []
 
 
+_ERROR_NOISE = (
+    "RemoteProtocolError", "Server disconnected",
+    "NetworkError: httpx", "ReadTimeout", "ConnectTimeout",
+)
+
+
+def _is_noise_error(line: str) -> bool:
+    """Сетевые разрывы прокси — шум, бот переподключается сам."""
+    return any(p in line for p in _ERROR_NOISE)
+
+
 def _is_fresh_error(line: str, hours: int = 3) -> bool:
     """True, если строка лога свежее N часов. Строки без даты считаем свежими."""
     from datetime import datetime as _dt, timedelta as _td
@@ -270,7 +281,8 @@ async def get_errors(limit: int = 10) -> list[dict]:
         )
         lines = await _run(cmd)
         fresh = [l.strip() for l in lines.split("\n")
-                 if l.strip() and _is_fresh_error(l.strip())]
+                 if l.strip() and _is_fresh_error(l.strip())
+                 and not _is_noise_error(l.strip())]
         for line in fresh[-limit:]:
             errors.append({"src": "TG", "text": _mask_secrets(line)[:160]})
     except Exception:
