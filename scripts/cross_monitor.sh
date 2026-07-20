@@ -94,6 +94,13 @@ check_d_processes() {
         esac
         [ -z "$etimes" ] && continue
         [ "$etimes" -lt $((D_STUCK_MIN * 60)) ] && continue
+        # Потоки ядра (имя в [скобках]) постоянно живут в D — это норма.
+        case "$cmd" in
+            \[*\]*) continue ;;
+        esac
+        # Дополнительно: родитель kthreadd (PID 2) => поток ядра
+        _ppid=$(awk '{print $4}' "/proc/$pid/stat" 2>/dev/null)
+        [ "$_ppid" = "2" ] && continue
         now_pids="$now_pids $pid"
         case " $D_STUCK_ALERTED " in
             *" $pid "*) continue ;;

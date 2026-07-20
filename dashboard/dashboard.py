@@ -3400,6 +3400,52 @@ def _validate_bday(name, day, month, birth_year):
     return {"name": name, "day": day, "month": month, "birth_year": by}, None
 
 
+_WEATHER_CACHE = {"ts": 0, "data": None}
+
+
+def _fetch_weather(city: str = "Moscow") -> dict | None:
+    """Погода с wttr.in (через SOCKS5, т.к. RU IP блокируются). Кэш 30 мин."""
+    import time as _t
+    if _WEATHER_CACHE["data"] and (_t.time() - _WEATHER_CACHE["ts"]) < 1800:
+        return _WEATHER_CACHE["data"]
+    try:
+        import sys as _sys
+        if "/root/telegram_bot" not in _sys.path:
+            _sys.path.insert(0, "/root/telegram_bot")
+        try:
+            from proxy_config import PROXY_URL
+        except Exception:
+            PROXY_URL = None
+        import subprocess as _sp, json as _json
+        from os import environ as _os_env
+        url = f"https://wttr.in/{city}?format=j1"
+        _cmd = ["curl", "-sS", "--max-time", "25",
+                "-H", "User-Agent: curl/7.68.0", url]
+        if PROXY_URL:
+            _cmd[1:1] = ["--proxy", PROXY_URL]
+        _env = dict(_os_env())
+        _env["LD_PRELOAD"] = ""
+        _r = _sp.run(_cmd, capture_output=True, text=True, timeout=35, env=_env)
+        if _r.returncode != 0 or not _r.stdout:
+            return _WEATHER_CACHE.get("data")
+        j = _json.loads(_r.stdout)
+        cur = j["current_condition"][0]
+        days = j["weather"][:2]
+        out = {
+            "temp": cur["temp_C"],
+            "feels": cur["FeelsLikeC"],
+            "desc": cur["weatherDesc"][0]["value"],
+            "today": {"min": days[0]["mintempC"], "max": days[0]["maxtempC"]},
+            "tomorrow": {"min": days[1]["mintempC"], "max": days[1]["maxtempC"]}
+            if len(days) > 1 else None,
+        }
+        _WEATHER_CACHE["ts"] = _t.time()
+        _WEATHER_CACHE["data"] = out
+        return out
+    except Exception:
+        return _WEATHER_CACHE.get("data")
+
+
 @app.get("/api/today")
 async def api_today():
     """Сводка на сегодня: напоминания, задачи, дни рождения."""
@@ -3411,6 +3457,10 @@ async def api_today():
     ts_end = int(day_end.timestamp())
 
     res = {"date": today.strftime("%Y-%m-%d"), "reminders": [], "todos": [], "birthdays": []}
+    try:
+        res["weather"] = _fetch_weather()
+    except Exception:
+        res["weather"] = None
 
     # 1) Напоминания: срабатывают сегодня (активные)
     try:
