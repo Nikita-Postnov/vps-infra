@@ -3275,6 +3275,15 @@ async function delBirthday(idx) {
 }
 
 // ─────── NOTES ───────
+function remindAbout(text) {
+  var t = String(text || '').trim();
+  if (!t) return;
+  if (t.length > 200) t = t.slice(0, 200);
+  if (typeof showTab === 'function') showTab('reminders');
+  setTimeout(function () {
+    if (typeof dupReminder === 'function') dupReminder(t);
+  }, 150);
+}
 async function dupNote(id) {
   try {
     var r = await fetch('/api/notes/' + id + '/duplicate', { method: 'POST' });
@@ -3457,6 +3466,7 @@ function _noteCard(n) {
     '<button class="icon-btn' + (n.pinned ? ' pinned' : '') + '" onclick="togglePin(' + n.id + ')" title="\u0417\u0430\u043a\u0440\u0435\u043f\u0438\u0442\u044c">' + _icon('pin') + '</button>' +
     '<button class="icon-btn" onclick="editNote(' + n.id + ')" title="\u0418\u0437\u043c\u0435\u043d\u0438\u0442\u044c">' + _icon('edit') + '</button>' +
     '<button class="icon-btn" onclick="dupNote(' + n.id + ')" title="\u0414\u0443\u0431\u043b\u0438\u0440\u043e\u0432\u0430\u0442\u044c">\u29c9</button>' +
+    '<button class="icon-btn" onclick="remindAbout(' + JSON.stringify(String(n.text || '')).replace(/"/g, '&quot;') + ')" title="\u041d\u0430\u043f\u043e\u043c\u043d\u0438\u0442\u044c">\ud83d\udd14</button>' +
     '<button class="icon-btn" onclick="convertRecord(\'note\',' + n.id + ')" title="\u041f\u0435\u0440\u0435\u043d\u0435\u0441\u0442\u0438">' + _icon('convert') + '</button>' +
     '<button class="icon-btn del" onclick="delNote(' + n.id + ')" title="\u0423\u0434\u0430\u043b\u0438\u0442\u044c">' + _icon('trash') + '</button>' +
     '</div>';
@@ -3694,6 +3704,7 @@ async function loadTodos() {
       return `<div class="card ${pr}" id="todo-${t.id}">
         <div class="actions">
           <button class="icon-btn" title="Изменить" onclick="editTodo(${t.id})">${_icon('edit')}</button>
+          <button class="icon-btn" title="Напомнить" onclick='remindAbout(${JSON.stringify(String(t.text || "")).replace(/'/g, "&#39;")})'>🔔</button>
           <button class="icon-btn" title="Перенести" onclick="convertRecord('todo',${t.id})">${_icon('convert')}</button>
           <button class="icon-btn del" title="Удалить" onclick="delTodo(${t.id})">${_icon('trash')}</button>
         </div>
