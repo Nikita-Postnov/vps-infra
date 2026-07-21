@@ -538,7 +538,7 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
 <button class="tab" data-tab="help" onclick="showTab('help')">📖 Команды</button>
 <button class="tab" data-tab="qa" onclick="showTab('qa')">🧪 Тестирование</button>
   <button class="tab" data-tab="system" onclick="showTab('system')">🖥️ Система</button>
-  <button class="tab" data-tab="pos" onclick="showTab('pos')">💳 POS</button>
+
   <button class="tab" data-tab="game" onclick="openGame()">🎮 Игра</button>
 </div>
 
@@ -572,7 +572,7 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
 <div id="help-list" style="display:none"><div class="loading">Загрузка...</div></div>
 <div id="qa-list" style="display:none"></div>
 <div id="system-list" style="display:none"><div class="loading">Загрузка...</div></div>
-<div id="pos-list" style="display:none"></div>
+
 <div id="shop-list" style="display:none"><div class="loading">Загрузка...</div></div>
 <div id="search-list" style="display:none">
   <div style="padding:8px 4px;">
@@ -2472,7 +2472,7 @@ function showTab(tab) {
   document.querySelectorAll('.tab').forEach(t => {
     t.classList.toggle('active', t.dataset.tab === tab);
   });
-  ['today', 'reminders', 'notes', 'todos', 'checks', 'calendar', 'search', 'birthdays', 'help', 'qa', 'system', 'pos', 'shop'].forEach(t => {
+  ['today', 'reminders', 'notes', 'todos', 'checks', 'calendar', 'search', 'birthdays', 'help', 'qa', 'system', 'shop'].forEach(t => {
     document.getElementById(t + '-list').style.display =
       tab === t ? '' : 'none';
   });
@@ -2489,7 +2489,7 @@ function showTab(tab) {
     if (bar) bar.style.display = (tab === m[1]) ? 'flex' : 'none';
   });
   if (tab === 'shop') loadShop();
-  else if (tab === 'pos') loadPos();
+
   else if (tab === 'system') loadSystem();
   else if (tab === 'today') loadToday();
   else if (tab === 'reminders') loadReminders();
