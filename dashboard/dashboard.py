@@ -2070,6 +2070,7 @@ async def api_checks_remind(body: dict):
             conn.commit()
         finally:
             conn.close()
+        _wake_bot()
         return {"ok": True, "id": new_id, "daily": True}
     try:
         next_ts = _rem_local_to_utc_ts(dt_str)
@@ -2100,6 +2101,7 @@ async def api_checks_remind(body: dict):
         conn.commit()
     finally:
         conn.close()
+    _wake_bot()
     return {"ok": True, "id": new_id}
 
 
@@ -2709,6 +2711,20 @@ ADMIN_USER_ID_FOR_REMINDERS = 507121583
 ADMIN_CHAT_ID_FOR_REMINDERS = -1003710661511  # топик группы «Напоминания»
 ADMIN_THREAD_ID_FOR_REMINDERS = 837
 
+
+def _wake_bot() -> None:
+    """Будит поллер бота после прямой вставки напоминания в БД."""
+    try:
+        import subprocess as _sp
+        from os import environ as _oe
+        _env = dict(_oe)
+        _env["LD_PRELOAD"] = ""
+        _sp.run(["curl", "-sS", "--max-time", "3", "-X", "POST",
+                 "http://127.0.0.1:9102/wake"],
+                capture_output=True, timeout=6, env=_env)
+    except Exception:
+        pass
+
 ENABLED_ACTIVE = 1
 ENABLED_DISABLED = 0
 ENABLED_PAUSED = 2
@@ -2882,6 +2898,7 @@ async def api_reminders_create(body: _RemCreateBody):
         conn.commit()
     finally:
         conn.close()
+    _wake_bot()
     return {"ok": True, "id": new_id}
 
 
@@ -3316,6 +3333,7 @@ async def api_reminder_recurring(body: dict):
     ok, res = _create_recurring_reminder(body.get("text", ""), kind, params)
     if not ok:
         return {"ok": False, "error": res}
+    _wake_bot()
     return {"ok": True, "id": res}
 
 
@@ -3341,6 +3359,7 @@ async def api_convert(body: _ConvertBody):
         # цель создана, но исходную удалить не вышло — сообщаем, чтобы не было дубля втихую
         return {"ok": True, "id": res, "warning": "source not deleted (manual cleanup)"}
 
+    _wake_bot()
     return {"ok": True, "id": res}
 
 
