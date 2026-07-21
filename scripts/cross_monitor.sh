@@ -42,6 +42,11 @@ CPU_ALERTED=0
 D_STUCK_MIN=30
 D_STUCK_ALERTED=""
 
+# ── Диск: при >=85% чистим кэши и старые архивы ──
+DISK_PCT_THRESHOLD=85
+DISK_ALERT_COOLDOWN=21600
+DISK_LAST_ALERT=0
+
 # ── Дашборд: 3 неудачи подряд (~6 мин) => рестарт ──
 DASH_URL="http://127.0.0.1:8081/api/health"
 DASH_FAILS=0
@@ -62,6 +67,44 @@ send_alert() {
     curl -sS --max-time 15 --proxy "$PROXY" \
         "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" \
         -d chat_id="$CHAT_ID" -d text="$1" > /dev/null 2>&1
+}
+
+# Диск заполняется — чистим то, что восстановимо, и отчитываемся.
+check_disk_space() {
+    local pct before after freed now_ts
+    pct=$(df --output=pcent / 2>/dev/null | tail -1 | tr -dc '0-9')
+    [ -z "$pct" ] && return 0
+    [ "$pct" -lt "$DISK_PCT_THRESHOLD" ] && return 0
+
+    now_ts=$(date +%s)
+    [ $(( now_ts - DISK_LAST_ALERT )) -lt "$DISK_ALERT_COOLDOWN" ] && return 0
+    DISK_LAST_ALERT=$now_ts
+
+    before=$(df --output=avail / 2>/dev/null | tail -1 | tr -dc '0-9')
+
+    # 1. Python-кэши
+    find /root -maxdepth 4 -type d -name '__pycache__' -exec rm -rf {} + 2>/dev/null
+    # 2. Сжатые логи старше 14 дней
+    find /var/log /root -maxdepth 3 -name '*.gz' -mtime +14 -delete 2>/dev/null
+    # 3. Ротированные логи (.1 .2 ...)
+    find /var/log -maxdepth 2 -regextype posix-extended -regex '.*\.[0-9]+$' -mtime +14 -delete 2>/dev/null
+    # 4. Локальные бэкапы старше 30 дней (копии уходят в Telegram)
+    find /root -maxdepth 1 -name 'telegram_bot_backup_*.tar.gz' -mtime +30 -delete 2>/dev/null
+    # 5. apt-кэш
+    apt-get clean 2>/dev/null
+
+    after=$(df --output=avail / 2>/dev/null | tail -1 | tr -dc '0-9')
+    freed=$(( (after - before) / 1024 ))
+    pct=$(df --output=pcent / 2>/dev/null | tail -1 | tr -dc '0-9')
+
+    send_alert "💾 Диск заполнен на ${DISK_PCT_THRESHOLD}%+ — выполнена очистка
+Освобождено: ${freed} МБ
+Сейчас занято: ${pct}%
+
+Чистились: __pycache__, *.gz старше 14 дней,
+ротированные логи, бэкапы старше 30 дней, apt-кэш.
+Если места всё ещё мало — смотри: du -sh /root/* | sort -rh | head"
+    echo "$(date '+%F %T') disk cleanup: freed=${freed}MB now=${pct}%" >> /root/cross_monitor.log
 }
 
 # Дашборд обслуживает MiniApp: если не отвечает — перезапускаем.
@@ -287,6 +330,8 @@ $(collect_diag)"
     check_clock_sync
     # Дашборд (MiniApp)
     check_dashboard
+    # Место на диске
+    check_disk_space
     SMOKE_COUNTER=$((SMOKE_COUNTER + 1))
     if [ "$SMOKE_COUNTER" -ge "$SMOKE_EVERY" ]; then
         SMOKE_COUNTER=0
