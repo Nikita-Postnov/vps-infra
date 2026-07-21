@@ -4,7 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
 <title>NPostnov · Mini App</title>
-<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<!-- SDK локально: telegram.org недоступен без VPN, тогда initData не приходит -->
+<script src="/telegram-web-app.js"></script>
 <style>
 :root {
   --bg: var(--tg-theme-bg-color, #0e1116);
@@ -798,8 +799,21 @@ const tg = window.Telegram?.WebApp;
 // её и пускает только владельца. Без неё MiniApp получит 403.
 (function () {
   const _origFetch = window.fetch.bind(window);
-  const _initData = (tg && tg.initData) ? tg.initData : "";
-  window._tgInitData = _initData;
+  // Читаем initData динамически: в Telegram Desktop объект WebApp
+  // инициализируется позже, чем выполняется этот скрипт.
+  function _getInitData() {
+    try {
+      var t = window.Telegram && window.Telegram.WebApp;
+      if (t && t.initData) {
+        window._tgInitData = t.initData;
+        return t.initData;
+      }
+    } catch (e) {}
+    return window._tgInitData || "";
+  }
+  window._getInitData = _getInitData;
+  window._tgInitData = _getInitData();
+
   // URL вложения с auth в query (для <img src> и прямых ссылок — браузер не шлёт заголовки)
   window.downloadAttach = function (noteId, attId, name) {
     var url = window._attachUrl(noteId, attId);
@@ -837,7 +851,7 @@ const tg = window.Telegram?.WebApp;
 
   window._attachUrl = function (noteId, attId) {
     var base = '/api/notes/' + noteId + '/attach/' + attId;
-    var t = window._tgInitData || '';
+    var t = (typeof window._getInitData === 'function') ? window._getInitData() : (window._tgInitData || '');
     return t ? (base + '?tgauth=' + encodeURIComponent(t)) : base;
   };
   window.fetch = function (input, init) {
@@ -846,7 +860,7 @@ const tg = window.Telegram?.WebApp;
     const _needsAuth = (url.indexOf("/api/") !== -1) || (url.indexOf("/restart/") !== -1);
     if (_needsAuth) {
       const headers = new Headers(init.headers || {});
-      headers.set("X-Telegram-Init-Data", _initData);
+      headers.set("X-Telegram-Init-Data", _getInitData());
       init.headers = headers;
     }
     const _p = _origFetch(input, init);
