@@ -1,0 +1,48 @@
+server {
+    listen 8080;
+    client_max_body_size 25m;
+    server_name _;
+
+    # SDK Telegram локально: telegram.org может быть недоступен без VPN
+    location = /telegram-web-app.js {
+        alias /var/www/static/telegram-web-app.js;
+        expires 7d;
+        add_header Cache-Control "public";
+    }
+
+    location /miniapp {
+        proxy_pass http://127.0.0.1:8081/miniapp;
+        proxy_set_header Host $host;
+    }
+
+    location /api/ {
+        proxy_pass http://127.0.0.1:8081/api/;
+        proxy_set_header Host $host;
+    }
+
+    location /dash/ {
+        proxy_pass http://127.0.0.1:8081/;
+        proxy_set_header Host $host;
+        auth_basic "Dashboard";
+        auth_basic_user_file /etc/nginx/.dash_htpasswd;
+    }
+
+    location /restart/ {
+        proxy_pass http://127.0.0.1:8081/restart/;
+        proxy_set_header Host $host;
+    }
+
+
+    location /grafana/ {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+
+
+    location / {
+        root /var/www/nprunner;
+        index index.html;
+        try_files $uri $uri/ =404;
+    }
+}
