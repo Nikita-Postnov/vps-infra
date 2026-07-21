@@ -203,6 +203,10 @@ body {
 .qa-topic { padding: 8px 13px; border-radius: 16px; border: 1px solid #3a3a3a;
   background: var(--secondary); color: #eee; font-size: 13px; cursor: pointer; }
 .qa-topic:hover, .qa-topic:active { background: rgba(98,163,255,0.15); border-color: var(--link); }
+.qa-answer-box { background: rgba(140,110,255,0.07); border: 1px solid rgba(140,110,255,0.25);
+  border-radius: 12px; padding: 12px 14px; margin: 14px 0 18px; }
+.qa-answer-hd { font-size: 13px; font-weight: 600; color: var(--btn);
+  margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid rgba(140,110,255,0.18); }
 .pos-sec { margin-top: 20px; border-top: 1px solid #2a2a2a; padding-top: 16px; }
 .pos-hd { font-size: 15px; font-weight: 500; margin-bottom: 10px; color: #eee; }
 .qa-content { background: var(--secondary); border-radius: 12px; padding: 14px 16px; margin-top: 4px; }
@@ -1339,11 +1343,13 @@ async function qaAsk(topic, detail, mode) {
     });
     const d = await r.json();
     if (d.error) { art.innerHTML = '<div class="empty">' + escHtml(d.error) + '</div>'; return; }
-    let html = '<div class="qa-content">' + _qaMarkdown(d.content) + '</div>';
+    let html = '<div class="qa-answer-box">' +
+      '<div class="qa-answer-hd">\ud83e\udd16 \u041e\u0442\u0432\u0435\u0442 \u2014 ' + escHtml(topic) + '</div>' +
+      '<div class="qa-content">' + _qaMarkdown(d.content) + '</div>';
     if (!detail) {
       html += '<button class="qa-more" onclick="qaAsk(' + JSON.stringify(topic).replace(/"/g, '&quot;') + ', true, ' + JSON.stringify(mode).replace(/"/g, '&quot;') + ')">📖 Подробнее</button>';
     }
-    art.innerHTML = html;
+    art.innerHTML = html + '</div>';
     art.scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (e) {
     art.innerHTML = '<div class="empty">Ошибка генерации</div>';
