@@ -29,8 +29,9 @@ def get_restart_count(service):
         return 0
 
 if __name__ == '__main__':
-    start_http_server(9101)
-    print("Bot exporter running on :9101")
+    # Только localhost: метрики забирает Prometheus с этой же машины.
+    start_http_server(9101, addr="127.0.0.1")
+    print("Bot exporter running on 127.0.0.1:9101")
     while True:
         for svc in SERVICES:
             bot_up.labels(service=svc).set(get_service_status(svc))
