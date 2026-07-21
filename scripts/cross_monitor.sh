@@ -42,6 +42,12 @@ CPU_ALERTED=0
 D_STUCK_MIN=30
 D_STUCK_ALERTED=""
 
+# ── WAL БД: при >50 МБ делаем checkpoint ──
+WAL_PATH="/root/telegram_bot/Data/reminders.db-wal"
+WAL_MAX_MB=50
+WAL_LAST_ALERT=0
+WAL_ALERT_COOLDOWN=21600
+
 # ── Диск: при >=85% чистим кэши и старые архивы ──
 DISK_PCT_THRESHOLD=85
 DISK_ALERT_COOLDOWN=21600
@@ -67,6 +73,28 @@ send_alert() {
     curl -sS --max-time 15 --proxy "$PROXY" \
         "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" \
         -d chat_id="$CHAT_ID" -d text="$1" > /dev/null 2>&1
+}
+
+# Распухший WAL тормозит запись и ест место — принудительный checkpoint.
+check_wal_size() {
+    local mb after now_ts
+    [ -f "$WAL_PATH" ] || return 0
+    mb=$(( $(stat -c%s "$WAL_PATH" 2>/dev/null || echo 0) / 1048576 ))
+    [ "$mb" -lt "$WAL_MAX_MB" ] && return 0
+
+    sqlite3 "${WAL_PATH%-wal}" "PRAGMA wal_checkpoint(TRUNCATE);" >/dev/null 2>&1
+    after=$(( $(stat -c%s "$WAL_PATH" 2>/dev/null || echo 0) / 1048576 ))
+    echo "$(date '+%F %T') wal checkpoint: ${mb}MB -> ${after}MB" >> /root/cross_monitor.log
+
+    now_ts=$(date +%s)
+    [ $(( now_ts - WAL_LAST_ALERT )) -lt "$WAL_ALERT_COOLDOWN" ] && return 0
+    WAL_LAST_ALERT=$now_ts
+    send_alert "🗄 WAL базы распух — выполнен checkpoint
+Было: ${mb} МБ
+Стало: ${after} МБ
+
+Если повторяется часто — значит идёт много записей
+без завершения транзакций, стоит посмотреть логи бота."
 }
 
 # Диск заполняется — чистим то, что восстановимо, и отчитываемся.
@@ -332,6 +360,8 @@ $(collect_diag)"
     check_dashboard
     # Место на диске
     check_disk_space
+    # Размер WAL
+    check_wal_size
     SMOKE_COUNTER=$((SMOKE_COUNTER + 1))
     if [ "$SMOKE_COUNTER" -ge "$SMOKE_EVERY" ]; then
         SMOKE_COUNTER=0
