@@ -235,7 +235,33 @@ def main(_alive=alive, _runner=subprocess.run) -> int:
     _log(f"активный прокси мёртв: {active.split()[1]}")
     if not _alive(backup):
         _log(f"резервный тоже мёртв: {backup.split()[1]} — VK-канал работает напрямую")
+        # Счётчик подряд идущих циклов, когда мертвы оба.
+        # Крон раз в 2 мин => 30 циклов ≈ 1 час.
+        _both_file = Path("/run/proxy_both_dead")
+        try:
+            n = int(_both_file.read_text().strip()) if _both_file.exists() else 0
+        except Exception:
+            n = 0
+        n += 1
+        try:
+            _both_file.write_text(str(n))
+        except Exception:
+            pass
+        # Алертим на 30-м цикле и далее каждые 30 (раз в час), не чаще.
+        if n >= 30 and n % 30 == 0:
+            _notify_owner(
+                f"🔴 Оба прокси мертвы уже ~{n * 2 // 60} ч\n"
+                f"основной: {active.split()[1]}\n"
+                f"резерв: {backup.split()[1]}\n\n"
+                f"Telegram-бот недоступен. VK работает напрямую."
+            )
         return 1
+    _both_file = Path("/run/proxy_both_dead")
+    try:
+        if _both_file.exists():
+            _both_file.unlink()
+    except Exception:
+        pass
 
     # свап + бэкап конфига + рестарт
     bak = CONF.with_name(CONF.name + f".bak.{time.strftime('%Y%m%d_%H%M%S')}")
