@@ -178,6 +178,18 @@ def _notify_owner(text: str, _opener=None) -> bool:
         return True
     except Exception as e:
         _log(f"notify_owner failed: {e}")
+        # Telegram недоступен (обычно как раз потому, что прокси лёг) —
+        # шлём в VK, он ходит напрямую.
+        try:
+            import sys as _s
+            if "/root/telegram_bot" not in _s.path:
+                _s.path.insert(0, "/root/telegram_bot")
+            from cross_notify import send_vk_message_sync as _vk
+            if _vk(text):
+                _log("notify_owner: доставлено через VK")
+                return True
+        except Exception as _ve:
+            _log(f"notify_owner VK fallback failed: {_ve}")
         return False
 
 
