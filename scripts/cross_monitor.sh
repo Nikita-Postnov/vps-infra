@@ -42,6 +42,10 @@ CPU_ALERTED=0
 D_STUCK_MIN=30
 D_STUCK_ALERTED=""
 
+# ── Синхронизация часов: расхождение ломает время срабатывания напоминаний ──
+CLOCK_ALERT_COOLDOWN=21600
+CLOCK_LAST_ALERT=0
+
 # ── Приближение к MemoryHigh: алерт при >=90%, повтор не чаще раза в час ──
 MEM_PCT_THRESHOLD=90
 MEM_ALERT_COOLDOWN=3600
@@ -53,6 +57,23 @@ send_alert() {
     curl -sS --max-time 15 --proxy "$PROXY" \
         "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" \
         -d chat_id="$CHAT_ID" -d text="$1" > /dev/null 2>&1
+}
+
+# Часы должны быть синхронизированы, иначе напоминания приходят не вовремя.
+check_clock_sync() {
+    local synced now_ts
+    synced=$(timedatectl show -p NTPSynchronized --value 2>/dev/null)
+    [ "$synced" = "yes" ] && return 0
+    now_ts=$(date +%s)
+    [ $(( now_ts - CLOCK_LAST_ALERT )) -lt "$CLOCK_ALERT_COOLDOWN" ] && return 0
+    CLOCK_LAST_ALERT=$now_ts
+    send_alert "🕐 Часы сервера НЕ синхронизированы
+NTP service: $(timedatectl show -p NTPSynchronized --value 2>/dev/null || echo '?')
+Время сервера: $(date '+%F %T %Z')
+
+Напоминания будут приходить не вовремя.
+Починить: systemctl restart systemd-timesyncd && timedatectl set-ntp true"
+    echo "$(date '+%F %T') clock not synchronized" >> /root/cross_monitor.log
 }
 
 # Проверяет, не подошёл ли сервис к своему MemoryHigh.
@@ -224,6 +245,8 @@ $(collect_diag)"
     check_d_processes
     # Приближение к MemoryHigh
     check_memory_limits
+    # Синхронизация часов
+    check_clock_sync
     SMOKE_COUNTER=$((SMOKE_COUNTER + 1))
     if [ "$SMOKE_COUNTER" -ge "$SMOKE_EVERY" ]; then
         SMOKE_COUNTER=0
