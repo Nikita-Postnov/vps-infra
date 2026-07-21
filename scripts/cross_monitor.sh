@@ -64,16 +64,31 @@ check_clock_sync() {
     local synced now_ts
     synced=$(timedatectl show -p NTPSynchronized --value 2>/dev/null)
     [ "$synced" = "yes" ] && return 0
+    # Сначала пробуем починить сами: рестарт timesyncd почти всегда помогает.
+    local before_str
+    before_str=$(date '+%F %T')
+    systemctl restart systemd-timesyncd 2>/dev/null
+    timedatectl set-ntp true 2>/dev/null
+    sleep 30
+    synced=$(timedatectl show -p NTPSynchronized --value 2>/dev/null)
+    if [ "$synced" = "yes" ]; then
+        echo "$(date '+%F %T') clock resynced automatically (was $before_str)" >> /root/cross_monitor.log
+        send_alert "🕐 Часы разошлись — синхронизация восстановлена автоматически
+Было: $before_str
+Стало: $(date '+%F %T %Z')"
+        return 0
+    fi
     now_ts=$(date +%s)
     [ $(( now_ts - CLOCK_LAST_ALERT )) -lt "$CLOCK_ALERT_COOLDOWN" ] && return 0
     CLOCK_LAST_ALERT=$now_ts
-    send_alert "🕐 Часы сервера НЕ синхронизированы
-NTP service: $(timedatectl show -p NTPSynchronized --value 2>/dev/null || echo '?')
+    send_alert "🕐 Часы НЕ синхронизированы, автопочинка не помогла
 Время сервера: $(date '+%F %T %Z')
+timesyncd: $(systemctl is-active systemd-timesyncd 2>/dev/null)
 
 Напоминания будут приходить не вовремя.
-Починить: systemctl restart systemd-timesyncd && timedatectl set-ntp true"
-    echo "$(date '+%F %T') clock not synchronized" >> /root/cross_monitor.log
+Проверить вручную: timedatectl timesync-status
+Возможно, провайдер блокирует UDP 123."
+    echo "$(date '+%F %T') clock not synchronized (autofix failed)" >> /root/cross_monitor.log
 }
 
 # Проверяет, не подошёл ли сервис к своему MemoryHigh.
