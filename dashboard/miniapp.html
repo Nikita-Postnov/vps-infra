@@ -2651,7 +2651,9 @@ async function loadReminders() {
         day: '2-digit', month: '2-digit', year: 'numeric',
         hour: '2-digit', minute: '2-digit',
       });
-      const statusLabel = r.status === 'active' ? 'активно'
+      const _isTpl = String(r.text || '').trim().indexOf('\u2b50') === 0;
+      const statusLabel = _isTpl ? 'шаблон'
+        : r.status === 'active' ? 'активно'
         : r.status === 'paused' ? 'на паузе' : '';
       const pauseBtn = r.status === 'active'
         ? `<button class="icon-btn" title="Пауза" onclick="pauseRem(${r.id})">${_icon('pause')}</button>`
@@ -2664,14 +2666,14 @@ async function loadReminders() {
       const skipBtn = (r.kind !== 'once' && r.kind !== 'geo' && r.status === 'active')
         ? `<button class="icon-btn" title="Пропустить ближайшее" onclick="skipRem(${r.id})">${_icon('skip')}</button>`
         : '';
-      return `<div class="card ${r.status === 'paused' ? 'paused' : ''}" id="rem-${r.id}">
+      return `<div class="card ${(r.status === 'paused' && !_isTpl) ? 'paused' : ''}" id="rem-${r.id}">
         <div class="actions">
           ${pauseBtn}
           ${skipBtn}
           <button class="icon-btn" title="Изменить" onclick='openEditModal(${JSON.stringify({
             id: r.id, text: r.text, datetime_local: r.datetime_local,
           }).replace(/'/g, "&#39;")})'>${_icon('edit')}</button>
-          <button class="icon-btn" title="Пометить как шаблон" onclick="toggleRemTemplate(${r.id})" style="${String(r.text || '').trim().indexOf('\u2b50') === 0 ? 'filter:none;opacity:1;' : 'filter:grayscale(1);opacity:.5;'}">\u2b50</button>
+          <button class="icon-btn" title="Пометить как шаблон" onclick="toggleRemTemplate(${r.id})" style="${_isTpl ? 'filter:none;opacity:1;text-shadow:0 0 6px rgba(255,200,0,.5);' : 'filter:grayscale(1);opacity:.5;'}">\u2b50</button>
           <button class="icon-btn" title="Дублировать" onclick='dupReminder(${JSON.stringify(r.text).replace(/'/g, "&#39;")})'>⧉</button>
           <button class="icon-btn" title="Перенести" onclick="convertRecord('reminder',${r.id})">${_icon('convert')}</button>
           <button class="icon-btn del" title="Удалить" onclick="delRem(${r.id})">${_icon('trash')}</button>
@@ -2679,7 +2681,7 @@ async function loadReminders() {
         <div class="text" style="cursor:pointer" onclick='openEditModal(${JSON.stringify({id: r.id, text: r.text, datetime_local: r.datetime_local}).replace(/'/g, "&#39;")})'>${escHtml(r.text)}</div>
         <div class="meta">
           <span class="rem-status ${r.status}">${statusLabel}</span>
-          ${dtFmt} · #${r.id} · ${escHtml(recurLabel(r.kind, r.weekday_time_hhmm))}${(r.next_runs && r.next_runs.length) ? `<div class="rem-nextruns" style="margin-top:4px;font-size:12px;opacity:0.6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;">🔁 след.: ${r.next_runs.map(escHtml).join(' · ')}</div>` : ''}
+          ${_isTpl ? '' : dtFmt + ' · '}#${r.id}${_isTpl ? '' : ' · ' + escHtml(recurLabel(r.kind, r.weekday_time_hhmm))}${(r.next_runs && r.next_runs.length) ? `<div class="rem-nextruns" style="margin-top:4px;font-size:12px;opacity:0.6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;">🔁 след.: ${r.next_runs.map(escHtml).join(' · ')}</div>` : ''}
         </div>
         ${snoozeBtns ? `<div class="rem-snooze">${snoozeBtns}</div>` : ''}
       </div>`;
