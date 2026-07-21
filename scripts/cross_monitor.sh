@@ -235,6 +235,14 @@ check_d_processes() {
         # Дополнительно: родитель kthreadd (PID 2) => поток ядра
         _ppid=$(awk '{print $4}' "/proc/$pid/stat" 2>/dev/null)
         [ "$_ppid" = "2" ] && continue
+        # PID 1 (systemd) живёт в epoll_wait весь аптайм — это не зависание.
+        [ "$pid" = "1" ] && continue
+        # Штатное ожидание событий, а не блокировка на I/O или памяти.
+        _wch=$(cat "/proc/$pid/wchan" 2>/dev/null)
+        case "$_wch" in
+            do_epoll_wait|do_select|poll_schedule_timeout|futex_wait|\
+            ep_poll|schedule_timeout|do_sigtimedwait|pipe_read) continue ;;
+        esac
         now_pids="$now_pids $pid"
         case " $D_STUCK_ALERTED " in
             *" $pid "*) continue ;;
