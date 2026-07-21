@@ -208,7 +208,11 @@ check_memory_limits() {
 $(( cur / 1048576 ))M из $(( high / 1048576 ))M MemoryHigh ($pct%)
 
 При превышении ядро начнёт тормозить процесс (состояние D).
-Поднять: /etc/systemd/system/$svc.service.d/limits.conf"
+Поднять лимит:
+sed -i 's/MemoryHigh=.*/MemoryHigh=300M/' /etc/systemd/system/$svc.service.d/limits.conf
+systemctl daemon-reload && systemctl restart $svc
+
+Часто помогает простой рестарт — память могла уйти в кэш."
         echo "$(date '+%F %T') mem-high svc=$svc pct=$pct cur=$cur high=$high" >> /root/cross_monitor.log
     done
 }
