@@ -42,6 +42,11 @@ CPU_ALERTED=0
 D_STUCK_MIN=30
 D_STUCK_ALERTED=""
 
+# ── Дашборд: 3 неудачи подряд (~6 мин) => рестарт ──
+DASH_URL="http://127.0.0.1:8081/api/health"
+DASH_FAILS=0
+DASH_FAIL_THRESHOLD=3
+
 # ── Синхронизация часов: расхождение ломает время срабатывания напоминаний ──
 CLOCK_ALERT_COOLDOWN=21600
 CLOCK_LAST_ALERT=0
@@ -57,6 +62,24 @@ send_alert() {
     curl -sS --max-time 15 --proxy "$PROXY" \
         "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" \
         -d chat_id="$CHAT_ID" -d text="$1" > /dev/null 2>&1
+}
+
+# Дашборд обслуживает MiniApp: если не отвечает — перезапускаем.
+check_dashboard() {
+    local code
+    code=$(curl -sS --max-time 8 -o /dev/null -w '%{http_code}' "$DASH_URL" 2>/dev/null)
+    # 403 тоже считаем живым: эндпоинты требуют подписи MiniApp.
+    case "$code" in
+        200|401|403) DASH_FAILS=0; return 0 ;;
+    esac
+    DASH_FAILS=$((DASH_FAILS + 1))
+    if [ "$DASH_FAILS" -ge "$DASH_FAIL_THRESHOLD" ]; then
+        send_alert "🖥 Дашборд не отвечает (${DASH_FAILS}x, код=${code:-нет ответа})
+Перезапускаю dashboard.service..."
+        systemctl restart dashboard.service
+        echo "$(date '+%F %T') dashboard restarted (fails=$DASH_FAILS code=$code)" >> /root/cross_monitor.log
+        DASH_FAILS=0
+    fi
 }
 
 # Часы должны быть синхронизированы, иначе напоминания приходят не вовремя.
@@ -262,6 +285,8 @@ $(collect_diag)"
     check_memory_limits
     # Синхронизация часов
     check_clock_sync
+    # Дашборд (MiniApp)
+    check_dashboard
     SMOKE_COUNTER=$((SMOKE_COUNTER + 1))
     if [ "$SMOKE_COUNTER" -ge "$SMOKE_EVERY" ]; then
         SMOKE_COUNTER=0
