@@ -2655,7 +2655,9 @@ async function loadReminders() {
       const statusLabel = _isTpl ? 'шаблон'
         : r.status === 'active' ? 'активно'
         : r.status === 'paused' ? 'на паузе' : '';
-      const pauseBtn = r.status === 'active'
+      // У шаблона кнопки паузы/возобновления нет: он всегда «спит».
+      const pauseBtn = _isTpl ? ''
+        : r.status === 'active'
         ? `<button class="icon-btn" title="Пауза" onclick="pauseRem(${r.id})">${_icon('pause')}</button>`
         : `<button class="icon-btn" title="Возобновить" onclick="resumeRem(${r.id})">${_icon('play')}</button>`;
       const snoozeBtns = (r.kind === 'once' && r.status === 'active')
