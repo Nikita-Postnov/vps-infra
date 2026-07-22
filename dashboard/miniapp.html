@@ -3701,7 +3701,12 @@ async function loadNotes() {
 }
 
 let _noteFilter = null;
-let _noteSort = 'new';
+const _NOTE_SORT_KEY = 'notes_sort_v1';
+let _noteSort = (function () {
+  // Порядок сортировки помним между запусками
+  try { return localStorage.getItem(_NOTE_SORT_KEY) || 'new'; }
+  catch (e) { return 'new'; }
+})();
 
 function _noteTagFreq() {
   const m = {};
@@ -3756,6 +3761,7 @@ function _noteFiltered() {
 }
 
 function _noteSorted(arr) {
+  _restoreNotesSort();
   const a = arr.slice();
   const dt = n => n.created_at || '';
   if (_noteSort === 'new') a.sort((x, y) => dt(y).localeCompare(dt(x)));
@@ -3840,7 +3846,13 @@ function renderNotes() {
 
 function onNotesSort() {
   _noteSort = document.getElementById('notes-sort').value;
+  try { localStorage.setItem(_NOTE_SORT_KEY, _noteSort); } catch (e) {}
   renderNotes();
+}
+
+function _restoreNotesSort() {
+  var sel = document.getElementById('notes-sort');
+  if (sel && sel.value !== _noteSort) sel.value = _noteSort;
 }
 
 async function togglePin(id) {
