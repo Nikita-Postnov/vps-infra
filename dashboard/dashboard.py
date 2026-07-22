@@ -3812,3 +3812,29 @@ async def api_vault_add_batch(request: Request):
     finally:
         c.close()
     return {"ok": True, "added": len(rows)}
+
+
+@app.put("/api/vault/item/{item_id}")
+async def api_vault_update(item_id: int, request: Request):
+    """Обновление записи. Принимает уже зашифрованные браузером данные."""
+    _require_admin(request)
+    import base64 as _b64
+    body = await request.json()
+    title = (body.get("title") or "").strip()[:120]
+    try:
+        nonce = _b64.b64decode(body.get("nonce") or "")
+        blob = _b64.b64decode(body.get("blob") or "")
+    except Exception:
+        return {"ok": False, "error": "bad_base64"}
+    if not title or len(nonce) != 12 or not blob:
+        return {"ok": False, "error": "bad_request"}
+    c = _vault_conn()
+    try:
+        cur = c.execute(
+            "UPDATE items SET title=?, nonce=?, blob=? WHERE id=? AND user_id=?",
+            (title, nonce, blob, item_id, _ADMIN_USER_ID))
+        c.commit()
+        n = cur.rowcount
+    finally:
+        c.close()
+    return {"ok": bool(n)}
