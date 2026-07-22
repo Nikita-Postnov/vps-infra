@@ -2269,6 +2269,13 @@ function vaultLock() {
   renderVaultLock();
 }
 
+function _vaultShortTitle(t) {
+  // Показываем домен без схемы и слэша, копируется всё равно полный текст
+  return String(t || '')
+    .replace(/^https?:\/\//i, '')
+    .replace(/\/+$/, '');
+}
+
 function renderVault() {
   const el = document.getElementById('vault-list');
   let html = '<div style="display:flex;gap:7px;margin-bottom:12px;">'
@@ -2286,7 +2293,9 @@ function renderVault() {
     _vaultItems.forEach(function (it, idx) {
       html += '<div class="vault-item" id="vi-' + it.id + '">'
         + '<div style="display:flex;align-items:center;gap:8px;">'
-        + '<div class="vault-title" style="flex:1;">' + (idx + 1) + '. ' + escHtml(it.title) + '</div>'
+        + '<div class="vault-title" style="flex:1;cursor:pointer;" title="Тап - копировать"'
+        + ' onclick="copyNoteText(' + JSON.stringify(String(it.title || '')).replace(/"/g, '&quot;') + ')">'
+        + (idx + 1) + '. ' + escHtml(_vaultShortTitle(it.title)) + '</div>'
         + '<button class="icon-btn" onclick="vaultShow(' + it.id + ')" title="Показать">👁</button>'
         + '<button class="icon-btn del" onclick="vaultDel(' + it.id + ')" title="Удалить">'
         + _icon('trash') + '</button></div>'
@@ -2306,13 +2315,25 @@ async function vaultShow(id) {
   if (!it || !_vaultKey) return;
   try {
     const text = await _vaultDecrypt(_vaultKey, _b64ToBytes(it.nonce), _b64ToBytes(it.blob));
+    var _parts = String(text).split('|').map(function (x) { return x.trim(); });
+    var _btn = function (label, val) {
+      return '<button class="icon-btn" style="margin-top:8px;margin-right:6px;'
+        + 'padding:7px 14px;border-radius:7px;background:var(--secondary);'
+        + 'cursor:pointer;font-size:13px;display:inline-flex;align-items:center;'
+        + 'gap:5px;width:auto;white-space:nowrap;line-height:1;"'
+        + ' onclick="copyNoteText(' + JSON.stringify(val).replace(/"/g, '&quot;') + ')">'
+        + '\u2398 ' + label + '</button>';
+    };
+    var _btns = '';
+    if (_parts.length >= 2) {
+      _btns += _btn('Логин', _parts[0]);
+      _btns += _btn('Пароль', _parts[1]);
+    } else {
+      _btns += _btn('Пароль', _parts[0]);
+    }
+    _btns += _btn('Всё', text);
     box.innerHTML = '<div class="vault-body">' + escHtml(text) + '</div>'
-      + '<button class="icon-btn" style="margin-top:8px;padding:7px 14px;'
-      + 'border-radius:7px;background:var(--secondary);cursor:pointer;font-size:13px;'
-      + 'display:inline-flex;align-items:center;gap:6px;width:auto;max-width:100%;'
-      + 'white-space:nowrap;line-height:1;"'
-      + ' onclick="copyNoteText(' + JSON.stringify(text).replace(/"/g, '&quot;') + ')">'
-      + '\u2398 Копировать</button>';
+      + '<div style="display:flex;flex-wrap:wrap;">' + _btns + '</div>';
   } catch (e) {
     box.innerHTML = '<div class="vault-body" style="color:#e74c3c;">Не удалось расшифровать</div>';
   }
