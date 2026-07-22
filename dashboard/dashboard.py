@@ -3765,3 +3765,50 @@ async def api_vault_del(item_id: int, request: Request):
     finally:
         c.close()
     return {"ok": bool(n)}
+
+
+@app.post("/api/vault/items_batch")
+async def api_vault_add_batch(request: Request):
+    """Пакетная вставка уже зашифрованных браузером записей (импорт из CSV)."""
+    _require_admin(request)
+    import base64 as _b64
+    import time as _t
+    body = await request.json()
+    items = body.get("items") or []
+    if not isinstance(items, list) or not items:
+        return {"ok": False, "error": "empty"}
+    if len(items) > 2000:
+        return {"ok": False, "error": "too_many"}
+
+    now = int(_t.time())
+    rows = []
+    for it in items:
+        title = (it.get("title") or "").strip()[:120]
+        try:
+            nonce = _b64.b64decode(it.get("nonce") or "")
+            blob = _b64.b64decode(it.get("blob") or "")
+        except Exception:
+            continue
+        if not title or len(nonce) != 12 or not blob:
+            continue
+        rows.append((_ADMIN_USER_ID, title, nonce, blob, now))
+
+    if not rows:
+        return {"ok": False, "error": "nothing_valid"}
+
+    c = _vault_conn()
+    try:
+        c.execute("BEGIN")
+        c.executemany(
+            "INSERT INTO items (user_id, title, nonce, blob, created) "
+            "VALUES (?,?,?,?,?)", rows)
+        c.commit()
+    except Exception as e:
+        try:
+            c.rollback()
+        except Exception:
+            pass
+        return {"ok": False, "error": str(e)[:200]}
+    finally:
+        c.close()
+    return {"ok": True, "added": len(rows)}
