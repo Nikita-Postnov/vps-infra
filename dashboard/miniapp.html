@@ -234,6 +234,7 @@ body {
   background: rgba(98,163,255,0.12); color: var(--link); font-size: 14px; cursor: pointer; }
 .qa-more:hover, .qa-more:active { background: rgba(98,163,255,0.22); }
 .qa-notes-sec { margin-top: 24px; border-top: 1px solid #2a2a2a; padding-top: 16px; }
+.sec-mark { display: inline-block; width: 14px; font-size: 12px; opacity: 0.6; }
 .qa-notes-hd { font-size: 15px; font-weight: 500; margin-bottom: 10px; color: #eee; }
 .qa-note { background: var(--secondary); border-radius: 10px; padding: 11px 13px; margin-bottom: 8px;
   font-size: 14px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
@@ -1299,7 +1300,7 @@ let _qaCurrentTopic = null;
 function loadQA() {
   const el = document.getElementById('qa-list');
   if (!el) return;
-  if (el.dataset.built) return;
+  if (el.dataset.built) { setTimeout(_initCollapsibles, 0); return; }
   let html = '<input id="qa-input" placeholder="Своя тема по QA..." ' +
     'style="width:100%;padding:9px 12px;border-radius:8px;border:1px solid #3a3a3a;background:#1e1e1e;color:#eee;font-size:14px;margin-bottom:6px;box-sizing:border-box;">' +
     '<button onclick="qaAsk(document.getElementById(\'qa-input\').value)" ' +
@@ -1325,7 +1326,7 @@ function loadQA() {
   html += '</div></div>';
   // Секция "Мои заметки по терминалам"
   html += '<div class="qa-notes-sec">' +
-    '<div class="qa-notes-hd">💳 \u041c\u043e\u0438 \u0437\u0430\u043c\u0435\u0442\u043a\u0438 \u043f\u043e \u0442\u0435\u0440\u043c\u0438\u043d\u0430\u043b\u0430\u043c</div>' +
+    '<div class="qa-notes-hd">' + '💳 \u041c\u043e\u0438 \u0437\u0430\u043c\u0435\u0442\u043a\u0438 \u043f\u043e \u0442\u0435\u0440\u043c\u0438\u043d\u0430\u043b\u0430\u043c' + '</div>' +
     '<div style="display:flex;gap:6px;margin-bottom:8px;">' +
     '<input id="pos-note-search" placeholder="🔍 \u041f\u043e\u0438\u0441\u043a..." oninput="renderPosNotes()" ' +
     'style="flex:1;padding:8px 11px;border-radius:8px;border:1px solid #3a3a3a;background:#1e1e1e;color:#eee;font-size:14px;box-sizing:border-box;">' +
@@ -1343,6 +1344,7 @@ function loadQA() {
   el.dataset.built = '1';
   loadQANotes();
   loadPosNotes();
+  setTimeout(_initCollapsibles, 50);
 }
 
 async function qaCacheClear() {
@@ -1532,7 +1534,71 @@ function _qaCopyToast(btn) {
   var old = btn.textContent; btn.textContent = '\u2705'; setTimeout(function() { btn.textContent = old; }, 1200);
 }
 
-function toggleQANote(el) { el.classList.toggle('expanded'); }
+function _secKey(hd) {
+  return 'sec_' + (hd.textContent || '').replace(/[^\wа-яА-ЯёЁ]/g, '').slice(0, 40);
+}
+
+function _secApply(hd, collapsed) {
+  var sec = hd.parentNode;
+  var kids = sec.children;
+  for (var i = 0; i < kids.length; i++) {
+    if (kids[i] === hd) continue;
+    kids[i].style.display = collapsed ? 'none' : '';
+  }
+  hd.classList.toggle('sec-collapsed', collapsed);
+  var mark = hd.querySelector('.sec-mark');
+  if (mark) mark.textContent = collapsed ? '\u25b8' : '\u25be';
+}
+
+function toggleNotesSec(hd) {
+  var collapsed = !hd.classList.contains('sec-collapsed');
+  _secApply(hd, collapsed);
+  try { localStorage.setItem(_secKey(hd), collapsed ? '1' : '0'); } catch (e) {}
+}
+
+function _initCollapsibles() {
+  // Все заголовки секций делаем сворачиваемыми, состояние помним
+  var hds = document.querySelectorAll('.qa-notes-hd, .pos-hd');
+  for (var i = 0; i < hds.length; i++) {
+    var hd = hds[i];
+    if (hd.dataset.collapsible) continue;
+    hd.dataset.collapsible = '1';
+    hd.style.cursor = 'pointer';
+    if (!hd.querySelector('.sec-mark')) {
+      var m = document.createElement('span');
+      m.className = 'sec-mark';
+      m.textContent = '\u25be';
+      hd.insertBefore(m, hd.firstChild);
+    }
+    hd.addEventListener('click', function (e) {
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'BUTTON') return;
+      toggleNotesSec(this);
+    });
+    var saved = null;
+    try { saved = localStorage.getItem(_secKey(hd)); } catch (e) {}
+    if (saved === '1') _secApply(hd, true);
+  }
+}
+
+function toggleQANote(el) {
+  // Меняем стиль напрямую: в Telegram WebView -webkit-line-clamp: unset
+  // из CSS-класса срабатывает не всегда.
+  var open = el.classList.toggle('expanded');
+  var t = el.querySelector('.qa-note-text');
+  var a = el.querySelector('.qa-note-actions');
+  if (t) {
+    if (open) {
+      t.style.display = 'block';
+      t.style.webkitLineClamp = 'unset';
+      t.style.overflow = 'visible';
+    } else {
+      t.style.display = '-webkit-box';
+      t.style.webkitLineClamp = '3';
+      t.style.overflow = 'hidden';
+    }
+  }
+  if (a) a.style.display = open ? 'flex' : 'none';
+}
 
 async function delQANote(id) {
   if (!confirm('\u0423\u0434\u0430\u043b\u0438\u0442\u044c \u0437\u0430\u043c\u0435\u0442\u043a\u0443?')) return;
