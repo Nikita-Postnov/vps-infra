@@ -34,7 +34,9 @@ SMOKE_LAST_OK=1
 # ── CPU (обогащённый алерт через collect_diag) ──
 source /root/lib_diag.sh 2>/dev/null
 CPU_THRESHOLD=85
-CPU_HIGH_CYCLES=2
+# 5 циклов ≈ 10 мин: старт бота (загрузка модели эмбеддингов) занимает
+# 3-4 минуты со 100% CPU — это не проблема, алертить не нужно.
+CPU_HIGH_CYCLES=5
 CPU_HIGH_COUNT=0
 CPU_ALERTED=0
 
