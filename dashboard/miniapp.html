@@ -2129,9 +2129,10 @@ async function vaultImportFile(file) {
     const r = rows[i];
     const pass = (r[iPass] || '').trim();
     if (!pass) continue;
-    let title = (iName >= 0 ? (r[iName] || '') : '').trim();
+    // Названием делаем URL: так же, как при ручном добавлении
     const url = (iUrl >= 0 ? (r[iUrl] || '') : '').trim();
-    if (!title) title = url || 'без названия';
+    const nameCol = (iName >= 0 ? (r[iName] || '') : '').trim();
+    let title = url || nameCol || 'без названия';
     if (existing[title]) { skipped++; continue; }
     const login = (iUser >= 0 ? (r[iUser] || '') : '').trim();
     const parts = [];
