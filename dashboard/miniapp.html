@@ -2307,8 +2307,10 @@ async function vaultShow(id) {
   try {
     const text = await _vaultDecrypt(_vaultKey, _b64ToBytes(it.nonce), _b64ToBytes(it.blob));
     box.innerHTML = '<div class="vault-body">' + escHtml(text) + '</div>'
-      + '<button class="icon-btn" style="margin-top:6px;padding:6px 12px;'
-      + 'border-radius:7px;background:var(--secondary);cursor:pointer;font-size:13px;"'
+      + '<button class="icon-btn" style="margin-top:8px;padding:7px 14px;'
+      + 'border-radius:7px;background:var(--secondary);cursor:pointer;font-size:13px;'
+      + 'display:inline-flex;align-items:center;gap:6px;width:auto;max-width:100%;'
+      + 'white-space:nowrap;line-height:1;"'
       + ' onclick="copyNoteText(' + JSON.stringify(text).replace(/"/g, '&quot;') + ')">'
       + '\u2398 Копировать</button>';
   } catch (e) {
