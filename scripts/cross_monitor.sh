@@ -41,6 +41,9 @@ CPU_ALERTED=0
 # ── Процессы в состоянии D (uninterruptible sleep) дольше 30 мин ──
 D_STUCK_MIN=30
 D_STUCK_ALERTED=""
+# Цикл монитора 120 с => 15 циклов ≈ 30 минут подряд в состоянии D
+D_STUCK_CYCLES=15
+D_COUNT_FILE=/run/cross_monitor_d_counts
 
 # ── WAL БД: при >50 МБ делаем checkpoint ──
 WAL_PATH="/root/telegram_bot/Data/reminders.db-wal"
@@ -220,14 +223,15 @@ systemctl daemon-reload && systemctl restart $svc
 # Ищет процессы в состоянии D дольше D_STUCK_MIN минут и шлёт алерт.
 # Дедупликация по PID: повторно про тот же процесс не пишем.
 check_d_processes() {
-    local now_pids=""
+    local now_pids="" _new_counts="" _cnt=""
     while read -r st pid etimes cmd; do
         case "$st" in
             D*) ;;
             *) continue ;;
         esac
         [ -z "$etimes" ] && continue
-        [ "$etimes" -lt $((D_STUCK_MIN * 60)) ] && continue
+        # ВАЖНО: etimes — время жизни процесса, а НЕ время в состоянии D.
+        # Реальную длительность считаем по числу циклов подряд (цикл 120 с).
         # Потоки ядра (имя в [скобках]) постоянно живут в D — это норма.
         case "$cmd" in
             \[*\]*) continue ;;
@@ -244,6 +248,13 @@ check_d_processes() {
             ep_poll|schedule_timeout|do_sigtimedwait|pipe_read) continue ;;
         esac
         now_pids="$now_pids $pid"
+        # Счётчик подряд идущих циклов в D
+        _cnt=$(awk -v p="$pid" '$1==p {print $2}' "$D_COUNT_FILE" 2>/dev/null)
+        [ -z "$_cnt" ] && _cnt=0
+        _cnt=$((_cnt + 1))
+        _new_counts="$_new_counts
+$pid $_cnt"
+        [ "$_cnt" -lt "$D_STUCK_CYCLES" ] && continue
         case " $D_STUCK_ALERTED " in
             *" $pid "*) continue ;;
         esac
@@ -251,9 +262,9 @@ check_d_processes() {
         local wchan mins cg
         wchan=$(cat "/proc/$pid/wchan" 2>/dev/null || echo "?")
         cg=$(awk -F/ '{print $NF}' "/proc/$pid/cgroup" 2>/dev/null | head -1)
-        mins=$((etimes / 60))
+        mins=$((_cnt * 2))
         send_alert "🧊 Процесс завис в состоянии D
-PID $pid, уже $mins мин
+PID $pid, в D уже ~$mins мин (${_cnt} циклов подряд)
 cmd: ${cmd:0:80}
 wchan: $wchan
 cgroup: $cg
@@ -261,6 +272,8 @@ cgroup: $cg
 Если wchan=mem_cgroup_handle_over_high — упёрся в MemoryHigh своей cgroup."
         echo "$(date '+%F %T') D-stuck pid=$pid mins=$mins wchan=$wchan cmd=${cmd:0:60}" >> /root/cross_monitor.log
     done < <(ps -eo state=,pid=,etimes=,args= 2>/dev/null)
+    # Сохраняем счётчики: PID, которых сейчас нет в D, обнуляются автоматически
+    printf '%s\n' "$_new_counts" | grep -v '^$' > "$D_COUNT_FILE" 2>/dev/null
     # чистим список алертов от исчезнувших PID
     local keep=""
     for p in $D_STUCK_ALERTED; do
