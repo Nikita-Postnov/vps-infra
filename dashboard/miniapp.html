@@ -214,7 +214,9 @@ body {
   background: var(--secondary); color: var(--text); font-size: 15px; box-sizing: border-box; }
 .vault-hint { font-size: 12px; opacity: 0.55; margin-top: 10px; }
 .vault-item { background: var(--secondary); border-radius: 11px; padding: 11px 13px; margin-bottom: 8px; }
-.vault-title { font-size: 15px; font-weight: 500; }
+.vault-title { font-size: 15px; font-weight: 500;
+  word-break: break-all; overflow-wrap: anywhere; min-width: 0; }
+.vault-item { overflow: hidden; }
 .vault-body { font-family: monospace; font-size: 13px; word-break: break-all;
   background: rgba(0,0,0,0.25); padding: 8px 10px; border-radius: 7px; margin-top: 8px; }
 .vault-warn { font-size: 12px; opacity: 0.5; padding: 10px 2px; line-height: 1.45; }
@@ -2028,7 +2030,7 @@ async function _deriveVaultKey(password, saltBytes, iters) {
     { name: 'PBKDF2', salt: saltBytes, iterations: iters, hash: 'SHA-256' },
     base,
     { name: 'AES-GCM', length: 256 },
-    false,
+    true,                       // экспортируемый: нужен для сессии
     ['encrypt', 'decrypt']);
 }
 
@@ -2188,6 +2190,68 @@ async function vaultImportFile(file) {
   await vaultReload();
 }
 
+
+async function _bioProbe() {
+  const out = [];
+  out.push('secure context: ' + (window.isSecureContext ? 'да' : 'НЕТ'));
+  out.push('PublicKeyCredential: ' + (window.PublicKeyCredential ? 'есть' : 'НЕТ'));
+  if (window.PublicKeyCredential) {
+    try {
+      const av = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+      out.push('биометрия доступна: ' + (av ? 'да' : 'нет'));
+    } catch (e) {
+      out.push('проверка биометрии: ошибка ' + e.name);
+    }
+    try {
+      const prf = PublicKeyCredential.getClientCapabilities
+        ? await PublicKeyCredential.getClientCapabilities()
+        : null;
+      out.push('capabilities: ' + (prf ? JSON.stringify(prf) : 'нет API'));
+    } catch (e) {
+      out.push('capabilities: ошибка');
+    }
+  }
+  out.push('crypto.subtle: ' + (window.crypto && crypto.subtle ? 'есть' : 'НЕТ'));
+  out.push('UA: ' + navigator.userAgent.slice(0, 90));
+  alert(out.join('\n'));
+}
+
+const _VAULT_SESS_KEY = 'vault_sess_v1';
+const _VAULT_SESS_TTL = 86400000;   // сутки
+
+async function _vaultSaveSession(rawKey) {
+  // Храним производный ключ, а не мастер-пароль. Живёт сутки
+  // или до ручной блокировки. Очищается при закрытии приложения,
+  // если браузер сбросит sessionStorage.
+  try {
+    const raw = await crypto.subtle.exportKey('raw', rawKey);
+    sessionStorage.setItem(_VAULT_SESS_KEY, JSON.stringify({
+      k: _bytesToB64(raw),
+      exp: Date.now() + _VAULT_SESS_TTL
+    }));
+  } catch (e) {}
+}
+
+async function _vaultLoadSession() {
+  try {
+    const raw = sessionStorage.getItem(_VAULT_SESS_KEY);
+    if (!raw) return null;
+    const rec = JSON.parse(raw);
+    if (!rec || !rec.k || !rec.exp || Date.now() > rec.exp) {
+      sessionStorage.removeItem(_VAULT_SESS_KEY);
+      return null;
+    }
+    return await crypto.subtle.importKey(
+      'raw', _b64ToBytes(rec.k), { name: 'AES-GCM' }, true, ['encrypt', 'decrypt']);
+  } catch (e) {
+    return null;
+  }
+}
+
+function _vaultClearSession() {
+  try { sessionStorage.removeItem(_VAULT_SESS_KEY); } catch (e) {}
+}
+
 async function loadVault() {
   const el = document.getElementById('vault-list');
   if (!window.crypto || !crypto.subtle) {
@@ -2195,6 +2259,8 @@ async function loadVault() {
     return;
   }
   if (_vaultKey) { renderVault(); return; }
+  const _saved = await _vaultLoadSession();
+  if (_saved) { _vaultKey = _saved; await vaultReload(); return; }
   el.innerHTML = '<div class="loading">Загрузка...</div>';
   try {
     const r = await fetch('/api/vault/meta');
@@ -2248,6 +2314,7 @@ async function vaultUnlock() {
     const ok = await _vaultDecrypt(key, chk.slice(0, 12), chk.slice(12));
     if (ok !== 'vault-ok') throw new Error('bad');
     _vaultKey = key;
+    await _vaultSaveSession(key);
     await vaultReload();
   } catch (e) {
     renderVaultLock('Неверный мастер-пароль');
@@ -2265,9 +2332,20 @@ async function vaultReload() {
 }
 
 function vaultLock() {
+  _vaultClearSession();
   _vaultKey = null;
   _vaultItems = [];
   renderVaultLock();
+}
+
+let _vaultPressTimer = null;
+function _vaultPressStart(id) {
+  clearTimeout(_vaultPressTimer);
+  _vaultPressTimer = setTimeout(function () { vaultEditPrompt(id); }, 600);
+}
+function _vaultPressEnd() {
+  clearTimeout(_vaultPressTimer);
+  _vaultPressTimer = null;
 }
 
 function _vaultShortTitle(t) {
@@ -2292,13 +2370,16 @@ function renderVault() {
     html += '<div class="empty">Пусто</div>';
   } else {
     _vaultItems.forEach(function (it, idx) {
-      html += '<div class="vault-item" id="vi-' + it.id + '">'
-        + '<div style="display:flex;align-items:center;gap:8px;">'
+      html += '<div class="vault-item" id="vi-' + it.id + '"'
+        + ' ontouchstart="_vaultPressStart(' + it.id + ')"'
+        + ' ontouchend="_vaultPressEnd()" ontouchmove="_vaultPressEnd()"'
+        + ' oncontextmenu="event.preventDefault();vaultEditPrompt(' + it.id + ');return false;">'
+        + '<div style="display:flex;align-items:flex-start;gap:8px;min-width:0;">'
         + '<div class="vault-title" style="flex:1;cursor:pointer;" title="Тап - копировать"'
         + ' onclick="copyNoteText(' + JSON.stringify(String(it.title || '')).replace(/"/g, '&quot;') + ')">'
         + (idx + 1) + '. ' + escHtml(_vaultShortTitle(it.title)) + '</div>'
-        + '<button class="icon-btn" onclick="vaultShow(' + it.id + ')" title="Показать">👁</button>'
-        + '<button class="icon-btn del" onclick="vaultDel(' + it.id + ')" title="Удалить">'
+        + '<button class="icon-btn" style="flex:0 0 auto;" onclick="vaultShow(' + it.id + ')" title="Показать">👁</button>'
+        + '<button class="icon-btn del" style="flex:0 0 auto;" onclick="vaultDel(' + it.id + ')" title="Удалить">'
         + _icon('trash') + '</button></div>'
         + '<div id="vb-' + it.id + '"></div></div>';
     });
@@ -2352,6 +2433,47 @@ async function vaultAddPrompt() {
     const enc = await _vaultEncrypt(_vaultKey, payload);
     const r = await fetch('/api/vault/item', {
       method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: title.trim(), nonce: enc.nonce, blob: enc.blob })
+    });
+    const d = await r.json();
+    if (d.ok) { toast('Сохранено'); await vaultReload(); }
+    else toast('Ошибка сохранения');
+  } catch (e) {
+    toast('Ошибка шифрования');
+  }
+}
+
+
+async function vaultEditPrompt(id) {
+  if (!_vaultKey) { toast('Сначала разблокируй'); return; }
+  const it = _vaultItems.find(function (x) { return x.id === id; });
+  if (!it) return;
+
+  let current = '';
+  try {
+    current = await _vaultDecrypt(_vaultKey, _b64ToBytes(it.nonce), _b64ToBytes(it.blob));
+  } catch (e) {
+    toast('Не удалось расшифровать');
+    return;
+  }
+  const parts = current.split('|').map(function (x) { return x.trim(); });
+
+  const title = prompt('Название', it.title);
+  if (title === null || !title.trim()) return;
+  const login = prompt('Логин', parts.length >= 2 ? parts[0] : '');
+  if (login === null) return;
+  const pass = prompt('Пароль', parts.length >= 2 ? parts[1] : parts[0]);
+  if (pass === null || !pass) return;
+  const extra = parts.slice(2).join(' | ');
+
+  const payload = [login.trim(), pass].filter(Boolean).join(' | ')
+    + (extra ? ' | ' + extra : '');
+
+  try {
+    const enc = await _vaultEncrypt(_vaultKey, payload);
+    const r = await fetch('/api/vault/item/' + id, {
+      method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ title: title.trim(), nonce: enc.nonce, blob: enc.blob })
     });
