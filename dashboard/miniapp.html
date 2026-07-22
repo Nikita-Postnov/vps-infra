@@ -2045,6 +2045,148 @@ async function _vaultEncrypt(key, text) {
   return { nonce: _bytesToB64(nonce), blob: _bytesToB64(ct) };
 }
 
+
+// ── Импорт паролей из файла браузера ──────────────────────────
+// Файл читается и шифруется ЗДЕСЬ. На сервер уходит только шифротекст.
+function _detectSep(text) {
+  // Яндекс и часть браузеров экспортируют с ; или табуляцией
+  const head = (text.split('\n')[0] || '');
+  const counts = [[',', (head.match(/,/g) || []).length],
+                  [';', (head.match(/;/g) || []).length],
+                  ['\t', (head.match(/\t/g) || []).length]];
+  counts.sort(function (a, b) { return b[1] - a[1]; });
+  return counts[0][1] > 0 ? counts[0][0] : ',';
+}
+
+function _parseCsv(text, sep) {
+  sep = sep || _detectSep(text);
+  const rows = [];
+  let row = [], cell = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') { cell += '"'; i++; }
+        else q = false;
+      } else cell += ch;
+    } else if (ch === '"') q = true;
+    else if (ch === sep) { row.push(cell); cell = ''; }
+    else if (ch === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+    else if (ch !== '\r') cell += ch;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter(function (r) { return r.some(function (c) { return c.trim(); }); });
+}
+
+function vaultImportPrompt() {
+  if (!_vaultKey) { toast('Сначала разблокируй'); return; }
+  const inp = document.createElement('input');
+  inp.type = 'file';
+  inp.accept = '*/*';   // Яндекс/Chrome/Firefox отдают csv, txt или без расширения
+  inp.onchange = function () {
+    if (inp.files && inp.files[0]) vaultImportFile(inp.files[0]);
+  };
+  inp.click();
+}
+
+async function vaultImportFile(file) {
+  const el = document.getElementById('vault-list');
+  el.innerHTML = '<div class="loading">Читаю файл...</div>';
+  let text;
+  try {
+    text = await file.text();
+  } catch (e) {
+    toast('Не удалось прочитать файл');
+    renderVault();
+    return;
+  }
+
+  const rows = _parseCsv(text);
+  if (rows.length < 2) {
+    toast('В файле нет записей');
+    renderVault();
+    return;
+  }
+
+  // разбираем заголовок
+  const head = rows[0].map(function (h) { return h.trim().toLowerCase(); });
+  const iName = head.indexOf('name');
+  const iUrl = head.indexOf('url');
+  const iUser = head.indexOf('username');
+  const iPass = head.indexOf('password');
+  if (iPass < 0) {
+    toast('Не похоже на экспорт браузера');
+    renderVault();
+    return;
+  }
+
+  const existing = {};
+  _vaultItems.forEach(function (it) { existing[it.title] = 1; });
+
+  const prepared = [];
+  let skipped = 0;
+  for (let i = 1; i < rows.length; i++) {
+    const r = rows[i];
+    const pass = (r[iPass] || '').trim();
+    if (!pass) continue;
+    let title = (iName >= 0 ? (r[iName] || '') : '').trim();
+    const url = (iUrl >= 0 ? (r[iUrl] || '') : '').trim();
+    if (!title) title = url || 'без названия';
+    if (existing[title]) { skipped++; continue; }
+    const login = (iUser >= 0 ? (r[iUser] || '') : '').trim();
+    const parts = [];
+    if (login) parts.push(login);
+    parts.push(pass);
+    if (url && url !== title) parts.push(url);
+    prepared.push({ title: title.slice(0, 120), payload: parts.join(' | ') });
+  }
+
+  if (!prepared.length) {
+    toast(skipped ? 'Все записи уже есть' : 'Нечего импортировать');
+    renderVault();
+    return;
+  }
+
+  if (!confirm('Найдено записей: ' + prepared.length
+      + (skipped ? '\nПропущено дублей: ' + skipped : '')
+      + '\n\nИмпортировать?')) {
+    renderVault();
+    return;
+  }
+
+  el.innerHTML = '<div class="loading">Шифрую ' + prepared.length + ' записей...</div>';
+  const items = [];
+  try {
+    for (let i = 0; i < prepared.length; i++) {
+      const enc = await _vaultEncrypt(_vaultKey, prepared[i].payload);
+      items.push({ title: prepared[i].title, nonce: enc.nonce, blob: enc.blob });
+      if (i % 10 === 0) {
+        el.innerHTML = '<div class="loading">Шифрую... ' + (i + 1)
+          + ' из ' + prepared.length + '</div>';
+      }
+    }
+  } catch (e) {
+    toast('Ошибка шифрования');
+    renderVault();
+    return;
+  }
+
+  el.innerHTML = '<div class="loading">Отправляю...</div>';
+  try {
+    const r = await fetch('/api/vault/items_batch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items: items })
+    });
+    const d = await r.json();
+    if (d.ok) toast('Импортировано: ' + d.added);
+    else toast('Ошибка: ' + (d.error || '?'));
+  } catch (e) {
+    toast('Ошибка отправки');
+  }
+  await vaultReload();
+}
+
 async function loadVault() {
   const el = document.getElementById('vault-list');
   if (!window.crypto || !crypto.subtle) {
@@ -2132,6 +2274,9 @@ function renderVault() {
   let html = '<div style="display:flex;gap:7px;margin-bottom:12px;">'
     + '<button class="btn-primary" style="flex:1;padding:10px;border-radius:9px;cursor:pointer;"'
     + ' onclick="vaultAddPrompt()">+ Добавить</button>'
+    + '<button class="icon-btn" style="padding:10px 14px;border-radius:9px;'
+    + 'background:var(--secondary);cursor:pointer;" onclick="vaultImportPrompt()"'
+    + ' title="Импорт из файла">⤓</button>'
     + '<button class="icon-btn" style="padding:10px 14px;border-radius:9px;'
     + 'background:var(--secondary);cursor:pointer;" onclick="vaultLock()" title="Заблокировать">'
     + '🔒</button></div>';
