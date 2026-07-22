@@ -3656,3 +3656,112 @@ async def api_birthday_delete(idx: int):
     del data[owner[idx]]
     _write_birthdays(data)
     return {"ok": True}
+
+
+# ─────────────────────────────────────────────────────────────
+# Хранилище паролей: сервер отдаёт ТОЛЬКО шифротекст.
+# Мастер-пароль сюда не приходит, расшифровка целиком в браузере
+# (WebCrypto, PBKDF2 + AES-GCM). Ключа на сервере нет.
+# ─────────────────────────────────────────────────────────────
+VAULT_DB = "/root/telegram_bot/Data/vault.db"
+VAULT_PBKDF2_ITERS = 600000
+
+
+def _vault_conn():
+    import sqlite3 as _sq
+    return _sq.connect(VAULT_DB)
+
+
+@app.get("/api/vault/meta")
+async def api_vault_meta(request: Request):
+    _require_admin(request)
+    import base64 as _b64
+    if not os.path.exists(VAULT_DB):
+        return {"ok": False, "error": "no_vault"}
+    c = _vault_conn()
+    try:
+        row = c.execute("SELECT salt, check_blob, hint FROM meta WHERE user_id=?",
+                        (_ADMIN_USER_ID,)).fetchone()
+    finally:
+        c.close()
+    if not row:
+        return {"ok": False, "error": "no_vault"}
+    salt, check, hint = row
+    return {
+        "ok": True,
+        "salt": _b64.b64encode(salt).decode(),
+        "check": _b64.b64encode(check).decode(),
+        "iters": VAULT_PBKDF2_ITERS,
+        "hint": hint or "",
+    }
+
+
+@app.get("/api/vault/items")
+async def api_vault_items(request: Request):
+    _require_admin(request)
+    import base64 as _b64
+    if not os.path.exists(VAULT_DB):
+        return []
+    c = _vault_conn()
+    try:
+        rows = c.execute(
+            "SELECT id, title, nonce, blob, created FROM items "
+            "WHERE user_id=? ORDER BY id", (_ADMIN_USER_ID,)).fetchall()
+    finally:
+        c.close()
+    return [
+        {
+            "id": r[0],
+            "title": r[1],
+            "nonce": _b64.b64encode(r[2]).decode(),
+            "blob": _b64.b64encode(r[3]).decode(),
+            "created": r[4],
+        }
+        for r in rows
+    ]
+
+
+@app.post("/api/vault/item")
+async def api_vault_add(request: Request):
+    """Принимает УЖЕ зашифрованные браузером данные."""
+    _require_admin(request)
+    import base64 as _b64
+    import time as _t
+    body = await request.json()
+    title = (body.get("title") or "").strip()[:120]
+    nonce_b64 = body.get("nonce") or ""
+    blob_b64 = body.get("blob") or ""
+    if not title or not nonce_b64 or not blob_b64:
+        return {"ok": False, "error": "bad_request"}
+    try:
+        nonce = _b64.b64decode(nonce_b64)
+        blob = _b64.b64decode(blob_b64)
+    except Exception:
+        return {"ok": False, "error": "bad_base64"}
+    if len(nonce) != 12:
+        return {"ok": False, "error": "bad_nonce"}
+    c = _vault_conn()
+    try:
+        cur = c.execute(
+            "INSERT INTO items (user_id, title, nonce, blob, created) "
+            "VALUES (?,?,?,?,?)",
+            (_ADMIN_USER_ID, title, nonce, blob, int(_t.time())))
+        c.commit()
+        new_id = cur.lastrowid
+    finally:
+        c.close()
+    return {"ok": True, "id": new_id}
+
+
+@app.delete("/api/vault/item/{item_id}")
+async def api_vault_del(item_id: int, request: Request):
+    _require_admin(request)
+    c = _vault_conn()
+    try:
+        cur = c.execute("DELETE FROM items WHERE id=? AND user_id=?",
+                        (item_id, _ADMIN_USER_ID))
+        c.commit()
+        n = cur.rowcount
+    finally:
+        c.close()
+    return {"ok": bool(n)}

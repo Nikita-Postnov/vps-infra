@@ -208,6 +208,16 @@ body {
   border-radius: 12px; padding: 12px 14px; margin: 14px 0 18px; }
 .qa-answer-hd { font-size: 13px; font-weight: 600; color: var(--btn);
   margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid rgba(140,110,255,0.18); }
+.vault-lock { text-align: center; padding: 30px 16px; }
+.vault-lock input { width: 100%; max-width: 320px; padding: 11px 13px; margin: 10px 0;
+  border-radius: 9px; border: 1px solid rgba(255,255,255,0.12);
+  background: var(--secondary); color: var(--text); font-size: 15px; box-sizing: border-box; }
+.vault-hint { font-size: 12px; opacity: 0.55; margin-top: 10px; }
+.vault-item { background: var(--secondary); border-radius: 11px; padding: 11px 13px; margin-bottom: 8px; }
+.vault-title { font-size: 15px; font-weight: 500; }
+.vault-body { font-family: monospace; font-size: 13px; word-break: break-all;
+  background: rgba(0,0,0,0.25); padding: 8px 10px; border-radius: 7px; margin-top: 8px; }
+.vault-warn { font-size: 12px; opacity: 0.5; padding: 10px 2px; line-height: 1.45; }
 .pos-sec { margin-top: 20px; border-top: 1px solid #2a2a2a; padding-top: 16px; }
 .pos-hd { font-size: 15px; font-weight: 500; margin-bottom: 10px; color: #eee; }
 .qa-content { background: var(--secondary); border-radius: 12px; padding: 14px 16px; margin-top: 4px; }
@@ -516,6 +526,7 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
 <button class="tab" data-tab="help" onclick="showTab('help')">📖 Команды</button>
 <button class="tab" data-tab="qa" onclick="showTab('qa')">🧪 Тестирование</button>
   <button class="tab" data-tab="system" onclick="showTab('system')">🖥️ Система</button>
+  <button class="tab" data-tab="vault" onclick="showTab('vault')">🔐 Пароли</button>
 
   <button class="tab" data-tab="game" onclick="openGame()">🎮 Игра</button>
 </div>
@@ -552,6 +563,7 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
 <div id="system-list" style="display:none"><div class="loading">Загрузка...</div></div>
 
 <div id="shop-list" style="display:none"><div class="loading">Загрузка...</div></div>
+<div id="vault-list" style="display:none"><div class="loading">Загрузка...</div></div>
 <div id="search-list" style="display:none">
   <div style="padding:8px 4px;">
     <input id="search-input" type="text" placeholder="Поиск: заметки, задачи, чек-листы, напоминания" oninput="onSearchInput()" style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid #3a3a3a;background:#1e1e1e;color:#eee;font-size:15px;">
@@ -1986,6 +1998,214 @@ window.shopClearDone = async function () {
 
 let _posTool = 'tlv';
 
+
+// ── Хранилище паролей ─────────────────────────────────────────
+// Мастер-пароль НИКОГДА не уходит на сервер: сервер отдаёт только
+// шифротекст, ключ выводится здесь (WebCrypto) и живёт в памяти вкладки.
+let _vaultKey = null;      // CryptoKey, пока вкладка открыта
+let _vaultItems = [];
+let _vaultMeta = null;
+
+function _b64ToBytes(b64) {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function _bytesToB64(bytes) {
+  let bin = '';
+  const arr = new Uint8Array(bytes);
+  for (let i = 0; i < arr.length; i++) bin += String.fromCharCode(arr[i]);
+  return btoa(bin);
+}
+
+async function _deriveVaultKey(password, saltBytes, iters) {
+  const enc = new TextEncoder();
+  const base = await crypto.subtle.importKey(
+    'raw', enc.encode(password), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt: saltBytes, iterations: iters, hash: 'SHA-256' },
+    base,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt']);
+}
+
+async function _vaultDecrypt(key, nonceBytes, blobBytes) {
+  const plain = await crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv: nonceBytes }, key, blobBytes);
+  return new TextDecoder().decode(plain);
+}
+
+async function _vaultEncrypt(key, text) {
+  const nonce = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv: nonce }, key, new TextEncoder().encode(text));
+  return { nonce: _bytesToB64(nonce), blob: _bytesToB64(ct) };
+}
+
+async function loadVault() {
+  const el = document.getElementById('vault-list');
+  if (!window.crypto || !crypto.subtle) {
+    el.innerHTML = '<div class="empty">WebCrypto недоступен.<br>Нужен HTTPS.</div>';
+    return;
+  }
+  if (_vaultKey) { renderVault(); return; }
+  el.innerHTML = '<div class="loading">Загрузка...</div>';
+  try {
+    const r = await fetch('/api/vault/meta');
+    const d = await r.json();
+    if (!d.ok) {
+      el.innerHTML = '<div class="empty">Хранилище не создано.<br>'
+        + 'Задай мастер-пароль в боте: /vault_init</div>';
+      return;
+    }
+    _vaultMeta = d;
+    renderVaultLock();
+  } catch (e) {
+    el.innerHTML = '<div class="empty">Ошибка загрузки</div>';
+  }
+}
+
+function renderVaultLock(errMsg) {
+  const el = document.getElementById('vault-list');
+  const hint = (_vaultMeta && _vaultMeta.hint)
+    ? '<div class="vault-hint">Подсказка: ' + escHtml(_vaultMeta.hint) + '</div>' : '';
+  el.innerHTML = '<div class="vault-lock">'
+    + '<div style="font-size:40px;margin-bottom:6px;">\uD83D\uDD12</div>'
+    + '<div style="opacity:.7;font-size:14px;">Введите мастер-пароль</div>'
+    + '<input id="vault-pw" type="password" placeholder="Мастер-пароль" '
+    + 'onkeydown="if(event.key===\'Enter\')vaultUnlock()">'
+    + '<button class="btn-primary" style="width:100%;max-width:320px;padding:11px;'
+    + 'border-radius:9px;cursor:pointer;" onclick="vaultUnlock()">Открыть</button>'
+    + (errMsg ? '<div style="color:#e74c3c;font-size:13px;margin-top:10px;">'
+        + escHtml(errMsg) + '</div>' : '')
+    + hint
+    + '<div class="vault-warn" style="margin-top:20px;">Пароль не отправляется на сервер: '
+    + 'записи расшифровываются здесь, на устройстве.</div></div>';
+  setTimeout(function () {
+    const i = document.getElementById('vault-pw');
+    if (i) i.focus();
+  }, 100);
+}
+
+async function vaultUnlock() {
+  const inp = document.getElementById('vault-pw');
+  if (!inp || !inp.value) return;
+  const pw = inp.value;
+  inp.value = '';
+  const el = document.getElementById('vault-list');
+  el.innerHTML = '<div class="loading">Расшифровка...</div>';
+  try {
+    const salt = _b64ToBytes(_vaultMeta.salt);
+    const key = await _deriveVaultKey(pw, salt, _vaultMeta.iters);
+    // проверочный блок: nonce(12) + ciphertext
+    const chk = _b64ToBytes(_vaultMeta.check);
+    const ok = await _vaultDecrypt(key, chk.slice(0, 12), chk.slice(12));
+    if (ok !== 'vault-ok') throw new Error('bad');
+    _vaultKey = key;
+    await vaultReload();
+  } catch (e) {
+    renderVaultLock('Неверный мастер-пароль');
+  }
+}
+
+async function vaultReload() {
+  try {
+    const r = await fetch('/api/vault/items');
+    _vaultItems = await r.json();
+  } catch (e) {
+    _vaultItems = [];
+  }
+  renderVault();
+}
+
+function vaultLock() {
+  _vaultKey = null;
+  _vaultItems = [];
+  renderVaultLock();
+}
+
+function renderVault() {
+  const el = document.getElementById('vault-list');
+  let html = '<div style="display:flex;gap:7px;margin-bottom:12px;">'
+    + '<button class="btn-primary" style="flex:1;padding:10px;border-radius:9px;cursor:pointer;"'
+    + ' onclick="vaultAddPrompt()">+ Добавить</button>'
+    + '<button class="icon-btn" style="padding:10px 14px;border-radius:9px;'
+    + 'background:var(--secondary);cursor:pointer;" onclick="vaultLock()" title="Заблокировать">'
+    + '🔒</button></div>';
+  if (!_vaultItems.length) {
+    html += '<div class="empty">Пусто</div>';
+  } else {
+    _vaultItems.forEach(function (it, idx) {
+      html += '<div class="vault-item" id="vi-' + it.id + '">'
+        + '<div style="display:flex;align-items:center;gap:8px;">'
+        + '<div class="vault-title" style="flex:1;">' + (idx + 1) + '. ' + escHtml(it.title) + '</div>'
+        + '<button class="icon-btn" onclick="vaultShow(' + it.id + ')" title="Показать">👁</button>'
+        + '<button class="icon-btn del" onclick="vaultDel(' + it.id + ')" title="Удалить">'
+        + _icon('trash') + '</button></div>'
+        + '<div id="vb-' + it.id + '"></div></div>';
+    });
+  }
+  html += '<div class="vault-warn">Расшифровка происходит на устройстве. '
+    + 'Ключ пропадёт, когда закроешь приложение.</div>';
+  el.innerHTML = html;
+}
+
+async function vaultShow(id) {
+  const box = document.getElementById('vb-' + id);
+  if (!box) return;
+  if (box.innerHTML) { box.innerHTML = ''; return; }
+  const it = _vaultItems.find(function (x) { return x.id === id; });
+  if (!it || !_vaultKey) return;
+  try {
+    const text = await _vaultDecrypt(_vaultKey, _b64ToBytes(it.nonce), _b64ToBytes(it.blob));
+    box.innerHTML = '<div class="vault-body">' + escHtml(text) + '</div>'
+      + '<button class="icon-btn" style="margin-top:6px;padding:6px 12px;'
+      + 'border-radius:7px;background:var(--secondary);cursor:pointer;font-size:13px;"'
+      + ' onclick="copyNoteText(' + JSON.stringify(text).replace(/"/g, '&quot;') + ')">'
+      + '\u2398 Копировать</button>';
+  } catch (e) {
+    box.innerHTML = '<div class="vault-body" style="color:#e74c3c;">Не удалось расшифровать</div>';
+  }
+}
+
+async function vaultAddPrompt() {
+  if (!_vaultKey) return;
+  const title = prompt('Название (например: Госуслуги)');
+  if (!title || !title.trim()) return;
+  const login = prompt('Логин (можно пусто)') || '';
+  const pass = prompt('Пароль');
+  if (!pass) return;
+  const payload = [login.trim(), pass].filter(Boolean).join(' | ');
+  try {
+    const enc = await _vaultEncrypt(_vaultKey, payload);
+    const r = await fetch('/api/vault/item', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: title.trim(), nonce: enc.nonce, blob: enc.blob })
+    });
+    const d = await r.json();
+    if (d.ok) { toast('Сохранено'); await vaultReload(); }
+    else toast('Ошибка сохранения');
+  } catch (e) {
+    toast('Ошибка шифрования');
+  }
+}
+
+async function vaultDel(id) {
+  if (!confirm('Удалить запись?')) return;
+  try {
+    const r = await fetch('/api/vault/item/' + id, { method: 'DELETE' });
+    const d = await r.json();
+    if (d.ok) { toast('Удалено'); await vaultReload(); }
+    else toast('Не найдено');
+  } catch (e) {
+    toast('Ошибка');
+  }
+}
+
 async function loadSystem() {
   var box = document.getElementById('system-list');
   if (!box) return;
@@ -2206,7 +2426,7 @@ function showTab(tab) {
   document.querySelectorAll('.tab').forEach(t => {
     t.classList.toggle('active', t.dataset.tab === tab);
   });
-  ['today', 'reminders', 'notes', 'todos', 'checks', 'calendar', 'search', 'birthdays', 'help', 'qa', 'system', 'shop'].forEach(t => {
+  ['today', 'reminders', 'notes', 'todos', 'checks', 'calendar', 'search', 'birthdays', 'help', 'qa', 'system', 'shop', 'vault'].forEach(t => {
     document.getElementById(t + '-list').style.display =
       tab === t ? '' : 'none';
   });
@@ -2225,6 +2445,7 @@ function showTab(tab) {
   if (tab === 'shop') loadShop();
 
   else if (tab === 'system') loadSystem();
+  else if (tab === 'vault') loadVault();
   else if (tab === 'today') loadToday();
   else if (tab === 'reminders') loadReminders();
   else if (tab === 'notes') loadNotes();
