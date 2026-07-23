@@ -3814,6 +3814,62 @@ async def api_vault_add_batch(request: Request):
     return {"ok": True, "added": len(rows)}
 
 
+@app.post("/api/vault/rekey")
+async def api_vault_rekey(request: Request):
+    """Смена мастер-пароля. Браузер расшифровал всё старым ключом,
+    перешифровал новым и прислал сюда. Сервер видит только шифротекст.
+
+    Пишется одной транзакцией. Количество записей сверяется с БД:
+    если клиент прислал не все, смена отклоняется целиком."""
+    _require_admin(request)
+    import base64 as _b64
+    body = await request.json()
+    try:
+        new_salt = _b64.b64decode(body.get("salt") or "")
+        new_check = _b64.b64decode(body.get("check") or "")
+    except Exception:
+        return {"ok": False, "error": "bad_meta"}
+    if len(new_salt) != 16 or len(new_check) < 13:
+        return {"ok": False, "error": "bad_meta"}
+    items = body.get("items")
+    if not isinstance(items, list):
+        return {"ok": False, "error": "bad_items"}
+    rows = []
+    for it in items:
+        try:
+            iid = int(it.get("id"))
+            nonce = _b64.b64decode(it.get("nonce") or "")
+            blob = _b64.b64decode(it.get("blob") or "")
+        except Exception:
+            return {"ok": False, "error": "bad_item"}
+        if len(nonce) != 12 or not blob:
+            return {"ok": False, "error": "bad_item"}
+        rows.append((nonce, blob, iid, _ADMIN_USER_ID))
+    c = _vault_conn()
+    try:
+        have = c.execute(
+            "SELECT COUNT(*) FROM items WHERE user_id=?",
+            (_ADMIN_USER_ID,)).fetchone()[0]
+        if have != len(rows):
+            return {"ok": False, "error": "count_mismatch",
+                    "expected": have, "got": len(rows)}
+        c.execute("BEGIN")
+        c.executemany(
+            "UPDATE items SET nonce=?, blob=? WHERE id=? AND user_id=?", rows)
+        c.execute("UPDATE meta SET salt=?, check_blob=? WHERE user_id=?",
+                  (new_salt, new_check, _ADMIN_USER_ID))
+        c.commit()
+    except Exception as e:
+        try:
+            c.rollback()
+        except Exception:
+            pass
+        return {"ok": False, "error": str(e)[:200]}
+    finally:
+        c.close()
+    return {"ok": True, "rekeyed": len(rows)}
+
+
 @app.put("/api/vault/item/{item_id}")
 async def api_vault_update(item_id: int, request: Request):
     """Обновление записи. Принимает уже зашифрованные браузером данные."""
