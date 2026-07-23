@@ -2317,6 +2317,7 @@ async function _vaultLoadSession() {
 
 function _vaultClearSession() {
   try { sessionStorage.removeItem(_VAULT_SESS_KEY); } catch (e) {}
+  if (typeof _vaultDropSearchCache === 'function') _vaultDropSearchCache();
 }
 
 async function loadVault() {
@@ -2398,8 +2399,58 @@ async function vaultReload() {
   renderVault();
 }
 
+let _vaultSearchCache = null;
+let _vaultQuery = '';
+let _vaultSearchTimer = null;
+
+function _vaultDropSearchCache() {
+  _vaultSearchCache = null;
+  _vaultQuery = '';
+}
+
+async function _vaultBuildSearchCache() {
+  if (_vaultSearchCache || !_vaultKey) return;
+  const out = {};
+  await Promise.all(_vaultItems.map(async function (it) {
+    try {
+      const t = await _vaultDecrypt(_vaultKey, _b64ToBytes(it.nonce), _b64ToBytes(it.blob));
+      const p = String(t).split('|').map(function (x) { return x.trim(); });
+      out[it.id] = p.length >= 2
+        ? { login: p[0], pass: p.slice(1).join('|').trim() }
+        : { login: '', pass: p[0] || '' };
+    } catch (e) {
+      out[it.id] = { login: '', pass: '' };
+    }
+  }));
+  _vaultSearchCache = out;
+}
+
+function _vaultMatch(it) {
+  const q = _vaultQuery;
+  if (!q) return { hit: true, where: [] };
+  const where = [];
+  if (String(it.title || '').toLowerCase().indexOf(q) !== -1) where.push('title');
+  const c = _vaultSearchCache && _vaultSearchCache[it.id];
+  if (c) {
+    if (c.login && c.login.toLowerCase().indexOf(q) !== -1) where.push('login');
+    if (c.pass && c.pass.toLowerCase().indexOf(q) !== -1) where.push('pass');
+  }
+  return { hit: where.length > 0, where: where };
+}
+
+function vaultSearchInput(v) {
+  clearTimeout(_vaultSearchTimer);
+  const raw = String(v || '');
+  _vaultSearchTimer = setTimeout(async function () {
+    _vaultQuery = raw.trim().toLowerCase();
+    if (_vaultQuery) await _vaultBuildSearchCache();
+    renderVault(true);
+  }, 150);
+}
+
 function vaultLock() {
   _vaultClearSession();
+  _vaultDropSearchCache();
   _vaultKey = null;
   _vaultItems = [];
   renderVaultLock();
@@ -2422,7 +2473,7 @@ function _vaultShortTitle(t) {
     .replace(/\/+$/, '');
 }
 
-function renderVault() {
+function renderVault(keepFocus) {
   const el = document.getElementById('vault-list');
   let html = '<div style="display:flex;gap:7px;margin-bottom:12px;">'
     + '<button class="btn-primary" style="flex:1;padding:10px;border-radius:9px;cursor:pointer;"'
@@ -2433,10 +2484,26 @@ function renderVault() {
     + '<button class="icon-btn" style="padding:10px 14px;border-radius:9px;'
     + 'background:var(--secondary);cursor:pointer;" onclick="vaultLock()" title="Заблокировать">'
     + '🔒</button></div>';
+  html += '<input id="vault-q" type="search" autocomplete="off" autocorrect="off"'
+    + ' spellcheck="false" placeholder="Поиск: название, логин, пароль"'
+    + ' value="' + escHtml(_vaultQuery) + '"'
+    + ' oninput="vaultSearchInput(this.value)"'
+    + ' style="width:100%;padding:9px 12px;border-radius:8px;border:1px solid #3a3a3a;'
+    + 'background:#1e1e1e;color:#eee;font-size:14px;margin-bottom:10px;box-sizing:border-box;">';
+  let _shown = 0;
   if (!_vaultItems.length) {
     html += '<div class="empty">Пусто</div>';
   } else {
     _vaultItems.forEach(function (it, idx) {
+      const _m = _vaultMatch(it);
+      if (!_m.hit) return;
+      _shown++;
+      const _bs = 'flex:0 0 auto;font-size:11px;padding:2px 7px;border-radius:6px;'
+        + 'background:#3a3a3a;color:#bbb;align-self:center;';
+      const _badge = _m.where.indexOf('pass') !== -1
+        ? '<span style="' + _bs + '">пароль</span>'
+        : (_m.where.indexOf('login') !== -1
+          ? '<span style="' + _bs + '">логин</span>' : '');
       html += '<div class="vault-item" id="vi-' + it.id + '"'
         + ' ontouchstart="_vaultPressStart(' + it.id + ')"'
         + ' ontouchend="_vaultPressEnd()" ontouchmove="_vaultPressEnd()"'
@@ -2446,15 +2513,21 @@ function renderVault() {
         + ' data-full="' + escHtml(String(it.title || '')) + '"'
         + ' onclick="copyNoteText(this.dataset.full)">'
         + (idx + 1) + '. ' + escHtml(_vaultShortTitle(it.title)) + '</div>'
+        + _badge
         + '<button class="icon-btn" style="flex:0 0 auto;" onclick="vaultShow(' + it.id + ')" title="Показать">👁</button>'
         + '<button class="icon-btn del" style="flex:0 0 auto;" onclick="vaultDel(' + it.id + ')" title="Удалить">'
         + _icon('trash') + '</button></div>'
         + '<div id="vb-' + it.id + '"></div></div>';
     });
   }
+  if (_vaultQuery && !_shown) html += '<div class="empty">Ничего не найдено</div>';
   html += '<div class="vault-warn">Расшифровка происходит на устройстве. '
     + 'Ключ пропадёт, когда закроешь приложение.</div>';
   el.innerHTML = html;
+  if (keepFocus) {
+    const q = document.getElementById('vault-q');
+    if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
+  }
 }
 
 async function vaultShow(id) {
@@ -2471,7 +2544,8 @@ async function vaultShow(id) {
         + 'padding:7px 14px;border-radius:7px;background:var(--secondary);'
         + 'cursor:pointer;font-size:13px;display:inline-flex;align-items:center;'
         + 'gap:5px;width:auto;white-space:nowrap;line-height:1;"'
-        + ' onclick="copyNoteText(' + JSON.stringify(val).replace(/"/g, '&quot;') + ')">'
+        + ' data-v="' + escHtml(String(val)) + '"'
+        + ' onclick="copyNoteText(this.dataset.v)">'
         + '\u2398 ' + label + '</button>';
     };
     var _btns = '';
