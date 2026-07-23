@@ -39,7 +39,7 @@ body {
   margin-bottom: 10px; position: relative;
 }
 .card.paused { opacity: 0.55; }
-.card .text { font-size: 14px; word-break: break-word; white-space: pre-wrap; min-height: 28px; }
+.card .text { font-size: 14px; word-break: break-word; overflow-wrap: anywhere; white-space: pre-wrap; min-height: 28px; }
 .card .meta { font-size: 11px; color: var(--hint); margin-top: 6px; }
 .card { display: flex; flex-direction: column; }
 .card .actions {
@@ -237,7 +237,7 @@ body {
 .sec-mark { display: inline-block; width: 14px; font-size: 12px; opacity: 0.6; }
 .qa-notes-hd { font-size: 15px; font-weight: 500; margin-bottom: 10px; color: #eee; }
 .qa-note { background: var(--secondary); border-radius: 10px; padding: 11px 13px; margin-bottom: 8px;
-  font-size: 14px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
+  font-size: 14px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; }
 .qa-note-date { display: block; margin-top: 6px; font-size: 11px; color: var(--hint); }
 .qa-notes-empty { color: var(--hint); font-size: 13px; padding: 8px 0; }
 #search-results .card { cursor: pointer; }
@@ -263,7 +263,7 @@ body {
 .today-sec-hd { font-size: 14px; font-weight: 500; opacity: 0.7; margin-bottom: 8px; }
 .today-card { background: var(--secondary); border-radius: 10px; padding: 11px 13px; margin-bottom: 7px;
   cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.today-card .text { flex: 1; font-size: 14px; line-height: 1.4; }
+.today-card .text { flex: 1; min-width: 0; font-size: 14px; line-height: 1.4; word-break: break-word; overflow-wrap: anywhere; white-space: pre-line; }
 .today-card.bday { cursor: default; }
 .today-time { font-size: 13px; font-weight: 600; color: var(--btn); white-space: nowrap; }
 .today-list-label { font-size: 11px; opacity: 0.6; white-space: nowrap; }
@@ -318,7 +318,7 @@ body {
 .shop-check.done { background: var(--btn); position: relative; }
 .shop-check.done::after { content: ''; position: absolute; left: 6px; top: 2px; width: 5px;
   height: 10px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
-.shop-text { flex: 1; font-size: 15px; cursor: pointer; word-break: break-word; }
+.shop-text { flex: 1; font-size: 15px; cursor: pointer; word-break: break-word; overflow-wrap: anywhere; }
 .shop-item.done .shop-text { text-decoration: line-through; }
 .shop-clear { width: 100%; margin-top: 10px; background: transparent; border: 1px dashed var(--btn);
   color: var(--btn); border-radius: 9px; padding: 10px; font-size: 14px; cursor: pointer; }
