@@ -961,7 +961,8 @@ function recurLabel(kind, spec) {
 
 
 const escHtml = (s) => String(s ?? '')
-  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
 const listLabel = (name) => (name || 'default') === 'default' ? 'Обычный' : name;
 async function toggleCheckTemplate(li) {
@@ -2283,10 +2284,10 @@ async function _bioProbe() {
 }
 
 const _VAULT_SESS_KEY = 'vault_sess_v1';
-const _VAULT_SESS_TTL = 86400000;   // сутки
+const _VAULT_SESS_TTL = 7200000;   // 2 часа
 
 async function _vaultSaveSession(rawKey) {
-  // Храним производный ключ, а не мастер-пароль. Живёт сутки
+  // Храним производный ключ, а не мастер-пароль. Живёт 2 часа
   // или до ручной блокировки. Очищается при закрытии приложения,
   // если браузер сбросит sessionStorage.
   try {
@@ -2442,7 +2443,8 @@ function renderVault() {
         + ' oncontextmenu="event.preventDefault();vaultEditPrompt(' + it.id + ');return false;">'
         + '<div style="display:flex;align-items:flex-start;gap:8px;min-width:0;">'
         + '<div class="vault-title" style="flex:1;cursor:pointer;" title="Тап - копировать"'
-        + ' onclick="copyNoteText(' + JSON.stringify(String(it.title || '')).replace(/"/g, '&quot;') + ')">'
+        + ' data-full="' + escHtml(String(it.title || '')) + '"'
+        + ' onclick="copyNoteText(this.dataset.full)">'
         + (idx + 1) + '. ' + escHtml(_vaultShortTitle(it.title)) + '</div>'
         + '<button class="icon-btn" style="flex:0 0 auto;" onclick="vaultShow(' + it.id + ')" title="Показать">👁</button>'
         + '<button class="icon-btn del" style="flex:0 0 auto;" onclick="vaultDel(' + it.id + ')" title="Удалить">'
