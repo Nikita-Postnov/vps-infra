@@ -1044,12 +1044,68 @@ async function dupCheck(li) {
     if (typeof toast === 'function') toast('\u041e\u0448\u0438\u0431\u043a\u0430');
   }
 }
+
+// ── Офлайн-кэш ────────────────────────────────────────────────────
+// Ответы GET /api/* складываются в localStorage. При обрыве сети
+// отдаём последнюю копию и показываем плашку с временем снимка.
+// Пароли не кэшируются: они и так шифрованные, лишние копии не нужны.
+const _CACHE_PREFIX = 'mc_v1:';
+
+function _cacheSet(url, data) {
+  try {
+    localStorage.setItem(_CACHE_PREFIX + url,
+      JSON.stringify({ t: Date.now(), d: data }));
+  } catch (e) {}
+}
+
+function _cacheGet(url) {
+  try {
+    const raw = localStorage.getItem(_CACHE_PREFIX + url);
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch (e) { return null; }
+}
+
+function _offlineBar(ts) {
+  let bar = document.getElementById('offline-bar');
+  if (!ts) { if (bar) bar.remove(); return; }
+  const hhmm = new Date(ts).toLocaleTimeString('ru-RU',
+    { hour: '2-digit', minute: '2-digit' });
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'offline-bar';
+    bar.style.cssText = 'position:sticky;top:0;z-index:50;padding:6px 12px;'
+      + 'background:rgba(241,196,15,0.15);color:#f1c40f;font-size:12px;'
+      + 'text-align:center;border-radius:8px;margin-bottom:8px;';
+    const host = document.querySelector('.tabs') || document.body;
+    host.parentNode.insertBefore(bar, host.nextSibling);
+  }
+  bar.textContent = 'Нет связи — данные от ' + hhmm;
+}
+
+async function _cachedJson(url) {
+  if (url.indexOf('/api/vault') === 0) {
+    const r = await fetch(url);
+    return await r.json();
+  }
+  try {
+    const r = await fetch(url);
+    const d = await r.json();
+    _cacheSet(url, d);
+    _offlineBar(null);
+    return d;
+  } catch (e) {
+    const c = _cacheGet(url);
+    if (c) { _offlineBar(c.t); return c.d; }
+    throw e;
+  }
+}
+
 async function loadChecks() {
   const el = document.getElementById('checks-list');
   el.innerHTML = '<div class="loading">Загрузка...</div>';
   try {
-    const res = await fetch('/api/checks');
-    const lists = await res.json();
+    const lists = await _cachedJson('/api/checks');
     window._checksCache = Array.isArray(lists) ? lists : [];
     document.getElementById('checks-count').textContent = window._checksCache.length || '';
     const bar = '<div class="rem-toolbar" style="display:flex;gap:6px;margin-bottom:10px;">'
@@ -1971,8 +2027,7 @@ async function loadShop() {
   _keepScroll('shop-list');
   if (!box.querySelector('.shop-item')) box.innerHTML = '<div class="loading">Загрузка...</div>';
   try {
-    var r = await fetch('/api/shop');
-    var d = await r.json();
+    var d = await _cachedJson('/api/shop');
     var items = d.items || [];
 
     var cnt = document.getElementById('shop-count');
@@ -2857,8 +2912,7 @@ async function loadToday() {
   if (!box) return;
   if (!box.querySelector('.today-sec')) box.innerHTML = '<div class="loading">Загрузка...</div>';
   try {
-    var r = await fetch('/api/today');
-    var d = await r.json();
+    var d = await _cachedJson('/api/today');
     box.innerHTML = _renderToday(d);
     _updateTodayBadge(d);
   } catch (e) {
@@ -3375,8 +3429,7 @@ async function loadReminders() {
   _keepScroll('reminders-list');
   if (!el.querySelector('.card')) el.innerHTML = '<div class="loading">Загрузка...</div>';
   try {
-    const res = await fetch('/api/reminders');
-    const data = await res.json();
+    const data = await _cachedJson('/api/reminders');
     let items = data.items || [];
     // ДР вынесены в отдельную вкладку 🎂 — здесь их не показываем
     items = items.filter(r => !isBirthdayReminder(r.text));
@@ -3653,8 +3706,7 @@ async function loadBirthdays() {
   _keepScroll('birthdays-list');
   if (!el.querySelector('.card')) el.innerHTML = '<div class="loading">Загрузка...</div>';
   try {
-    const res = await fetch('/api/birthdays');
-    const data = await res.json();
+    const data = await _cachedJson('/api/birthdays');
     _bdayCache = Array.isArray(data) ? data : [];
     document.getElementById('birthdays-count').textContent =
       _bdayCache.length ? _bdayCache.length : '';
@@ -3857,8 +3909,7 @@ async function loadNotes() {
   _keepScroll('notes-list');
   if (!el.querySelector('.card')) el.innerHTML = '<div class="loading">Загрузка...</div>';
   try {
-    const res = await fetch('/api/notes');
-    const data = await res.json();
+    const data = await _cachedJson('/api/notes');
     const notes = Array.isArray(data) ? data : (data.notes || []);
     document.getElementById('notes-count').textContent =
       notes.length ? notes.length : '';
@@ -4211,8 +4262,7 @@ async function loadTodos() {
   _keepScroll('todos-list');
   if (!el.querySelector('.card')) el.innerHTML = '<div class="loading">Загрузка...</div>';
   try {
-    const res = await fetch('/api/todos');
-    const data = await res.json();
+    const data = await _cachedJson('/api/todos');
     const todos = Array.isArray(data) ? data : (data.todos || []);
     document.getElementById('todos-count').textContent =
       todos.length ? todos.length : '';
@@ -4313,8 +4363,7 @@ if (typeof _bindSelHandlers === 'function') _bindSelHandlers();
 let _placesCacheGlobal = [];
 async function loadPlaces() {
   try {
-    const res = await fetch("/api/places");
-    _placesCacheGlobal = await res.json();
+    _placesCacheGlobal = await _cachedJson('/api/places');
     const select = document.getElementById("rem-place-select");
     if (!select) return;
     select.innerHTML = '<option value="">— выбрать —</option>';
@@ -4371,8 +4420,7 @@ async function loadCalendar() {
   grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:20px;color:#999">Загрузка...</div>';
   document.getElementById('cal-events').innerHTML = '';
   try {
-    const r = await fetch('/api/calendar/' + calYear + '/' + calMonth);
-    calData = await r.json();
+    calData = await _cachedJson('/api/calendar/' + calYear + '/' + calMonth);
     renderCalGrid();
   } catch (e) {
     grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:#f66">Ошибка: ' + e + '</div>';
