@@ -26,6 +26,7 @@ echo "[$(date)] Backup telegram_bot..."
 tar czf "/root/telegram_bot_backup_${TIMESTAMP}.tar.gz" \
     --exclude='venv' --exclude='__pycache__' --exclude='*.pyc' \
     --exclude='vault.db' --exclude='vault.db-*' \
+    --exclude='*.session' --exclude='*.session-journal' \
     -C /root telegram_bot
 
 # VK-бот
