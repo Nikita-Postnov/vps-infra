@@ -2584,7 +2584,14 @@ function renderVault(keepFocus) {
   if (!_vaultItems.length) {
     html += '<div class="empty">Пусто</div>';
   } else {
-    _vaultItems.forEach(function (it, idx) {
+    // seq считается по возрастанию id - так же, как _seq_items в боте,
+    // чтобы /vault N и номер в списке указывали на одну запись.
+    // Рисуем в обратном порядке: свежие сверху.
+    const _asc = _vaultItems.slice().sort(function (a, b) { return a.id - b.id; });
+    const _seqOf = {};
+    _asc.forEach(function (x, i) { _seqOf[x.id] = i + 1; });
+    const _sorted = _asc.slice().reverse();
+    _sorted.forEach(function (it, idx) {
       const _m = _vaultMatch(it);
       if (!_m.hit) return;
       _shown++;
@@ -2602,8 +2609,9 @@ function renderVault(keepFocus) {
         + '<div class="vault-title" style="flex:1;cursor:pointer;" title="Тап - копировать"'
         + ' data-full="' + escHtml(String(it.title || '')) + '"'
         + ' onclick="copyNoteText(this.dataset.full)">'
-        + (idx + 1) + '. ' + escHtml(_vaultShortTitle(it.title)) + '</div>'
+        + (_seqOf[it.id] || (idx + 1)) + '. ' + escHtml(_vaultShortTitle(it.title)) + '</div>'
         + _badge
+        + '<button class="icon-btn" style="flex:0 0 auto;" onclick="vaultEditPrompt(' + it.id + ')" title="Изменить">✏️</button>'
         + '<button class="icon-btn" style="flex:0 0 auto;" onclick="vaultShow(' + it.id + ')" title="Показать">👁</button>'
         + '<button class="icon-btn del" style="flex:0 0 auto;" onclick="vaultDel(' + it.id + ')" title="Удалить">'
         + _icon('trash') + '</button></div>'
