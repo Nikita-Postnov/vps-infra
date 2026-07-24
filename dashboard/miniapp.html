@@ -774,6 +774,23 @@ const tg = window.Telegram?.WebApp;
       t.style.height = '';
     }
   }
+  // Клавиатуру ловим по высоте вьюпорта: focusout не срабатывает,
+  // когда пользователь просто сворачивает клавиатуру, оставляя фокус в поле.
+  if (window.visualViewport) {
+    var _vvBase = window.visualViewport.height;
+    window.visualViewport.addEventListener('resize', function () {
+      var h = window.visualViewport.height;
+      var kbOpen = (_vvBase - h) > 120;
+      setKb(kbOpen);
+      var act = document.activeElement;
+      if (act && act.tagName === 'TEXTAREA') {
+        if (kbOpen) _shrinkField(act);
+        else _restoreField(act);
+      }
+      if (kbOpen === false) _vvBase = Math.max(_vvBase, h);
+    });
+  }
+
   document.addEventListener('focusin', function (e) {
     var t = e.target;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) {
