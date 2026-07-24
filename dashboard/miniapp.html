@@ -2553,6 +2553,7 @@ async function vaultUnlock() {
 }
 
 async function vaultReload() {
+  _keepScroll('vault-list');
   try {
     const r = await fetch('/api/vault/items');
     _vaultItems = await r.json();
@@ -3020,6 +3021,11 @@ function renderVault(keepFocus) {
   html += '<div class="vault-warn">Расшифровка происходит на устройстве. '
     + 'Ключ пропадёт, когда закроешь приложение.</div>';
   el.innerHTML = html;
+  if (_vaultScrollY > 0) {
+    const _y = _vaultScrollY;
+    _vaultScrollY = 0;
+    setTimeout(function () { window.scrollTo(0, _y); }, 30);
+  }
   if (keepFocus) {
     const q = document.getElementById('vault-q');
     if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
@@ -3076,6 +3082,7 @@ async function vaultShow(id) {
 // Храним строки через " | ": первая — логин, вторая — пароль,
 // дальше произвольные поля. Формат совместим со старыми записями.
 let _vfExtra = 0;
+let _vaultScrollY = 0;
 
 function _vfRow(val) {
   _vfExtra++;
@@ -3123,6 +3130,7 @@ function vfAddField() {
 
 function vaultForm(id) {
   if (!_vaultKey) { toast('Сначала разблокируй'); return; }
+  _vaultScrollY = window.scrollY || 0;
   _vfExtra = 0;
   const el = document.getElementById('vault-list');
   const it = id ? _vaultItems.find(function (x) { return x.id === id; }) : null;
@@ -5865,6 +5873,24 @@ function closeRecurringModalToOnce() {
   }
 }
 
+</script>
+<button id="scroll-top" onclick="window.scrollTo({top:0,behavior:'smooth'})"
+  style="display:none;position:fixed;right:14px;bottom:76px;z-index:200;
+  width:44px;height:44px;border-radius:50%;border:none;cursor:pointer;
+  background:var(--btn);color:#fff;font-size:20px;line-height:1;
+  box-shadow:0 2px 10px rgba(0,0,0,0.4);">↑</button>
+<script>
+// Кнопка подъёма наверх: появляется, когда прокрутили больше экрана.
+(function () {
+  var btn = document.getElementById('scroll-top');
+  if (btn === null) return;
+  function upd() {
+    var y = window.scrollY || document.documentElement.scrollTop || 0;
+    btn.style.display = y > 300 ? 'block' : 'none';
+  }
+  window.addEventListener('scroll', upd, { passive: true });
+  upd();
+})();
 </script>
 </body>
 </html>
