@@ -2566,6 +2566,45 @@ let _vaultSearchCache = null;
 let _vaultQuery = '';
 let _vaultSearchTimer = null;
 
+// \u2500\u2500 \u041c\u0430\u0441\u0441\u043e\u0432\u043e\u0435 \u0443\u0434\u0430\u043b\u0435\u043d\u0438\u0435 \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
+let _vaultSelMode = false;
+const _vaultSel = new Set();
+
+function vaultToggleSelMode() {
+  _vaultSelMode = (_vaultSelMode === false);
+  _vaultSel.clear();
+  renderVault();
+}
+
+function vaultSelToggle(id) {
+  if (_vaultSel.has(id)) _vaultSel.delete(id);
+  else _vaultSel.add(id);
+  renderVault();
+}
+
+async function vaultDelSelected() {
+  const ids = Array.from(_vaultSel);
+  if (ids.length === 0) return;
+  if (confirm('\u0423\u0434\u0430\u043b\u0438\u0442\u044c \u0437\u0430\u043f\u0438\u0441\u0435\u0439: ' + ids.length + '?') === false) return;
+  const el = document.getElementById('vault-list');
+  let done = 0, failed = 0;
+  for (const id of ids) {
+    el.innerHTML = '<div class="loading">\u0423\u0434\u0430\u043b\u0435\u043d\u0438\u0435 ' + done + '/' + ids.length + '...</div>';
+    try {
+      const r = await fetch('/api/vault/item/' + id, { method: 'DELETE' });
+      const d = await r.json();
+      if (d.ok) done++; else failed++;
+    } catch (e) { failed++; }
+  }
+  _vaultSelMode = false;
+  _vaultSel.clear();
+  _vaultDropSearchCache();
+  await vaultReload();
+  toast(failed
+    ? ('\u0423\u0434\u0430\u043b\u0435\u043d\u043e ' + done + ', \u043e\u0448\u0438\u0431\u043e\u043a ' + failed)
+    : ('\u0423\u0434\u0430\u043b\u0435\u043d\u043e ' + done));
+}
+
 function _vaultDropSearchCache() {
   _vaultSearchCache = null;
   _vaultQuery = '';
@@ -2905,6 +2944,9 @@ function renderVault(keepFocus) {
     + 'background:var(--secondary);cursor:pointer;" onclick="vaultImportPrompt()"'
     + ' title="Импорт из файла">⤓</button>'
     + '<button class="icon-btn" style="padding:10px 14px;border-radius:9px;'
+    + 'background:var(--secondary);cursor:pointer;" onclick="vaultToggleSelMode()" title="Выбрать несколько">'
+    + '\u2611</button>'
+    + '<button class="icon-btn" style="padding:10px 14px;border-radius:9px;'
     + 'background:var(--secondary);cursor:pointer;" onclick="vaultRecoveryPrompt()" title="Ключ восстановления">'
     + '🆘</button>'
     + '<button class="icon-btn" style="padding:10px 14px;border-radius:9px;'
@@ -2913,6 +2955,14 @@ function renderVault(keepFocus) {
     + '<button class="icon-btn" style="padding:10px 14px;border-radius:9px;'
     + 'background:var(--secondary);cursor:pointer;" onclick="vaultLock()" title="Заблокировать">'
     + '🔒</button></div>';
+  if (_vaultSelMode) {
+    html += '<div style="display:flex;gap:7px;margin-bottom:10px;align-items:center;">'
+      + '<span style="flex:1;font-size:13px;opacity:.7;">\u0412\u044b\u0431\u0440\u0430\u043d\u043e: ' + _vaultSel.size + '</span>'
+      + '<button class="icon-btn del" style="padding:8px 14px;border-radius:8px;width:auto;" '
+      + 'onclick="vaultDelSelected()">\u0423\u0434\u0430\u043b\u0438\u0442\u044c</button>'
+      + '<button class="icon-btn" style="padding:8px 14px;border-radius:8px;width:auto;'
+      + 'background:var(--secondary);" onclick="vaultToggleSelMode()">\u041e\u0442\u043c\u0435\u043d\u0430</button></div>';
+  }
   html += '<input id="vault-q" type="search" autocomplete="off" autocorrect="off"'
     + ' spellcheck="false" placeholder="Поиск: название, логин, пароль"'
     + ' value="' + escHtml(_vaultQuery) + '"'
@@ -2945,6 +2995,11 @@ function renderVault(keepFocus) {
         + ' ontouchend="_vaultPressEnd()" ontouchmove="_vaultPressEnd()"'
         + ' oncontextmenu="event.preventDefault();vaultEditPrompt(' + it.id + ');return false;">'
         + '<div style="display:flex;align-items:flex-start;gap:8px;min-width:0;">'
+        + (_vaultSelMode
+            ? ('<span style="flex:0 0 auto;font-size:18px;cursor:pointer;line-height:1.3;" '
+               + 'onclick="vaultSelToggle(' + it.id + ')">'
+               + (_vaultSel.has(it.id) ? '\u2611' : '\u2610') + '</span>')
+            : '')
         + '<div class="vault-title" style="flex:1;cursor:pointer;" title="Тап - копировать"'
         + ' data-full="' + escHtml(String(it.title || '')) + '"'
         + ' onclick="copyNoteText(this.dataset.full)">'
