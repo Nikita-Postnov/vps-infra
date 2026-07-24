@@ -3036,10 +3036,10 @@ async function vaultShow(id) {
     const text = await _vaultDecrypt(_vaultKey, _b64ToBytes(it.nonce), _b64ToBytes(it.blob));
     var _parts = String(text).split('|').map(function (x) { return x.trim(); });
     var _btn = function (label, val) {
-      return '<button class="icon-btn" style="margin-top:8px;margin-right:6px;'
-        + 'padding:7px 14px;border-radius:7px;background:var(--secondary);'
-        + 'cursor:pointer;font-size:13px;display:inline-flex;align-items:center;'
-        + 'gap:5px;width:auto;white-space:nowrap;line-height:1;"'
+      return '<button class="icon-btn" style="margin:0;'
+        + 'padding:5px 9px;border-radius:6px;background:var(--secondary);'
+        + 'cursor:pointer;font-size:12px;display:inline-flex;align-items:center;'
+        + 'gap:4px;width:auto;white-space:nowrap;line-height:1.1;"'
         + ' data-v="' + escHtml(String(val)) + '"'
         + ' onclick="copyNoteText(this.dataset.v)">'
         + '\u2398 ' + label + '</button>';
@@ -3048,7 +3048,7 @@ async function vaultShow(id) {
     // На кнопке значение, а не подпись: тело записи всё равно открыто,
     // а так видно, что именно копируешь.
     var _lbl = function (v) {
-      return v.length > 14 ? v.slice(0, 14) + '…' : v;
+      return v.length > 8 ? v.slice(0, 8) + '…' : v;
     };
     if (_parts.length >= 2) {
       if (_parts[0].length) _btns += _btn(_lbl(_parts[0]), _parts[0]);
@@ -3060,12 +3060,13 @@ async function vaultShow(id) {
     // чтобы отличать их друг от друга.
     _parts.slice(2).forEach(function (v, i) {
       if (v.length === 0) return;
-      var lbl = v.length > 14 ? v.slice(0, 14) + '…' : v;
+      var lbl = v.length > 8 ? v.slice(0, 8) + '…' : v;
       _btns += _btn(lbl, v);
     });
     _btns += _btn('Всё', text);
     box.innerHTML = '<div class="vault-body">' + escHtml(text) + '</div>'
-      + '<div style="display:flex;flex-wrap:wrap;">' + _btns + '</div>';
+      + '<div style="display:flex;flex-wrap:wrap;line-height:1;gap:4px;margin-top:6px;">'
+      + _btns + '</div>';
   } catch (e) {
     box.innerHTML = '<div class="vault-body" style="color:#e74c3c;">Не удалось расшифровать</div>';
   }
@@ -3081,12 +3082,30 @@ function _vfRow(val) {
   const id = 'vf-x' + _vfExtra;
   return '<div class="vf-row" id="' + id + '-row" style="display:flex;gap:6px;margin-bottom:8px;">'
     + '<input id="' + id + '" placeholder="Доп. поле" value="' + escHtml(val || '') + '" style="flex:1;">'
+    + '<button class="icon-btn" style="flex:0 0 auto;padding:0 12px;" '
+    + 'onclick="vfGenInto(\'' + id + '\')" title="Сгенерировать">🎲</button>'
     + '<button class="icon-btn del" style="flex:0 0 auto;" '
     + 'onclick="document.getElementById(\'' + id + '-row\').remove()">×</button></div>';
 }
 
 // Генератор: 20 символов из букв обоих регистров, цифр и спецсимволов.
 // Похожие знаки (0/O, 1/l/I) исключены, чтобы пароль можно было прочесть.
+// Генерация в произвольное поле по id.
+function vfGenInto(elId) {
+  const el = document.getElementById(elId);
+  if (el === null) return;
+  el.value = _genPassStr();
+  if (typeof toast === 'function') toast('Сгенерирован');
+}
+
+function _genPassStr() {
+  const AB = 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789!@#$%^&*-_=+';
+  const r = crypto.getRandomValues(new Uint8Array(20));
+  let out = '';
+  for (let i = 0; i < 20; i++) out += AB[r[i] % AB.length];
+  return out;
+}
+
 function vfGenPass() {
   const AB = 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789!@#$%^&*-_=+';
   const r = crypto.getRandomValues(new Uint8Array(20));
