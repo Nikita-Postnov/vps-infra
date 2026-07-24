@@ -12,3 +12,4 @@
 */2 * * * * /usr/bin/python3 /root/vps-infra/scripts/proxy_failover.py >> /var/log/proxy_failover.log 2>&1
 0 8 * * * cd /root/telegram_bot && proxychains4 -q /usr/bin/python3 doctor_cron.py >> /var/log/doctor_cron.log 2>&1
 0 4 * * 0 /root/backup_verify.sh >> /var/log/backup_verify.log 2>&1
+0 5 * * 0 /root/offsite_backup.sh >> /var/log/offsite_backup.log 2>&1

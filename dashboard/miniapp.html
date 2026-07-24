@@ -2656,7 +2656,7 @@ function renderVault(keepFocus) {
   const el = document.getElementById('vault-list');
   let html = '<div style="display:flex;gap:7px;margin-bottom:12px;">'
     + '<button class="btn-primary" style="flex:1;padding:10px;border-radius:9px;cursor:pointer;"'
-    + ' onclick="vaultAddPrompt()">+ Добавить</button>'
+    + ' onclick="vaultForm(0)">+ Добавить</button>'
     + '<button class="icon-btn" style="padding:10px 14px;border-radius:9px;'
     + 'background:var(--secondary);cursor:pointer;" onclick="vaultImportPrompt()"'
     + ' title="Импорт из файла">⤓</button>'
@@ -2703,7 +2703,7 @@ function renderVault(keepFocus) {
         + ' onclick="copyNoteText(this.dataset.full)">'
         + (_seqOf[it.id] || (idx + 1)) + '. ' + escHtml(_vaultShortTitle(it.title)) + '</div>'
         + _badge
-        + '<button class="icon-btn" style="flex:0 0 auto;" onclick="vaultEditPrompt(' + it.id + ')" title="Изменить">✏️</button>'
+        + '<button class="icon-btn" style="flex:0 0 auto;" onclick="vaultForm(' + it.id + ')" title="Изменить">✏️</button>'
         + '<button class="icon-btn" style="flex:0 0 auto;" onclick="vaultShow(' + it.id + ')" title="Показать">👁</button>'
         + '<button class="icon-btn del" style="flex:0 0 auto;" onclick="vaultDel(' + it.id + ')" title="Удалить">'
         + _icon('trash') + '</button></div>'
@@ -2745,11 +2745,114 @@ async function vaultShow(id) {
     } else {
       _btns += _btn('Пароль', _parts[0]);
     }
+    // Кнопки для произвольных полей: показываем начало значения,
+    // чтобы отличать их друг от друга.
+    _parts.slice(2).forEach(function (v, i) {
+      if (v.length === 0) return;
+      var lbl = v.length > 14 ? v.slice(0, 14) + '…' : v;
+      _btns += _btn(lbl, v);
+    });
     _btns += _btn('Всё', text);
     box.innerHTML = '<div class="vault-body">' + escHtml(text) + '</div>'
       + '<div style="display:flex;flex-wrap:wrap;">' + _btns + '</div>';
   } catch (e) {
     box.innerHTML = '<div class="vault-body" style="color:#e74c3c;">Не удалось расшифровать</div>';
+  }
+}
+
+// ── Форма записи ────────────────────────────────
+// Храним строки через " | ": первая — логин, вторая — пароль,
+// дальше произвольные поля. Формат совместим со старыми записями.
+let _vfExtra = 0;
+
+function _vfRow(val) {
+  _vfExtra++;
+  const id = 'vf-x' + _vfExtra;
+  return '<div class="vf-row" id="' + id + '-row" style="display:flex;gap:6px;margin-bottom:8px;">'
+    + '<input id="' + id + '" placeholder="Доп. поле" value="' + escHtml(val || '') + '" style="flex:1;">'
+    + '<button class="icon-btn del" style="flex:0 0 auto;" '
+    + 'onclick="document.getElementById(\'' + id + '-row\').remove()">×</button></div>';
+}
+
+function vfAddField() {
+  const box = document.getElementById('vf-extra');
+  if (box) box.insertAdjacentHTML('beforeend', _vfRow(''));
+}
+
+function vaultForm(id) {
+  if (!_vaultKey) { toast('Сначала разблокируй'); return; }
+  _vfExtra = 0;
+  const el = document.getElementById('vault-list');
+  const it = id ? _vaultItems.find(function (x) { return x.id === id; }) : null;
+  const inp = function (i, ph, v) {
+    return '<input id="' + i + '" placeholder="' + ph + '" value="' + escHtml(v || '') + '" '
+      + 'style="width:100%;margin-bottom:8px;box-sizing:border-box;">';
+  };
+  el.innerHTML = '<div style="padding:4px 0;">'
+    + '<div style="font-size:15px;font-weight:600;margin-bottom:12px;">'
+    + (id ? 'Изменить запись' : 'Новая запись') + '</div>'
+    + inp('vf-title', 'Название', it ? it.title : '')
+    + inp('vf-login', 'Логин', '')
+    + inp('vf-pass', 'Пароль', '')
+    + '<div id="vf-extra"></div>'
+    + '<button class="icon-btn" style="width:100%;padding:9px;margin-bottom:10px;'
+    + 'border-radius:8px;background:var(--secondary);cursor:pointer;" '
+    + 'onclick="vfAddField()">+ поле</button>'
+    + '<button class="btn-primary" style="width:100%;padding:11px;border-radius:9px;'
+    + 'cursor:pointer;margin-bottom:8px;" onclick="vfSave(' + (id || 0) + ')">Сохранить</button>'
+    + '<button class="icon-btn" style="width:100%;padding:11px;border-radius:9px;'
+    + 'background:var(--secondary);cursor:pointer;" onclick="renderVault()">Отмена</button>'
+    + '</div>';
+  if (it) {
+    _vaultDecrypt(_vaultKey, _b64ToBytes(it.nonce), _b64ToBytes(it.blob))
+      .then(function (txt) {
+        const p = String(txt).split('|').map(function (x) { return x.trim(); });
+        const lg = document.getElementById('vf-login');
+        const pw = document.getElementById('vf-pass');
+        if (p.length >= 2) { lg.value = p[0]; pw.value = p[1]; }
+        else { pw.value = p[0] || ''; }
+        const box = document.getElementById('vf-extra');
+        p.slice(2).forEach(function (v) {
+          if (box) box.insertAdjacentHTML('beforeend', _vfRow(v));
+        });
+      })
+      .catch(function () { toast('Не удалось расшифровать'); renderVault(); });
+  }
+  setTimeout(function () {
+    const t = document.getElementById('vf-title');
+    if (t && !id) t.focus();
+  }, 100);
+}
+
+async function vfSave(id) {
+  const title = (document.getElementById('vf-title') || {}).value || '';
+  const login = (document.getElementById('vf-login') || {}).value || '';
+  const pass = (document.getElementById('vf-pass') || {}).value || '';
+  if (!title.trim()) { toast('Нужно название'); return; }
+  if (!pass) { toast('Нужен пароль'); return; }
+  const extra = [];
+  const box = document.getElementById('vf-extra');
+  if (box) {
+    box.querySelectorAll('input').forEach(function (i) {
+      const v = (i.value || '').trim();
+      if (v) extra.push(v);
+    });
+  }
+  const payload = [login.trim(), pass].concat(extra).join(' | ');
+  try {
+    const enc = await _vaultEncrypt(_vaultKey, payload);
+    const body = JSON.stringify({ title: title.trim(), nonce: enc.nonce, blob: enc.blob });
+    const r = id
+      ? await fetch('/api/vault/item/' + id, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: body })
+      : await fetch('/api/vault/item', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body });
+    const d = await r.json();
+    if (d.ok) {
+      toast('Сохранено');
+      _vaultDropSearchCache();
+      await vaultReload();
+    } else toast('Ошибка сохранения');
+  } catch (e) {
+    toast('Ошибка шифрования');
   }
 }
 
