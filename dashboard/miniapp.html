@@ -2193,6 +2193,25 @@ async function _deriveVaultKey(password, saltBytes, iters) {
     ['encrypt', 'decrypt']);
 }
 
+// Распаковка DEK: внешний ключ снимает обёртку,
+// внутри — 32 байта ключа данных.
+async function _unwrapDek(outerKey, wrappedB64) {
+  const w = _b64ToBytes(wrappedB64);
+  const raw = await crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv: w.slice(0, 12) }, outerKey, w.slice(12));
+  return crypto.subtle.importKey(
+    'raw', raw, { name: 'AES-GCM' }, true, ['encrypt', 'decrypt']);
+}
+
+// Упаковка DEK под внешний ключ.
+async function _wrapDek(outerKey, dek) {
+  const raw = await crypto.subtle.exportKey('raw', dek);
+  const nonce = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv: nonce }, outerKey, raw);
+  return _bytesToB64(_concatBytes(nonce, new Uint8Array(ct)));
+}
+
 async function _vaultDecrypt(key, nonceBytes, blobBytes) {
   const plain = await crypto.subtle.decrypt(
     { name: 'AES-GCM', iv: nonceBytes }, key, blobBytes);
@@ -2450,6 +2469,10 @@ function renderVaultLock(errMsg) {
     + 'border-radius:9px;cursor:pointer;" onclick="vaultUnlock()">Открыть</button>'
     + (errMsg ? '<div style="color:#e74c3c;font-size:13px;margin-top:10px;">'
         + escHtml(errMsg) + '</div>' : '')
+    + ((_vaultMeta && _vaultMeta.dek_recovery)
+        ? '<div style="margin-top:14px;"><a href="#" style="color:var(--link);font-size:13px;" '
+          + 'onclick="event.preventDefault();vaultRecoverLogin()">\u0417\u0430\u0431\u044b\u043b \u043c\u0430\u0441\u0442\u0435\u0440-\u043f\u0430\u0440\u043e\u043b\u044c?</a></div>'
+        : '')
     + hint
     + '<div class="vault-warn" style="margin-top:20px;">Пароль не отправляется на сервер: '
     + 'записи расшифровываются здесь, на устройстве.</div></div>';
@@ -2457,6 +2480,51 @@ function renderVaultLock(errMsg) {
     const i = document.getElementById('vault-pw');
     if (i) i.focus();
   }, 100);
+}
+
+function vaultRecoverLogin(errMsg) {
+  const el = document.getElementById('vault-list');
+  el.innerHTML = '<div class="vault-lock">'
+    + '<div style="font-size:40px;margin-bottom:6px;">\uD83C\uDD98</div>'
+    + '<div style="opacity:.7;font-size:14px;">\u041a\u043b\u044e\u0447 \u0432\u043e\u0441\u0441\u0442\u0430\u043d\u043e\u0432\u043b\u0435\u043d\u0438\u044f</div>'
+    + '<input id="vault-rk" placeholder="XXXXXXXX-XXXXXXXX-..." autocomplete="off" '
+    + 'autocapitalize="characters" spellcheck="false" '
+    + 'onkeydown="if(event.key===\'Enter\')vaultRecoverRun()">'
+    + '<button class="btn-primary" style="width:100%;max-width:320px;padding:11px;'
+    + 'border-radius:9px;cursor:pointer;" onclick="vaultRecoverRun()">\u0412\u043e\u0439\u0442\u0438</button>'
+    + '<button class="icon-btn" style="width:100%;max-width:320px;padding:11px;'
+    + 'margin-top:8px;border-radius:9px;background:var(--secondary);cursor:pointer;" '
+    + 'onclick="renderVaultLock()">\u041d\u0430\u0437\u0430\u0434</button>'
+    + (errMsg ? '<div style="color:#e74c3c;font-size:13px;margin-top:10px;">'
+        + escHtml(errMsg) + '</div>' : '')
+    + '<div class="vault-warn" style="margin-top:20px;">\u041f\u043e\u0441\u043b\u0435 \u0432\u0445\u043e\u0434\u0430 \u0441\u0440\u0430\u0437\u0443 '
+    + '\u0437\u0430\u0434\u0430\u0439 \u043d\u043e\u0432\u044b\u0439 \u043c\u0430\u0441\u0442\u0435\u0440-\u043f\u0430\u0440\u043e\u043b\u044c.</div></div>';
+  setTimeout(function () {
+    const i = document.getElementById('vault-rk');
+    if (i) i.focus();
+  }, 100);
+}
+
+async function vaultRecoverRun() {
+  const inp = document.getElementById('vault-rk');
+  if (!inp || !inp.value.trim()) return;
+  const rk = inp.value.trim().toUpperCase();
+  inp.value = '';
+  const el = document.getElementById('vault-list');
+  el.innerHTML = '<div class="loading">\u041f\u0440\u043e\u0432\u0435\u0440\u043a\u0430...</div>';
+  try {
+    const rKey = await _deriveVaultKey(
+      rk, _b64ToBytes(_vaultMeta.salt_recovery), _vaultMeta.iters);
+    const dek = await _unwrapDek(rKey, _vaultMeta.dek_recovery);
+    _vaultKey = dek;
+    _vaultDropSearchCache();
+    await _vaultSaveSession(dek);
+    await vaultReload();
+    toast('\u0412\u0445\u043e\u0434 \u0432\u044b\u043f\u043e\u043b\u043d\u0435\u043d');
+    setTimeout(function () { vaultRekeyPrompt(); }, 500);
+  } catch (e) {
+    vaultRecoverLogin('\u041a\u043b\u044e\u0447 \u043d\u0435 \u043f\u043e\u0434\u0445\u043e\u0434\u0438\u0442');
+  }
 }
 
 async function vaultUnlock() {
@@ -2473,7 +2541,10 @@ async function vaultUnlock() {
     const chk = _b64ToBytes(_vaultMeta.check);
     const ok = await _vaultDecrypt(key, chk.slice(0, 12), chk.slice(12));
     if (ok !== 'vault-ok') throw new Error('bad');
-    _vaultKey = key;
+    // Формат 2: ключ из пароля открывает не записи, а DEK.
+    _vaultKey = (_vaultMeta.fmt === 2 && _vaultMeta.dek_master)
+      ? await _unwrapDek(key, _vaultMeta.dek_master)
+      : key;
     await _vaultSaveSession(key);
     await vaultReload();
   } catch (e) {
@@ -2575,6 +2646,137 @@ function _concatBytes(a, b) {
   return out;
 }
 
+// \u2500\u2500 \u0412\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u0435 \u0432\u043e\u0441\u0441\u0442\u0430\u043d\u043e\u0432\u043b\u0435\u043d\u0438\u044f (\u0444\u043e\u0440\u043c\u0430\u0442 2) \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
+// \u0417\u0430\u043f\u0438\u0441\u0438 \u043f\u0435\u0440\u0435\u0448\u0438\u0444\u0440\u043e\u0432\u044b\u0432\u0430\u044e\u0442\u0441\u044f \u0441\u043b\u0443\u0447\u0430\u0439\u043d\u044b\u043c DEK. \u0421\u0430\u043c DEK \u0445\u0440\u0430\u043d\u0438\u0442\u0441\u044f
+// \u0434\u0432\u0430\u0436\u0434\u044b: \u043f\u043e\u0434 \u043c\u0430\u0441\u0442\u0435\u0440-\u043f\u0430\u0440\u043e\u043b\u0435\u043c \u0438 \u043f\u043e\u0434 recovery-\u0441\u0442\u0440\u043e\u043a\u043e\u0439.
+function _genRecovery() {
+  // 32 \u0441\u0438\u043c\u0432\u043e\u043b\u0430 \u0438\u0437 \u0430\u043b\u0444\u0430\u0432\u0438\u0442\u0430 \u0431\u0435\u0437 \u043f\u043e\u0445\u043e\u0436\u0438\u0445 \u0437\u043d\u0430\u043a\u043e\u0432 (0/O, 1/l/I).
+  const AB = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const r = crypto.getRandomValues(new Uint8Array(32));
+  let out = '';
+  for (let i = 0; i < 32; i++) {
+    out += AB[r[i] % AB.length];
+    if (i % 8 === 7 && i < 31) out += '-';
+  }
+  return out;
+}
+
+function vaultRecoveryPrompt() {
+  if (!_vaultKey) { toast('\u0421\u043d\u0430\u0447\u0430\u043b\u0430 \u0440\u0430\u0437\u0431\u043b\u043e\u043a\u0438\u0440\u0443\u0439'); return; }
+  const el = document.getElementById('vault-list');
+  el.innerHTML = '<div class="vault-lock">'
+    + '<div style="font-size:40px;margin-bottom:6px;">\uD83C\uDD98</div>'
+    + '<div style="opacity:.7;font-size:14px;max-width:340px;line-height:1.5;">'
+    + '\u0411\u0443\u0434\u0435\u0442 \u0441\u043e\u0437\u0434\u0430\u043d \u043a\u043b\u044e\u0447 \u0432\u043e\u0441\u0441\u0442\u0430\u043d\u043e\u0432\u043b\u0435\u043d\u0438\u044f. \u0421 \u043d\u0438\u043c \u043c\u043e\u0436\u043d\u043e \u043e\u0442\u043a\u0440\u044b\u0442\u044c \u0445\u0440\u0430\u043d\u0438\u043b\u0438\u0449\u0435, '
+    + '\u0435\u0441\u043b\u0438 \u0437\u0430\u0431\u0443\u0434\u0435\u0448\u044c \u043c\u0430\u0441\u0442\u0435\u0440-\u043f\u0430\u0440\u043e\u043b\u044c.<br><br>'
+    + '\u041a\u043b\u044e\u0447 \u043f\u043e\u043a\u0430\u0436\u0435\u0442\u0441\u044f \u043e\u0434\u0438\u043d \u0440\u0430\u0437 \u2014 \u0441\u0440\u0430\u0437\u0443 \u0441\u043e\u0445\u0440\u0430\u043d\u0438 \u0435\u0433\u043e.<br>'
+    + '\u0412\u0441\u0435 ' + _vaultItems.length + ' \u0437\u0430\u043f\u0438\u0441\u0435\u0439 \u0431\u0443\u0434\u0443\u0442 \u043f\u0435\u0440\u0435\u0448\u0438\u0444\u0440\u043e\u0432\u0430\u043d\u044b.</div>'
+    + '<button class="btn-primary" style="width:100%;max-width:320px;padding:11px;'
+    + 'border-radius:9px;cursor:pointer;margin-top:14px;" onclick="vaultRecoveryRun()">\u041f\u0440\u043e\u0434\u043e\u043b\u0436\u0438\u0442\u044c</button>'
+    + '<button class="icon-btn" style="width:100%;max-width:320px;padding:11px;'
+    + 'margin-top:8px;border-radius:9px;background:var(--secondary);cursor:pointer;" '
+    + 'onclick="renderVault()">\u041e\u0442\u043c\u0435\u043d\u0430</button>'
+    + '<div id="vault-rc-err" style="color:#e74c3c;font-size:13px;margin-top:10px;"></div>'
+    + '</div>';
+}
+
+async function vaultRecoveryRun() {
+  const err = document.getElementById('vault-rc-err');
+  const el = document.getElementById('vault-list');
+  const pw = prompt('\u041c\u0430\u0441\u0442\u0435\u0440-\u043f\u0430\u0440\u043e\u043b\u044c \u0434\u043b\u044f \u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043d\u0438\u044f');
+  if (!pw) return;
+  el.innerHTML = '<div class="loading">\u041f\u0435\u0440\u0435\u0448\u0438\u0444\u0440\u043e\u0432\u043a\u0430 0/' + _vaultItems.length + '...</div>';
+  try {
+    // \u0441\u0432\u0435\u0440\u044f\u0435\u043c \u043f\u0430\u0440\u043e\u043b\u044c \u0441\u043e \u0441\u0442\u0430\u0440\u044b\u043c check
+    const oldKey = await _deriveVaultKey(pw, _b64ToBytes(_vaultMeta.salt), _vaultMeta.iters);
+    const chk = _b64ToBytes(_vaultMeta.check);
+    const ok = await _vaultDecrypt(oldKey, chk.slice(0, 12), chk.slice(12));
+    if (ok !== 'vault-ok') throw new Error('bad-pw');
+
+    // \u0440\u0430\u0441\u0448\u0438\u0444\u0440\u043e\u0432\u044b\u0432\u0430\u0435\u043c \u0432\u0441\u0451 \u0442\u0435\u043a\u0443\u0449\u0438\u043c \u043a\u043b\u044e\u0447\u043e\u043c
+    const plain = [];
+    for (let i = 0; i < _vaultItems.length; i++) {
+      const it = _vaultItems[i];
+      const t = await _vaultDecrypt(_vaultKey, _b64ToBytes(it.nonce), _b64ToBytes(it.blob));
+      plain.push({ id: it.id, text: t });
+      if (i % 25 === 0) {
+        el.innerHTML = '<div class="loading">\u0427\u0442\u0435\u043d\u0438\u0435 ' + i + '/' + _vaultItems.length + '...</div>';
+      }
+    }
+
+    // \u043d\u043e\u0432\u044b\u0439 DEK \u0438 recovery
+    const dek = await crypto.subtle.generateKey(
+      { name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
+    const rec = _genRecovery();
+    const newSalt = crypto.getRandomValues(new Uint8Array(16));
+    const recSalt = crypto.getRandomValues(new Uint8Array(16));
+    const mKey = await _deriveVaultKey(pw, newSalt, _vaultMeta.iters);
+    const rKey = await _deriveVaultKey(rec, recSalt, _vaultMeta.iters);
+    const dekMaster = await _wrapDek(mKey, dek);
+    const dekRecovery = await _wrapDek(rKey, dek);
+    const chkNew = await _vaultEncrypt(mKey, 'vault-ok');
+    const checkB64 = _bytesToB64(
+      _concatBytes(_b64ToBytes(chkNew.nonce), _b64ToBytes(chkNew.blob)));
+
+    // \u043f\u0435\u0440\u0435\u0448\u0438\u0444\u0440\u043e\u0432\u044b\u0432\u0430\u0435\u043c DEK'\u043e\u043c
+    const out = [];
+    for (let i = 0; i < plain.length; i++) {
+      const e = await _vaultEncrypt(dek, plain[i].text);
+      out.push({ id: plain[i].id, nonce: e.nonce, blob: e.blob });
+      if (i % 25 === 0) {
+        el.innerHTML = '<div class="loading">\u0428\u0438\u0444\u0440\u043e\u0432\u0430\u043d\u0438\u0435 ' + i + '/' + plain.length + '...</div>';
+      }
+    }
+
+    const r = await fetch('/api/vault/migrate_v2', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        salt: _bytesToB64(newSalt),
+        check: checkB64,
+        dek_master: dekMaster,
+        dek_recovery: dekRecovery,
+        salt_recovery: _bytesToB64(recSalt),
+        items: out
+      })
+    });
+    const d = await r.json();
+    if (!d || !d.ok) {
+      renderVault();
+      toast('\u041d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c: ' + ((d && d.error) || '\u043e\u0448\u0438\u0431\u043a\u0430'));
+      return;
+    }
+
+    _vaultKey = dek;
+    _vaultMeta.fmt = 2;
+    _vaultDropSearchCache();
+    await _vaultSaveSession(dek);
+
+    // \u043f\u043e\u043a\u0430\u0437\u044b\u0432\u0430\u0435\u043c \u043a\u043b\u044e\u0447 \u043e\u0434\u0438\u043d \u0440\u0430\u0437
+    el.innerHTML = '<div class="vault-lock">'
+      + '<div style="font-size:40px;margin-bottom:6px;">\uD83D\uDD11</div>'
+      + '<div style="opacity:.7;font-size:14px;">\u041a\u043b\u044e\u0447 \u0432\u043e\u0441\u0441\u0442\u0430\u043d\u043e\u0432\u043b\u0435\u043d\u0438\u044f</div>'
+      + '<div style="font-family:monospace;font-size:15px;letter-spacing:1px;'
+      + 'background:var(--secondary);padding:14px;border-radius:9px;margin:12px 0;'
+      + 'word-break:break-all;max-width:340px;" id="rc-value">' + escHtml(rec) + '</div>'
+      + '<button class="icon-btn" style="width:100%;max-width:320px;padding:10px;'
+      + 'border-radius:9px;background:var(--secondary);cursor:pointer;margin-bottom:8px;" '
+      + 'data-v="' + escHtml(rec) + '" onclick="copyNoteText(this.dataset.v)">\u2398 \u041a\u043e\u043f\u0438\u0440\u043e\u0432\u0430\u0442\u044c</button>'
+      + '<div style="color:#f1c40f;font-size:13px;max-width:340px;line-height:1.5;">'
+      + '\u0421\u043e\u0445\u0440\u0430\u043d\u0438 \u0435\u0433\u043e \u0441\u0435\u0439\u0447\u0430\u0441. \u041f\u043e\u0432\u0442\u043e\u0440\u043d\u043e \u043a\u043b\u044e\u0447 \u043d\u0435 \u043f\u043e\u043a\u0430\u0436\u0435\u0442\u0441\u044f \u2014 '
+      + '\u0435\u0433\u043e \u043d\u0435\u0442 \u043d\u0438 \u043d\u0430 \u0441\u0435\u0440\u0432\u0435\u0440\u0435, \u043d\u0438 \u0432 \u0431\u0440\u0430\u0443\u0437\u0435\u0440\u0435.</div>'
+      + '<button class="btn-primary" style="width:100%;max-width:320px;padding:11px;'
+      + 'border-radius:9px;cursor:pointer;margin-top:14px;" '
+      + 'onclick="vaultReload()">\u042f \u0441\u043e\u0445\u0440\u0430\u043d\u0438\u043b</button>'
+      + '</div>';
+  } catch (e) {
+    renderVault();
+    toast(String(e).indexOf('bad-pw') !== -1
+      ? '\u041d\u0435\u0432\u0435\u0440\u043d\u044b\u0439 \u043c\u0430\u0441\u0442\u0435\u0440-\u043f\u0430\u0440\u043e\u043b\u044c'
+      : '\u041e\u0448\u0438\u0431\u043a\u0430 \u043c\u0438\u0433\u0440\u0430\u0446\u0438\u0438');
+  }
+}
+
 function vaultRekeyPrompt() {
   if (!_vaultKey) { toast('Сначала разблокируй'); return; }
   const el = document.getElementById('vault-list');
@@ -2611,6 +2813,37 @@ async function vaultRekeyRun() {
   const el = document.getElementById('vault-list');
   el.innerHTML = '<div class="loading">Перешифровка...</div>';
   try {
+    // \u0424\u043e\u0440\u043c\u0430\u0442 2: \u0437\u0430\u043f\u0438\u0441\u0438 \u043d\u0435 \u0442\u0440\u043e\u0433\u0430\u0435\u043c \u2014 \u043c\u0435\u043d\u044f\u0435\u0442\u0441\u044f \u0442\u043e\u043b\u044c\u043a\u043e \u043e\u0431\u0451\u0440\u0442\u043a\u0430 DEK.
+    if (_vaultMeta.fmt === 2) {
+      const nSalt = crypto.getRandomValues(new Uint8Array(16));
+      const nKey = await _deriveVaultKey(p1, nSalt, _vaultMeta.iters);
+      const nDekMaster = await _wrapDek(nKey, _vaultKey);
+      const nChk = await _vaultEncrypt(nKey, 'vault-ok');
+      const nCheck = _bytesToB64(
+        _concatBytes(_b64ToBytes(nChk.nonce), _b64ToBytes(nChk.blob)));
+      const rr = await fetch('/api/vault/rewrap', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          salt: _bytesToB64(nSalt),
+          check: nCheck,
+          dek_master: nDekMaster
+        })
+      });
+      const rd = await rr.json();
+      if (!rd || !rd.ok) {
+        renderVault();
+        toast('\u041d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c: ' + ((rd && rd.error) || '\u043e\u0448\u0438\u0431\u043a\u0430'));
+        return;
+      }
+      _vaultMeta.salt = _bytesToB64(nSalt);
+      _vaultMeta.check = nCheck;
+      _vaultMeta.dek_master = nDekMaster;
+      await _vaultSaveSession(_vaultKey);
+      renderVault();
+      toast('\uD83D\uDD11 \u041f\u0430\u0440\u043e\u043b\u044c \u0438\u0437\u043c\u0435\u043d\u0451\u043d');
+      return;
+    }
     const plain = [];
     for (const it of _vaultItems) {
       const t = await _vaultDecrypt(_vaultKey, _b64ToBytes(it.nonce), _b64ToBytes(it.blob));
@@ -2660,6 +2893,9 @@ function renderVault(keepFocus) {
     + '<button class="icon-btn" style="padding:10px 14px;border-radius:9px;'
     + 'background:var(--secondary);cursor:pointer;" onclick="vaultImportPrompt()"'
     + ' title="Импорт из файла">⤓</button>'
+    + '<button class="icon-btn" style="padding:10px 14px;border-radius:9px;'
+    + 'background:var(--secondary);cursor:pointer;" onclick="vaultRecoveryPrompt()" title="Ключ восстановления">'
+    + '🆘</button>'
     + '<button class="icon-btn" style="padding:10px 14px;border-radius:9px;'
     + 'background:var(--secondary);cursor:pointer;" onclick="vaultRekeyPrompt()" title="Сменить мастер-пароль">'
     + '\uD83D\uDD11</button>'
@@ -2739,11 +2975,16 @@ async function vaultShow(id) {
         + '\u2398 ' + label + '</button>';
     };
     var _btns = '';
+    // На кнопке значение, а не подпись: тело записи всё равно открыто,
+    // а так видно, что именно копируешь.
+    var _lbl = function (v) {
+      return v.length > 14 ? v.slice(0, 14) + '…' : v;
+    };
     if (_parts.length >= 2) {
-      _btns += _btn('Логин', _parts[0]);
-      _btns += _btn('Пароль', _parts[1]);
+      if (_parts[0].length) _btns += _btn(_lbl(_parts[0]), _parts[0]);
+      _btns += _btn(_lbl(_parts[1]), _parts[1]);
     } else {
-      _btns += _btn('Пароль', _parts[0]);
+      _btns += _btn(_lbl(_parts[0]), _parts[0]);
     }
     // Кнопки для произвольных полей: показываем начало значения,
     // чтобы отличать их друг от друга.
