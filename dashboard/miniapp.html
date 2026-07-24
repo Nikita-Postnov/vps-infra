@@ -2629,6 +2629,17 @@ function _vaultPressEnd() {
   _vaultPressTimer = null;
 }
 
+// Возраст записи: created приходит как unix-время в секундах.
+function _vaultAge(ts) {
+  if (ts === null || ts === undefined || ts === 0) return '';
+  const d = new Date(ts * 1000);
+  const days = Math.floor((Date.now() - d.getTime()) / 86400000);
+  const dt = d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  if (days < 1) return 'добавлен сегодня';
+  if (days < 30) return 'добавлен ' + days + ' дн. назад';
+  return 'добавлен ' + dt;
+}
+
 function _vaultShortTitle(t) {
   // Показываем домен без схемы и слэша, копируется всё равно полный текст
   return String(t || '')
@@ -2943,6 +2954,10 @@ function renderVault(keepFocus) {
         + '<button class="icon-btn" style="flex:0 0 auto;" onclick="vaultShow(' + it.id + ')" title="Показать">👁</button>'
         + '<button class="icon-btn del" style="flex:0 0 auto;" onclick="vaultDel(' + it.id + ')" title="Удалить">'
         + _icon('trash') + '</button></div>'
+        + (it.created
+            ? '<div style="font-size:11px;opacity:.45;margin-top:3px;">'
+              + escHtml(_vaultAge(it.created)) + '</div>'
+            : '')
         + '<div id="vb-' + it.id + '"></div></div>';
     });
   }
@@ -3015,6 +3030,18 @@ function _vfRow(val) {
     + 'onclick="document.getElementById(\'' + id + '-row\').remove()">×</button></div>';
 }
 
+// Генератор: 20 символов из букв обоих регистров, цифр и спецсимволов.
+// Похожие знаки (0/O, 1/l/I) исключены, чтобы пароль можно было прочесть.
+function vfGenPass() {
+  const AB = 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789!@#$%^&*-_=+';
+  const r = crypto.getRandomValues(new Uint8Array(20));
+  let out = '';
+  for (let i = 0; i < 20; i++) out += AB[r[i] % AB.length];
+  const el = document.getElementById('vf-pass');
+  if (el) { el.value = out; el.type = 'text'; }
+  if (typeof toast === 'function') toast('Сгенерирован');
+}
+
 function vfAddField() {
   const box = document.getElementById('vf-extra');
   if (box) box.insertAdjacentHTML('beforeend', _vfRow(''));
@@ -3034,7 +3061,10 @@ function vaultForm(id) {
     + (id ? 'Изменить запись' : 'Новая запись') + '</div>'
     + inp('vf-title', 'Название', it ? it.title : '')
     + inp('vf-login', 'Логин', '')
-    + inp('vf-pass', 'Пароль', '')
+    + '<div style="display:flex;gap:6px;margin-bottom:8px;">'
+    + '<input id="vf-pass" placeholder="Пароль" style="flex:1;box-sizing:border-box;">'
+    + '<button class="icon-btn" style="flex:0 0 auto;padding:0 14px;" '
+    + 'onclick="vfGenPass()" title="Сгенерировать">🎲</button></div>' 
     + '<div id="vf-extra"></div>'
     + '<button class="icon-btn" style="width:100%;padding:9px;margin-bottom:10px;'
     + 'border-radius:8px;background:var(--secondary);cursor:pointer;" '
