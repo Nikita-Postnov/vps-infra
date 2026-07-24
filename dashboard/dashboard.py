@@ -3712,7 +3712,7 @@ async def api_vault_items(request: Request):
     c = _vault_conn()
     try:
         rows = c.execute(
-            "SELECT id, title, nonce, blob, created FROM items "
+            "SELECT id, title, nonce, blob, created, fav FROM items "
             "WHERE user_id=? ORDER BY id", (_ADMIN_USER_ID,)).fetchall()
     finally:
         c.close()
@@ -3723,6 +3723,7 @@ async def api_vault_items(request: Request):
             "nonce": _b64.b64encode(r[2]).decode(),
             "blob": _b64.b64encode(r[3]).decode(),
             "created": r[4],
+            "fav": r[5] or 0,
         }
         for r in rows
     ]
@@ -3819,6 +3820,27 @@ async def api_vault_add_batch(request: Request):
     finally:
         c.close()
     return {"ok": True, "added": len(rows)}
+
+
+@app.post("/api/vault/fav/{item_id}")
+async def api_vault_fav(item_id: int, request: Request):
+    """Переключение пометки избранного. Содержимое записи не затрагивается."""
+    _require_admin(request)
+    c = _vault_conn()
+    try:
+        row = c.execute("SELECT fav FROM items WHERE id=? AND user_id=?",
+                        (item_id, _ADMIN_USER_ID)).fetchone()
+        if row is None:
+            return {"ok": False, "error": "not_found"}
+        new = 0 if (row[0] or 0) else 1
+        c.execute("UPDATE items SET fav=? WHERE id=? AND user_id=?",
+                  (new, item_id, _ADMIN_USER_ID))
+        c.commit()
+    except Exception as e:
+        return {"ok": False, "error": str(e)[:200]}
+    finally:
+        c.close()
+    return {"ok": True, "fav": new}
 
 
 @app.post("/api/vault/rewrap")
