@@ -36,3 +36,7 @@ for prefix in telegram_bot_backup vk_bot_backup; do
 done
 
 echo "  done" >> "$LOG"
+
+# Чистка id сообщений-повторов старше недели: записи, которые не были
+# удалены через кнопку «Сделано» (напоминание погашено иначе).
+sqlite3 /root/telegram_bot/Data/reminders.db   "DELETE FROM rem_msgs WHERE ts < strftime('%s','now') - 604800;" 2>/dev/null || true
