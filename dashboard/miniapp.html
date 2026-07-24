@@ -2698,7 +2698,7 @@ function vaultLock() {
 let _vaultPressTimer = null;
 function _vaultPressStart(id) {
   clearTimeout(_vaultPressTimer);
-  _vaultPressTimer = setTimeout(function () { vaultEditPrompt(id); }, 600);
+  _vaultPressTimer = setTimeout(function () { vaultForm(id); }, 600);
 }
 function _vaultPressEnd() {
   clearTimeout(_vaultPressTimer);
@@ -3035,7 +3035,7 @@ function renderVault(keepFocus) {
       html += '<div class="vault-item" id="vi-' + it.id + '"'
         + ' ontouchstart="_vaultPressStart(' + it.id + ')"'
         + ' ontouchend="_vaultPressEnd()" ontouchmove="_vaultPressEnd()"'
-        + ' oncontextmenu="event.preventDefault();vaultEditPrompt(' + it.id + ');return false;">'
+        + ' oncontextmenu="event.preventDefault();vaultForm(' + it.id + ');return false;">'
         + '<div style="display:flex;align-items:flex-start;gap:8px;min-width:0;">'
         + (_vaultSelMode
             ? ('<span style="flex:0 0 auto;font-size:18px;cursor:pointer;line-height:1.3;" '
@@ -3277,7 +3277,7 @@ async function vaultAddPrompt() {
 }
 
 
-async function vaultEditPrompt(id) {
+async function vaultForm(id) {
   if (!_vaultKey) { toast('Сначала разблокируй'); return; }
   const it = _vaultItems.find(function (x) { return x.id === id; });
   if (!it) return;
