@@ -2568,6 +2568,25 @@ let _vaultQuery = '';
 let _vaultSearchTimer = null;
 
 // \u2500\u2500 \u041c\u0430\u0441\u0441\u043e\u0432\u043e\u0435 \u0443\u0434\u0430\u043b\u0435\u043d\u0438\u0435 \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
+let _vaultFavOnly = false;
+
+async function vaultToggleFav(id) {
+  try {
+    const r = await fetch('/api/vault/fav/' + id, { method: 'POST' });
+    const d = await r.json();
+    if (d.ok) {
+      const it = _vaultItems.find(function (x) { return x.id === id; });
+      if (it) it.fav = d.fav;
+      renderVault();
+    }
+  } catch (e) { toast('Ошибка'); }
+}
+
+function vaultToggleFavFilter() {
+  _vaultFavOnly = (_vaultFavOnly === false);
+  renderVault();
+}
+
 let _vaultSelMode = false;
 const _vaultSel = new Set();
 
@@ -2945,6 +2964,10 @@ function renderVault(keepFocus) {
     + 'background:var(--secondary);cursor:pointer;" onclick="vaultImportPrompt()"'
     + ' title="Импорт из файла">⤓</button>'
     + '<button class="icon-btn" style="padding:10px 14px;border-radius:9px;'
+    + (_vaultFavOnly ? 'background:var(--btn);' : 'background:var(--secondary);')
+    + 'cursor:pointer;" onclick="vaultToggleFavFilter()" title="Только избранные">'
+    + '⭐</button>'
+    + '<button class="icon-btn" style="padding:10px 14px;border-radius:9px;'
     + 'background:var(--secondary);cursor:pointer;" onclick="vaultToggleSelMode()" title="Выбрать несколько">'
     + '\u2611</button>'
     + '<button class="icon-btn" style="padding:10px 14px;border-radius:9px;'
@@ -2982,6 +3005,7 @@ function renderVault(keepFocus) {
     _asc.forEach(function (x, i) { _seqOf[x.id] = i + 1; });
     const _sorted = _asc.slice().reverse();
     _sorted.forEach(function (it, idx) {
+      if (_vaultFavOnly && (it.fav ? false : true)) return;
       const _m = _vaultMatch(it);
       if (!_m.hit) return;
       _shown++;
@@ -3004,8 +3028,11 @@ function renderVault(keepFocus) {
         + '<div class="vault-title" style="flex:1;cursor:pointer;" title="Тап - копировать"'
         + ' data-full="' + escHtml(String(it.title || '')) + '"'
         + ' onclick="copyNoteText(this.dataset.full)">'
+        + ((it.fav) ? '⭐ ' : '')
         + (_seqOf[it.id] || (idx + 1)) + '. ' + escHtml(_vaultShortTitle(it.title)) + '</div>'
         + _badge
+        + '<button class="icon-btn" style="flex:0 0 auto;" onclick="vaultToggleFav(' + it.id + ')" title="Избранное">'
+        + ((it.fav) ? '⭐' : '☆') + '</button>'
         + '<button class="icon-btn" style="flex:0 0 auto;" onclick="vaultForm(' + it.id + ')" title="Изменить">✏️</button>'
         + '<button class="icon-btn" style="flex:0 0 auto;" onclick="vaultShow(' + it.id + ')" title="Показать">👁</button>'
         + '<button class="icon-btn del" style="flex:0 0 auto;" onclick="vaultDel(' + it.id + ')" title="Удалить">'
