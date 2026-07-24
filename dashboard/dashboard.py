@@ -241,6 +241,9 @@ def get_metrics() -> list[dict]:
 _ERROR_NOISE = (
     "RemoteProtocolError", "Server disconnected",
     "NetworkError: httpx", "ReadTimeout", "ConnectTimeout",
+    # vkbottle сам повторяет запрос: строка с retrying означает,
+    # что сбой уже обработан и вмешательства не требует.
+    "retrying...", "Unable to make request to BotPolling",
 )
 
 
@@ -297,7 +300,7 @@ async def get_errors(limit: int = 10) -> list[dict]:
         )
         for line in lines.split("\n"):
             line = line.strip()
-            if line:
+            if line and not _is_noise_error(line) and _is_fresh_error(line):
                 # Trim systemd prefix
                 parts = line.split("|", 1)
                 short = parts[-1].strip()[:120] if parts else line[:120]
