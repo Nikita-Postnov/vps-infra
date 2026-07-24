@@ -3680,19 +3680,26 @@ async def api_vault_meta(request: Request):
         return {"ok": False, "error": "no_vault"}
     c = _vault_conn()
     try:
-        row = c.execute("SELECT salt, check_blob, hint FROM meta WHERE user_id=?",
-                        (_ADMIN_USER_ID,)).fetchone()
+        row = c.execute(
+            "SELECT salt, check_blob, hint, dek_master, salt_recovery, "
+            "dek_recovery, fmt FROM meta WHERE user_id=?",
+            (_ADMIN_USER_ID,)).fetchone()
     finally:
         c.close()
     if not row:
         return {"ok": False, "error": "no_vault"}
-    salt, check, hint = row
+    salt, check, hint, dek_m, salt_r, dek_r, fmt = row
+    _b = lambda v: _b64.b64encode(v).decode() if v else ""
     return {
         "ok": True,
         "salt": _b64.b64encode(salt).decode(),
         "check": _b64.b64encode(check).decode(),
         "iters": VAULT_PBKDF2_ITERS,
         "hint": hint or "",
+        "fmt": fmt or 1,
+        "dek_master": _b(dek_m),
+        "salt_recovery": _b(salt_r),
+        "dek_recovery": _b(dek_r),
     }
 
 
@@ -3812,6 +3819,103 @@ async def api_vault_add_batch(request: Request):
     finally:
         c.close()
     return {"ok": True, "added": len(rows)}
+
+
+@app.post("/api/vault/rewrap")
+async def api_vault_rewrap(request: Request):
+    """Смена мастер-пароля в формате 2: меняется только обёртка DEK.
+    Записи не трогаются - DEK остаётся прежним."""
+    _require_admin(request)
+    import base64 as _b64
+    body = await request.json()
+    try:
+        salt = _b64.b64decode(body.get("salt") or "")
+        check = _b64.b64decode(body.get("check") or "")
+        dek_master = _b64.b64decode(body.get("dek_master") or "")
+    except Exception:
+        return {"ok": False, "error": "bad_meta"}
+    if len(salt) != 16 or len(check) < 13 or len(dek_master) < 13:
+        return {"ok": False, "error": "bad_meta"}
+    c = _vault_conn()
+    try:
+        fmt = c.execute("SELECT fmt FROM meta WHERE user_id=?",
+                        (_ADMIN_USER_ID,)).fetchone()
+        if not fmt or (fmt[0] or 1) != 2:
+            return {"ok": False, "error": "not_fmt2"}
+        c.execute("BEGIN")
+        c.execute("UPDATE meta SET salt=?, check_blob=?, dek_master=? WHERE user_id=?",
+                  (salt, check, dek_master, _ADMIN_USER_ID))
+        c.commit()
+    except Exception as e:
+        try:
+            c.rollback()
+        except Exception:
+            pass
+        return {"ok": False, "error": str(e)[:200]}
+    finally:
+        c.close()
+    return {"ok": True}
+
+
+@app.post("/api/vault/migrate_v2")
+async def api_vault_migrate_v2(request: Request):
+    """\u041f\u0435\u0440\u0435\u0432\u043e\u0434 \u043d\u0430 \u0444\u043e\u0440\u043c\u0430\u0442 2: \u0441\u043b\u0443\u0447\u0430\u0439\u043d\u044b\u0439 DEK \u0448\u0438\u0444\u0440\u0443\u0435\u0442 \u0437\u0430\u043f\u0438\u0441\u0438,
+    \u0441\u0430\u043c DEK \u0445\u0440\u0430\u043d\u0438\u0442\u0441\u044f \u0434\u0432\u0430\u0436\u0434\u044b \u2014 \u043f\u043e\u0434 \u043c\u0430\u0441\u0442\u0435\u0440-\u043f\u0430\u0440\u043e\u043b\u0435\u043c \u0438 \u043f\u043e\u0434 recovery-\u0441\u0442\u0440\u043e\u043a\u043e\u0439.
+    \u0412\u0441\u0451 \u0441\u0447\u0438\u0442\u0430\u0435\u0442\u0441\u044f \u0432 \u0431\u0440\u0430\u0443\u0437\u0435\u0440\u0435, \u0441\u0435\u0440\u0432\u0435\u0440 \u0432\u0438\u0434\u0438\u0442 \u0442\u043e\u043b\u044c\u043a\u043e \u0448\u0438\u0444\u0440\u043e\u0442\u0435\u043a\u0441\u0442."""
+    _require_admin(request)
+    import base64 as _b64
+    body = await request.json()
+    try:
+        salt = _b64.b64decode(body.get("salt") or "")
+        check = _b64.b64decode(body.get("check") or "")
+        dek_master = _b64.b64decode(body.get("dek_master") or "")
+        dek_recovery = _b64.b64decode(body.get("dek_recovery") or "")
+        salt_recovery = _b64.b64decode(body.get("salt_recovery") or "")
+    except Exception:
+        return {"ok": False, "error": "bad_meta"}
+    if (len(salt) != 16 or len(check) < 13 or len(salt_recovery) != 16
+            or len(dek_master) < 13 or len(dek_recovery) < 13):
+        return {"ok": False, "error": "bad_meta"}
+    items = body.get("items")
+    if not isinstance(items, list):
+        return {"ok": False, "error": "bad_items"}
+    rows = []
+    for it in items:
+        try:
+            iid = int(it.get("id"))
+            nonce = _b64.b64decode(it.get("nonce") or "")
+            blob = _b64.b64decode(it.get("blob") or "")
+        except Exception:
+            return {"ok": False, "error": "bad_item"}
+        if len(nonce) != 12 or not blob:
+            return {"ok": False, "error": "bad_item"}
+        rows.append((nonce, blob, iid, _ADMIN_USER_ID))
+    c = _vault_conn()
+    try:
+        have = c.execute(
+            "SELECT COUNT(*) FROM items WHERE user_id=?",
+            (_ADMIN_USER_ID,)).fetchone()[0]
+        if have != len(rows):
+            return {"ok": False, "error": "count_mismatch",
+                    "expected": have, "got": len(rows)}
+        c.execute("BEGIN")
+        if rows:
+            c.executemany(
+                "UPDATE items SET nonce=?, blob=? WHERE id=? AND user_id=?", rows)
+        c.execute(
+            "UPDATE meta SET salt=?, check_blob=?, dek_master=?, "
+            "dek_recovery=?, salt_recovery=?, fmt=2 WHERE user_id=?",
+            (salt, check, dek_master, dek_recovery, salt_recovery, _ADMIN_USER_ID))
+        c.commit()
+    except Exception as e:
+        try:
+            c.rollback()
+        except Exception:
+            pass
+        return {"ok": False, "error": str(e)[:200]}
+    finally:
+        c.close()
+    return {"ok": True, "migrated": len(rows)}
 
 
 @app.post("/api/vault/rekey")
