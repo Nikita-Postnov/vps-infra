@@ -734,6 +734,15 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
           <input type="text" id="rem-geo-name" placeholder="Дом / Работа / Пятёрочка" />
         </div>
       </div>
+      <div id="rem-attach-sec" style="display:none;margin-top:14px;border-top:1px solid var(--sep,#444);padding-top:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <span style="font-weight:normal;">📎 Вложения</span>
+          <button type="button" class="icon-btn" style="background:var(--secondary);padding:6px 12px;border-radius:8px;cursor:pointer;" onclick="document.getElementById('rem-attach-input').click()">+ Файл</button>
+        </div>
+        <input id="rem-attach-input" type="file" style="display:none" onchange="remUploadAttach(this)">
+        <div id="rem-attach-hint" style="font-size:12px;opacity:0.6;"></div>
+        <div id="rem-attach-list"></div>
+      </div>
     <div class="modal-buttons">
       <button class="btn-secondary" onclick="closeModal()">Отмена</button>
       <button class="btn-primary" id="modal-save" onmousedown="event.preventDefault()" onclick="saveReminder()">Сохранить</button>
@@ -852,25 +861,11 @@ const tg = window.Telegram?.WebApp;
   window.downloadAttach = function (apiBase, noteId, attId, name) {
     var url = window._attachUrl(apiBase, noteId, attId);
     var absUrl = url.charAt(0) === '/' ? (location.origin + url) : url;
-    // 1) Родной Telegram downloadFile (Bot API 8.0+)
-    if (tg && typeof tg.downloadFile === 'function') {
-      try {
-        tg.downloadFile({ url: absUrl, file_name: name || 'file' });
-        return;
-      } catch (e) {}
-    }
-    // 2) openLink (работает в мобильном Telegram)
-    if (tg && typeof tg.openLink === 'function') {
-      try {
-        tg.openLink(absUrl);
-        return;
-      } catch (e) {}
-    }
-    // 3) Фолбэк: blob-скачивание (обычный браузер)
+    // 1) blob-скачивание через fetch — надёжно на десктопе и в браузере.
     (async function () {
       try {
         var r = await fetch(url);
-        if (!r.ok) { if (typeof toast === 'function') toast('Ошибка загрузки файла'); return; }
+        if (!r.ok) throw new Error('http ' + r.status);
         var blob = await r.blob();
         var burl = URL.createObjectURL(blob);
         var a = document.createElement('a');
@@ -878,6 +873,13 @@ const tg = window.Telegram?.WebApp;
         document.body.appendChild(a); a.click(); document.body.removeChild(a);
         setTimeout(function () { URL.revokeObjectURL(burl); }, 1000);
       } catch (e) {
+        // 2) Фолбэк для мобильного Telegram, где fetch на файл может не пройти.
+        if (tg && typeof tg.downloadFile === 'function') {
+          try { tg.downloadFile({ url: absUrl, file_name: name || 'file' }); return; } catch (e2) {}
+        }
+        if (tg && typeof tg.openLink === 'function') {
+          try { tg.openLink(absUrl); return; } catch (e3) {}
+        }
         if (typeof toast === 'function') toast('Ошибка скачивания');
       }
     })();
@@ -4045,6 +4047,7 @@ async function loadReminders() {
           <button class="icon-btn del" title="Удалить" onclick="delRem(${r.id})">${_icon('trash')}</button>
         </div>
         <div class="text" style="cursor:pointer" onclick='openEditModal(${JSON.stringify({id: r.id, text: r.text, datetime_local: r.datetime_local}).replace(/'/g, "&#39;")})'>${escHtml(r.text)}</div>
+        ${_noteAttachPreview(r, '/api/reminders')}
         <div class="meta">
           <span class="rem-status ${r.status}">${statusLabel}</span>
           ${_isTpl ? '' : dtFmt + ' · '}#${r.id}${_isTpl ? '' : ' · ' + escHtml(recurLabel(r.kind, r.weekday_time_hhmm))}${(r.next_runs && r.next_runs.length) ? `<div class="rem-nextruns" style="margin-top:4px;font-size:12px;opacity:0.6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;">🔁 след.: ${r.next_runs.map(escHtml).join(' · ')}</div>` : ''}
@@ -4079,6 +4082,8 @@ function dupReminder(text) {
 }
 function openCreateModal() {
   editingRemId = null;
+  var _ras = document.getElementById('rem-attach-sec');
+  if (_ras) _ras.style.display = 'none';
   document.getElementById('modal-title').textContent = 'Новое напоминание';
   document.getElementById('rem-text').value = '';
   document.getElementById('rem-datetime').value = _localNowDatetime();
@@ -4090,8 +4095,85 @@ function openEditModal(r) {
   document.getElementById('modal-title').textContent = 'Изменить';
   document.getElementById('rem-text').value = r.text;
   document.getElementById('rem-datetime').value = r.datetime_local;
+  // Секция вложений — только при редактировании существующего напоминания.
+  var _rasec = document.getElementById('rem-attach-sec');
+  if (_rasec) { _rasec.style.display = ''; remRenderAttach(); }
   document.getElementById('modal-overlay').classList.add('show');
 }
+
+function _remCur() {
+  var rems = window._remsCache || [];
+  return rems.find(function(x) { return x.id === editingRemId; });
+}
+
+window.remRenderAttach = function() {
+  var box = document.getElementById('rem-attach-list');
+  if (!box) return;
+  var rec = _remCur();
+  var atts = (rec && rec.attachments) || [];
+  if (!atts.length) { box.innerHTML = '<div style="font-size:13px;opacity:0.5;padding:4px 0;">\u041d\u0435\u0442 \u0432\u043b\u043e\u0436\u0435\u043d\u0438\u0439</div>'; return; }
+  box.innerHTML = atts.map(function(a) {
+    var isImg = (a.mime || '').indexOf('image') === 0;
+    var _u = window._attachUrl('/api/reminders', editingRemId, a.id);
+    var thumb = isImg
+      ? '<img src="' + _u + '" class="attach-thumb" alt="">'
+      : '<span class="attach-ic">' + window._attachIcon(a.mime, a.name) + '</span>';
+    var _nm = (a.name || 'file').replace(/'/g, "\\'");
+    return '<div class="attach-row">' + thumb +
+      '<a href="#" class="attach-name" onclick="event.preventDefault();downloadAttach(\'/api/reminders\',' + editingRemId + ',\'' + a.id + '\',\'' + escHtml(_nm) + '\')">' + escHtml(a.name || 'file') + '</a>' +
+      '<span class="attach-size">' + window._fmtSize(a.size || 0) + '</span>' +
+      '<button type="button" class="attach-del" onclick="remDeleteAttach(\'' + a.id + '\')">\u2715</button></div>';
+  }).join('');
+};
+
+window.remUploadAttach = async function(input) {
+  if (!editingRemId) { toast('\u0421\u043d\u0430\u0447\u0430\u043b\u0430 \u0441\u043e\u0445\u0440\u0430\u043d\u0438\u0442\u0435'); input.value=''; return; }
+  var file = input.files && input.files[0];
+  if (!file) return;
+  if (file.size > 20 * 1024 * 1024) { toast('\u0424\u0430\u0439\u043b \u0431\u043e\u043b\u044c\u0448\u0435 20 \u041c\u0411'); input.value=''; return; }
+  var hint = document.getElementById('rem-attach-hint');
+  if (hint) hint.textContent = '\u2b06\ufe0f \u0417\u0430\u0433\u0440\u0443\u0437\u043a\u0430...';
+  try {
+    var fd = new FormData();
+    fd.append('file', file);
+    var r = await fetch('/api/reminders/' + editingRemId + '/attach', { method: 'POST', body: fd });
+    var d = await r.json();
+    if (d.ok) {
+      if (hint) hint.textContent = '';
+      var rec = _remCur();
+      if (rec) { if (!Array.isArray(rec.attachments)) rec.attachments = []; rec.attachments.push(d.attachment); }
+      remRenderAttach();
+      toast('\u0424\u0430\u0439\u043b \u0434\u043e\u0431\u0430\u0432\u043b\u0435\u043d');
+    } else if (d.duplicate) {
+      if (hint) hint.textContent = '';
+      toast(d.message || '\u0423\u0436\u0435 \u043f\u0440\u0438\u043a\u0440\u0435\u043f\u043b\u0451\u043d');
+    } else {
+      if (hint) hint.textContent = '';
+      toast('\u041e\u0448\u0438\u0431\u043a\u0430: ' + (d.error || '?'));
+    }
+  } catch (e) {
+    if (hint) hint.textContent = '';
+    toast('\u041e\u0448\u0438\u0431\u043a\u0430 \u0437\u0430\u0433\u0440\u0443\u0437\u043a\u0438');
+  }
+  input.value = '';
+};
+
+window.remDeleteAttach = async function(attId) {
+  if (!editingRemId) return;
+  if (!confirm('\u0423\u0434\u0430\u043b\u0438\u0442\u044c \u0432\u043b\u043e\u0436\u0435\u043d\u0438\u0435?')) return;
+  try {
+    var r = await fetch('/api/reminders/' + editingRemId + '/attach/' + attId, { method: 'DELETE' });
+    var d = await r.json();
+    if (d.ok) {
+      var rec = _remCur();
+      if (rec && Array.isArray(rec.attachments)) {
+        rec.attachments = rec.attachments.filter(function(a) { return a.id !== attId; });
+      }
+      remRenderAttach();
+      toast('\u0423\u0434\u0430\u043b\u0435\u043d\u043e');
+    } else { toast('\u041e\u0448\u0438\u0431\u043a\u0430'); }
+  } catch (e) { toast('\u041e\u0448\u0438\u0431\u043a\u0430'); }
+};
 
 function closeModal() {
   document.getElementById('modal-overlay').classList.remove('show');
@@ -4601,14 +4683,15 @@ const _ICONS = {
 };
 function _icon(name) { return '<svg viewBox="0 0 24 24">' + (_ICONS[name] || '') + '</svg>'; }
 
-function _noteAttachPreview(n) {
+function _noteAttachPreview(n, apiBase) {
+  var base = apiBase || '/api/notes';
   var atts = (n && n.attachments) || [];
   if (!atts.length) return '';
   var chips = atts.map(function(a) {
     var isImg = (a.mime || '').indexOf('image') === 0;
-    var _u = (typeof window._attachUrl === 'function') ? window._attachUrl('/api/notes', n.id, a.id) : ('/api/notes/' + n.id + '/attach/' + a.id);
+    var _u = (typeof window._attachUrl === 'function') ? window._attachUrl(base, n.id, a.id) : (base + '/' + n.id + '/attach/' + a.id);
     var _nm2 = (a.name || 'file').replace(/'/g, "\\'");
-    var _dl = 'event.stopPropagation();event.preventDefault();downloadAttach(\'/api/notes\',' + n.id + ',\'' + a.id + '\',\'' + escHtml(_nm2) + '\')';
+    var _dl = 'event.stopPropagation();event.preventDefault();downloadAttach(\'' + base + '\',' + n.id + ',\'' + a.id + '\',\'' + escHtml(_nm2) + '\')';
     if (isImg) {
       return '<a href="#" onclick="' + _dl + '">' +
         '<img src="' + _u + '" class="note-att-thumb" alt=""></a>';
