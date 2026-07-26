@@ -849,8 +849,8 @@ const tg = window.Telegram?.WebApp;
   window._tgInitData = _getInitData();
 
   // URL вложения с auth в query (для <img src> и прямых ссылок — браузер не шлёт заголовки)
-  window.downloadAttach = function (noteId, attId, name) {
-    var url = window._attachUrl(noteId, attId);
+  window.downloadAttach = function (apiBase, noteId, attId, name) {
+    var url = window._attachUrl(apiBase, noteId, attId);
     var absUrl = url.charAt(0) === '/' ? (location.origin + url) : url;
     // 1) Родной Telegram downloadFile (Bot API 8.0+)
     if (tg && typeof tg.downloadFile === 'function') {
@@ -869,7 +869,7 @@ const tg = window.Telegram?.WebApp;
     // 3) Фолбэк: blob-скачивание (обычный браузер)
     (async function () {
       try {
-        var r = await fetch('/api/notes/' + noteId + '/attach/' + attId);
+        var r = await fetch(url);
         if (!r.ok) { if (typeof toast === 'function') toast('Ошибка загрузки файла'); return; }
         var blob = await r.blob();
         var burl = URL.createObjectURL(blob);
@@ -4606,9 +4606,9 @@ function _noteAttachPreview(n) {
   if (!atts.length) return '';
   var chips = atts.map(function(a) {
     var isImg = (a.mime || '').indexOf('image') === 0;
-    var _u = (typeof window._attachUrl === 'function') ? window._attachUrl(n.id, a.id) : ('/api/notes/' + n.id + '/attach/' + a.id);
+    var _u = (typeof window._attachUrl === 'function') ? window._attachUrl('/api/notes', n.id, a.id) : ('/api/notes/' + n.id + '/attach/' + a.id);
     var _nm2 = (a.name || 'file').replace(/'/g, "\\'");
-    var _dl = 'event.stopPropagation();event.preventDefault();downloadAttach(' + n.id + ',\'' + a.id + '\',\'' + escHtml(_nm2) + '\')';
+    var _dl = 'event.stopPropagation();event.preventDefault();downloadAttach(\'/api/notes\',' + n.id + ',\'' + a.id + '\',\'' + escHtml(_nm2) + '\')';
     if (isImg) {
       return '<a href="#" onclick="' + _dl + '">' +
         '<img src="' + _u + '" class="note-att-thumb" alt=""></a>';
@@ -4736,7 +4736,7 @@ async function editTodo(id) {
   window._qcEditTodoId = id;
   window._qcEditNoteId = null;
   var _asecT = document.getElementById('qc-attach-sec');
-  if (_asecT) _asecT.style.display = 'none';
+  if (_asecT) { _asecT.style.display = ''; if (typeof renderAttachList === 'function') renderAttachList(); }
   document.getElementById('qc-text').value = todo.text || '';
   document.getElementById('qc-title').textContent = '✏️ Редактирование #' + id;
   document.getElementById('qc-tags-wrap').style.display = 'none';
@@ -5403,23 +5403,46 @@ function escCal(s) {
     if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(0) + ' KB';
     return (bytes / 1024 / 1024).toFixed(1) + ' MB';
   };
+  window._qcAttachTarget = function() {
+    if (window._qcMode === 'todo' && window._qcEditTodoId) {
+      var todos = window._todosCache || [];
+      var td = todos.find(function(x) { return x.id === window._qcEditTodoId; });
+      return { id: window._qcEditTodoId, base: '/api/todos', rec: td };
+    }
+    var notes = window._notesCache || [];
+    var nt = notes.find(function(x) { return x.id === window._qcEditNoteId; });
+    return { id: window._qcEditNoteId, base: '/api/notes', rec: nt };
+  };
+  window._attachUrl = function(apiBase, id, attId) {
+    var base = apiBase + '/' + id + '/attach/' + attId;
+    var auth = (typeof window._getInitData === 'function') ? window._getInitData() : (window._tgInitData || '');
+    return auth ? (base + '?tgauth=' + encodeURIComponent(auth)) : base;
+  };
+
+  window._qcPushAttach = function(att) {
+    var t = window._qcAttachTarget();
+    if (t.rec) {
+      if (!Array.isArray(t.rec.attachments)) t.rec.attachments = [];
+      t.rec.attachments.push(att);
+    }
+  };
+
   window.renderAttachList = function() {
     var box = document.getElementById('qc-attach-list');
     if (!box) return;
-    var id = window._qcEditNoteId;
-    var notes = window._notesCache || [];
-    var note = notes.find(function(x) { return x.id === id; });
-    var atts = (note && note.attachments) || window._qcAttachTmp || [];
+    var t = window._qcAttachTarget();
+    var id = t.id;
+    var atts = (t.rec && t.rec.attachments) || [];
     if (!atts.length) { box.innerHTML = '<div style="font-size:13px;opacity:0.5;padding:4px 0;">Нет вложений</div>'; return; }
     box.innerHTML = atts.map(function(a) {
       var isImg = (a.mime || '').indexOf('image') === 0;
-      var _u = window._attachUrl(id, a.id);
+      var _u = window._attachUrl(t.base, id, a.id);
       var thumb = isImg
         ? '<img src="' + _u + '" class="attach-thumb" alt="">'
         : '<span class="attach-ic">' + window._attachIcon(a.mime, a.name) + '</span>';
       var _nm = (a.name || 'file').replace(/'/g, "\\'");
       return '<div class="attach-row">' + thumb +
-        '<a href="#" class="attach-name" onclick="event.preventDefault();downloadAttach(' + id + ',\'' + a.id + '\',\'' + escHtml(_nm) + '\')">' + escHtml(a.name || 'file') + '</a>' +
+        '<a href="#" class="attach-name" onclick="event.preventDefault();downloadAttach(\'' + t.base + '\',' + id + ',\'' + a.id + '\',\'' + escHtml(_nm) + '\')">' + escHtml(a.name || 'file') + '</a>' +
         '<span class="attach-size">' + window._fmtSize(a.size || 0) + '</span>' +
         '<button type="button" class="attach-del" onclick="deleteAttach(\'' + a.id + '\')">\u2715</button></div>';
     }).join('');
@@ -5535,9 +5558,52 @@ function escCal(s) {
     }
   };
 
+  // Вставка картинки из буфера обмена в заметку.
+  window.uploadPastedImage = async function(file) {
+    var _tp = window._qcAttachTarget();
+    var id = _tp.id;
+    if (!id) { toast('Сначала сохраните запись'); return; }
+    if (!file) return;
+    if (file.size > 20 * 1024 * 1024) { toast('Файл больше 20 МБ'); return; }
+    var hint = document.getElementById('qc-attach-hint');
+    if (hint) hint.textContent = '⬆️ Вставка из буфера...';
+    try {
+      var fd = new FormData();
+      var nm = 'pasted_' + Date.now() + '.png';
+      fd.append('file', file, nm);
+      var r = await fetch(_tp.base + '/' + id + '/attach', { method: 'POST', body: fd });
+      var d = await r.json();
+      if (d.ok) {
+        if (hint) hint.textContent = '';
+        _qcPushAttach(d.attachment);
+        renderAttachList();
+        toast('Картинка вставлена');
+      } else {
+        if (hint) hint.textContent = '';
+        toast('Ошибка: ' + (d.error || d.message || '?'));
+      }
+    } catch (e) {
+      if (hint) hint.textContent = '';
+      toast('Ошибка вставки');
+    }
+  };
+
+  document.addEventListener('paste', function (e) {
+    // Работает, когда открыта форма заметки или задачи.
+    if (!window._qcEditNoteId && !window._qcEditTodoId) return;
+    var items = (e.clipboardData && e.clipboardData.items) || [];
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].type && items[i].type.indexOf('image') === 0) {
+        var f = items[i].getAsFile();
+        if (f) { e.preventDefault(); window.uploadPastedImage(f); return; }
+      }
+    }
+  });
+
   window.uploadAttach = async function(input) {
-    var id = window._qcEditNoteId;
-    if (!id) { toast('Сначала сохраните заметку'); input.value = ''; return; }
+    var _t0 = window._qcAttachTarget();
+    var id = _t0.id;
+    if (!id) { toast('Сначала сохраните запись'); input.value = ''; return; }
     var file = input.files && input.files[0];
     if (!file) return;
     if (file.size > 20 * 1024 * 1024) { toast('Файл больше 20 МБ'); input.value = ''; return; }
@@ -5546,14 +5612,11 @@ function escCal(s) {
     try {
       var fd = new FormData();
       fd.append('file', file);
-      var r = await fetch('/api/notes/' + id + '/attach', { method: 'POST', body: fd });
+      var r = await fetch(_t0.base + '/' + id + '/attach', { method: 'POST', body: fd });
       var d = await r.json();
       if (d.ok) {
         if (hint) hint.textContent = '';
-        // обновить кэш заметки
-        var notes = window._notesCache || [];
-        var note = notes.find(function(x) { return x.id === id; });
-        if (note) { if (!Array.isArray(note.attachments)) note.attachments = []; note.attachments.push(d.attachment); }
+        _qcPushAttach(d.attachment);
         renderAttachList();
         toast('Файл добавлен');
       } else if (d.duplicate) {
@@ -5570,17 +5633,16 @@ function escCal(s) {
     input.value = '';
   };
   window.deleteAttach = async function(attId) {
-    var id = window._qcEditNoteId;
+    var _td = window._qcAttachTarget();
+    var id = _td.id;
     if (!id) return;
     if (!confirm('Удалить вложение?')) return;
     try {
-      var r = await fetch('/api/notes/' + id + '/attach/' + attId, { method: 'DELETE' });
+      var r = await fetch(_td.base + '/' + id + '/attach/' + attId, { method: 'DELETE' });
       var d = await r.json();
       if (d.ok) {
-        var notes = window._notesCache || [];
-        var note = notes.find(function(x) { return x.id === id; });
-        if (note && Array.isArray(note.attachments)) {
-          note.attachments = note.attachments.filter(function(a) { return a.id !== attId; });
+        if (_td.rec && Array.isArray(_td.rec.attachments)) {
+          _td.rec.attachments = _td.rec.attachments.filter(function(a) { return a.id !== attId; });
         }
         renderAttachList();
         toast('Удалено');
