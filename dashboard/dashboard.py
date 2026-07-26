@@ -985,6 +985,101 @@ def _find_todo(todos: dict, todo_id: int):
                     return t
     return None
 
+# \u2500\u2500 \u0412\u043b\u043e\u0436\u0435\u043d\u0438\u044f \u043a \u043d\u0430\u043f\u043e\u043c\u0438\u043d\u0430\u043d\u0438\u044f\u043c \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
+def _attach_rem_dir(rem_id: int) -> str:
+    return os.path.join(_ATTACH_DIR, "rem_" + str(int(rem_id)))
+
+def _rem_atts_read(rem_id: int):
+    """\u0421\u043f\u0438\u0441\u043e\u043a \u0432\u043b\u043e\u0436\u0435\u043d\u0438\u0439 \u043d\u0430\u043f\u043e\u043c\u0438\u043d\u0430\u043d\u0438\u044f \u0438\u0437 \u043a\u043e\u043b\u043e\u043d\u043a\u0438 attachments (JSON)."""
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        row = conn.execute(
+            "SELECT attachments FROM reminders WHERE id=? AND user_id=?",
+            (rem_id, ADMIN_USER_ID_FOR_REMINDERS)).fetchone()
+    finally:
+        conn.close()
+    if row is None:
+        return None
+    if not row[0]:
+        return []
+    try:
+        return _json.loads(row[0])
+    except Exception:
+        return []
+
+def _rem_atts_write(rem_id: int, atts: list) -> None:
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        conn.execute("UPDATE reminders SET attachments=? WHERE id=? AND user_id=?",
+                     (_json.dumps(atts, ensure_ascii=False), rem_id,
+                      ADMIN_USER_ID_FOR_REMINDERS))
+        conn.commit()
+    finally:
+        conn.close()
+
+@app.post("/api/reminders/{rem_id}/attach")
+async def api_rem_attach(rem_id: int, file: UploadFile = File(...)):
+    atts = _rem_atts_read(rem_id)
+    if atts is None:
+        return {"ok": False, "error": "reminder not found"}
+    raw = await file.read()
+    if not raw:
+        return {"ok": False, "error": "empty file"}
+    if len(raw) > _ATTACH_MAX_BYTES:
+        return {"ok": False, "error": "file too large (max 20MB)"}
+    orig = _safe_filename(file.filename)
+    for a in atts:
+        if a.get("name") == orig and a.get("size") == len(raw):
+            return {"ok": False, "error": "duplicate", "duplicate": True,
+                    "message": "\u0424\u0430\u0439\u043b \u0443\u0436\u0435 \u043f\u0440\u0438\u043a\u0440\u0435\u043f\u043b\u0451\u043d"}
+    att_id = _uuid.uuid4().hex[:12]
+    d = _attach_rem_dir(rem_id)
+    os.makedirs(d, exist_ok=True)
+    path = os.path.join(d, att_id + "_" + orig)
+    with open(path, "wb") as f:
+        f.write(raw)
+    meta = {
+        "id": att_id, "name": orig, "size": len(raw),
+        "mime": file.content_type or "application/octet-stream",
+        "uploaded_at": datetime.now(MSK).strftime("%Y-%m-%d %H:%M"),
+    }
+    atts.append(meta)
+    _rem_atts_write(rem_id, atts)
+    return {"ok": True, "attachment": meta}
+
+@app.get("/api/reminders/{rem_id}/attach/{att_id}")
+async def api_rem_attach_get(rem_id: int, att_id: str):
+    atts = _rem_atts_read(rem_id)
+    if atts is None:
+        return JSONResponse({"error": "reminder not found"}, status_code=404)
+    meta = next((a for a in atts if a.get("id") == att_id), None)
+    if meta is None:
+        return JSONResponse({"error": "attachment not found"}, status_code=404)
+    path = os.path.join(_attach_rem_dir(rem_id),
+                        att_id + "_" + _safe_filename(meta.get("name", "file")))
+    if not os.path.exists(path):
+        return JSONResponse({"error": "file missing"}, status_code=404)
+    return FileResponse(path, media_type=meta.get("mime", "application/octet-stream"),
+                        filename=meta.get("name", "file"))
+
+@app.delete("/api/reminders/{rem_id}/attach/{att_id}")
+async def api_rem_attach_del(rem_id: int, att_id: str):
+    atts = _rem_atts_read(rem_id)
+    if atts is None:
+        return {"ok": False, "error": "reminder not found"}
+    meta = next((a for a in atts if a.get("id") == att_id), None)
+    if meta is None:
+        return {"ok": False, "error": "not found"}
+    path = os.path.join(_attach_rem_dir(rem_id),
+                        att_id + "_" + _safe_filename(meta.get("name", "file")))
+    try:
+        if os.path.exists(path):
+            os.remove(path)
+    except OSError:
+        pass
+    _rem_atts_write(rem_id, [a for a in atts if a.get("id") != att_id])
+    return {"ok": True}
+
 @app.post("/api/todos/{todo_id}/attach")
 async def api_todo_attach(todo_id: int, file: UploadFile = File(...)):
     """\u0417\u0430\u0433\u0440\u0443\u0437\u043a\u0430 \u0432\u043b\u043e\u0436\u0435\u043d\u0438\u044f \u043a \u0437\u0430\u0434\u0430\u0447\u0435."""
@@ -2898,6 +2993,9 @@ def _rem_row_to_dict(row) -> dict:
         "geo_radius_m": row["geo_radius_m"] if "geo_radius_m" in row.keys() else None,
         "geo_place_name": row["geo_place_name"] if "geo_place_name" in row.keys() else None,
         "weekday_time_hhmm": row["weekday_time_hhmm"],
+        "attachments": (_json.loads(row["attachments"])
+                        if "attachments" in row.keys() and row["attachments"]
+                        else []),
     }
 
 
