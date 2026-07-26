@@ -3987,7 +3987,13 @@ async function loadReminders() {
     // ДР вынесены в отдельную вкладку 🎂 — здесь их не показываем
     items = items.filter(r => !isBirthdayReminder(r.text));
     // asc — ближайшие сверху (по времени срабатывания), desc — дальние сверху
+    var _isTplR = function (r) {
+      return String(r.text || '').trim().indexOf('⭐') === 0;
+    };
     items.sort(function (a, b) {
+      // Шаблоны всегда сверху, вне зависимости от направления сортировки.
+      var pa = _isTplR(a) ? 0 : 1, pb = _isTplR(b) ? 0 : 1;
+      if (pa !== pb) return pa - pb;
       var ta = a.next_run_utc_ts || 0, tb = b.next_run_utc_ts || 0;
       return window._remsSortDir === 'desc' ? (tb - ta) : (ta - tb);
     });
