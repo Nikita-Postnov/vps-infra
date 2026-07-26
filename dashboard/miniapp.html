@@ -4799,9 +4799,18 @@ window.renameList = renameList;
 window.deleteList = deleteList;
 
 // ─────── TODOS ───────
+function todosToggleSort() {
+  window._todosSortDir = (window._todosSortDir === 'asc') ? 'desc' : 'asc';
+  try { localStorage.setItem('todos_sort_v1', window._todosSortDir); } catch (e) {}
+  loadTodos();
+}
+
 async function loadTodos() {
   const el = document.getElementById('todos-list');
   _keepScroll('todos-list');
+  if (window._todosSortDir == null) {
+    window._todosSortDir = localStorage.getItem('todos_sort_v1') || 'desc';
+  }
   if (!el.querySelector('.card')) el.innerHTML = '<div class="loading">Загрузка...</div>';
   try {
     const data = await _cachedJson('/api/todos');
@@ -4809,11 +4818,15 @@ async function loadTodos() {
     document.getElementById('todos-count').textContent =
       todos.length ? todos.length : '';
     window._todosCache = todos;
-    const toolbar = `<div class="rem-toolbar"><button onclick="openListsManager()" style="background:rgba(98,163,255,0.15);color:var(--link);border:none;padding:6px 12px;border-radius:6px;cursor:pointer;">📋 Списки</button></div>`;
+    const _sortLbl = window._todosSortDir === 'asc' ? '\u2191 \u0441\u0442\u0430\u0440\u044b\u0435' : '\u2193 \u043d\u043e\u0432\u044b\u0435';
+    const toolbar = `<div class="rem-toolbar"><button onclick="todosToggleSort()" style="background:rgba(98,163,255,0.15);color:var(--link);border:none;padding:6px 12px;border-radius:6px;cursor:pointer;margin-right:6px;">${_sortLbl}</button><button onclick="openListsManager()" style="background:rgba(98,163,255,0.15);color:var(--link);border:none;padding:6px 12px;border-radius:6px;cursor:pointer;">📋 Списки</button></div>`;
     if (!todos.length) {
       el.innerHTML = toolbar + '<div class="empty">Задач нет</div>';
       return;
     }
+    todos.sort(function (a, b) {
+      return window._todosSortDir === 'asc' ? (a.id - b.id) : (b.id - a.id);
+    });
     el.innerHTML = toolbar + todos.map(t => {
       const text = t.text || '';
       const isDone = !!t.done;
@@ -4824,6 +4837,7 @@ async function loadTodos() {
           <button class="icon-btn" title="Изменить" onclick="editTodo(${t.id})">${_icon('edit')}</button>
           <button class="icon-btn" title="Напомнить" onclick='remindAbout(${JSON.stringify(String(t.text || "")).replace(/'/g, "&#39;")})'>🔔</button>
           <button class="icon-btn" title="Перенести" onclick="convertRecord('todo',${t.id})">${_icon('convert')}</button>
+          <button class="icon-btn" title="\u041a\u043e\u043f\u0438\u0440\u043e\u0432\u0430\u0442\u044c" onclick="copyNoteText(this.dataset.t)" data-t="${escHtml(text)}">\u2398</button>
           <button class="icon-btn del" title="Удалить" onclick="delTodo(${t.id})">${_icon('trash')}</button>
         </div>
         <div class="todo-item ${isDone ? 'done' : ''}">
