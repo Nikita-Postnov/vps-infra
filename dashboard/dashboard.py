@@ -967,6 +967,103 @@ def _safe_filename(name: str) -> str:
     return name[:120]
 
 
+# \u2500\u2500 \u0412\u043b\u043e\u0436\u0435\u043d\u0438\u044f \u043a \u0437\u0430\u0434\u0430\u0447\u0430\u043c \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
+_ADMIN_TODO_UID = "507121583"
+
+def _attach_todo_dir(todo_id: int) -> str:
+    return os.path.join(_ATTACH_DIR, "todo_" + str(int(todo_id)))
+
+def _find_todo(todos: dict, todo_id: int):
+    """\u0418\u0449\u0435\u0442 \u0437\u0430\u0434\u0430\u0447\u0443 \u043f\u043e id \u0432\u043e \u0432\u0441\u0435\u0445 \u0441\u043f\u0438\u0441\u043a\u0430\u0445 \u0430\u0434\u043c\u0438\u043d\u0430."""
+    user = todos.get(_ADMIN_TODO_UID)
+    if not isinstance(user, dict):
+        return None
+    for lst in user.values():
+        if isinstance(lst, list):
+            for t in lst:
+                if isinstance(t, dict) and t.get("id") == todo_id:
+                    return t
+    return None
+
+@app.post("/api/todos/{todo_id}/attach")
+async def api_todo_attach(todo_id: int, file: UploadFile = File(...)):
+    """\u0417\u0430\u0433\u0440\u0443\u0437\u043a\u0430 \u0432\u043b\u043e\u0436\u0435\u043d\u0438\u044f \u043a \u0437\u0430\u0434\u0430\u0447\u0435."""
+    todos = _read_json(_TODOS_PATH)
+    if not isinstance(todos, dict):
+        return {"ok": False, "error": "no todos"}
+    todo = _find_todo(todos, todo_id)
+    if todo is None:
+        return {"ok": False, "error": "todo not found"}
+    raw = await file.read()
+    if not raw:
+        return {"ok": False, "error": "empty file"}
+    if len(raw) > _ATTACH_MAX_BYTES:
+        return {"ok": False, "error": "file too large (max 20MB)"}
+    orig = _safe_filename(file.filename)
+    existing = todo.get("attachments") or []
+    for a in existing:
+        if a.get("name") == orig and a.get("size") == len(raw):
+            return {"ok": False, "error": "duplicate", "duplicate": True,
+                    "message": "\u0424\u0430\u0439\u043b \u0443\u0436\u0435 \u043f\u0440\u0438\u043a\u0440\u0435\u043f\u043b\u0451\u043d"}
+    att_id = _uuid.uuid4().hex[:12]
+    d = _attach_todo_dir(todo_id)
+    os.makedirs(d, exist_ok=True)
+    path = os.path.join(d, att_id + "_" + orig)
+    with open(path, "wb") as f:
+        f.write(raw)
+    meta = {
+        "id": att_id, "name": orig, "size": len(raw),
+        "mime": file.content_type or "application/octet-stream",
+        "uploaded_at": datetime.now(MSK).strftime("%Y-%m-%d %H:%M"),
+    }
+    atts = todo.get("attachments")
+    if not isinstance(atts, list):
+        atts = []
+    atts.append(meta)
+    todo["attachments"] = atts
+    _write_json(_TODOS_PATH, todos)
+    return {"ok": True, "attachment": meta}
+
+@app.get("/api/todos/{todo_id}/attach/{att_id}")
+async def api_todo_attach_get(todo_id: int, att_id: str):
+    todos = _read_json(_TODOS_PATH)
+    todo = _find_todo(todos, todo_id) if isinstance(todos, dict) else None
+    if todo is None:
+        return JSONResponse({"error": "todo not found"}, status_code=404)
+    meta = next((a for a in (todo.get("attachments") or [])
+                 if a.get("id") == att_id), None)
+    if meta is None:
+        return JSONResponse({"error": "attachment not found"}, status_code=404)
+    path = os.path.join(_attach_todo_dir(todo_id),
+                        att_id + "_" + _safe_filename(meta.get("name", "file")))
+    if not os.path.exists(path):
+        return JSONResponse({"error": "file missing"}, status_code=404)
+    return FileResponse(path, media_type=meta.get("mime", "application/octet-stream"),
+                        filename=meta.get("name", "file"))
+
+@app.delete("/api/todos/{todo_id}/attach/{att_id}")
+async def api_todo_attach_del(todo_id: int, att_id: str):
+    todos = _read_json(_TODOS_PATH)
+    if not isinstance(todos, dict):
+        return {"ok": False, "error": "no todos"}
+    todo = _find_todo(todos, todo_id)
+    if todo is None:
+        return {"ok": False, "error": "todo not found"}
+    atts = todo.get("attachments") or []
+    meta = next((a for a in atts if a.get("id") == att_id), None)
+    if meta is None:
+        return {"ok": False, "error": "not found"}
+    path = os.path.join(_attach_todo_dir(todo_id),
+                        att_id + "_" + _safe_filename(meta.get("name", "file")))
+    try:
+        if os.path.exists(path):
+            os.remove(path)
+    except OSError:
+        pass
+    todo["attachments"] = [a for a in atts if a.get("id") != att_id]
+    _write_json(_TODOS_PATH, todos)
+    return {"ok": True}
+
 @app.post("/api/notes/{note_id}/attach")
 async def api_note_attach(note_id: int, file: UploadFile = File(...)):
     """Загрузка вложения к заметке."""
