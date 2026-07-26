@@ -4998,6 +4998,7 @@ async function loadTodos() {
           <div class="check ${isDone ? 'done' : ''}" onclick="doneTodo(${t.id})"></div>
           <div style="flex:1">
             <div class="text" style="cursor:pointer" onclick="editTodo(${t.id})">${escHtml(text)}</div>
+            ${_noteAttachPreview(t, '/api/todos')}
             <div class="meta"><span class="list-label">${escHtml(listLabel(t.list))}</span> · #${t.id}${ed}</div>
           </div>
         </div>
