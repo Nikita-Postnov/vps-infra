@@ -532,6 +532,7 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
 <button class="tab" data-tab="qa" onclick="showTab('qa')">🧪 Тестирование</button>
   <button class="tab" data-tab="system" onclick="showTab('system')">🖥️ Система</button>
   <button class="tab" data-tab="vault" onclick="showTab('vault')">🔐 Пароли</button>
+  <button class="tab" data-tab="gpt" onclick="showTab('gpt')">💬 GPT</button>
 
   <button class="tab" data-tab="game" onclick="openGame()">🎮 Игра</button>
 </div>
@@ -569,6 +570,16 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
 
 <div id="shop-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
 <div id="vault-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
+<div id="gpt-list" style="display:none;padding-bottom:12px;">
+  <div id="gpt-chat" style="display:flex;flex-direction:column;gap:10px;min-height:200px;"></div>
+  <div style="display:flex;gap:6px;margin-top:10px;position:sticky;bottom:0;background:var(--bg);padding:8px 0;">
+    <textarea id="gpt-input" rows="1" placeholder="Спросить GPT..." style="flex:1;resize:none;padding:10px;border-radius:10px;border:1px solid var(--sep,#444);background:var(--card);color:var(--text);font-size:15px;"></textarea>
+    <button id="gpt-send" onclick="gptSend()" style="background:var(--link);color:#fff;border:none;border-radius:10px;padding:0 16px;font-size:18px;cursor:pointer;">↑</button>
+  </div>
+  <div style="text-align:center;margin-top:6px;">
+    <button onclick="gptClear()" style="background:none;border:none;color:var(--hint);font-size:12px;cursor:pointer;">🗑 Очистить чат</button>
+  </div>
+</div>
 <div id="search-list" style="display:none">
   <div style="padding:8px 4px;">
     <input id="search-input" type="text" placeholder="Поиск: заметки, задачи, чек-листы, напоминания" oninput="onSearchInput()" style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid #3a3a3a;background:#1e1e1e;color:#eee;font-size:15px;">
@@ -3557,7 +3568,7 @@ function showTab(tab) {
   document.querySelectorAll('.tab').forEach(t => {
     t.classList.toggle('active', t.dataset.tab === tab);
   });
-  ['today', 'reminders', 'notes', 'todos', 'checks', 'calendar', 'search', 'birthdays', 'help', 'qa', 'system', 'shop', 'vault'].forEach(t => {
+  ['today', 'reminders', 'notes', 'todos', 'checks', 'calendar', 'search', 'birthdays', 'help', 'qa', 'system', 'shop', 'vault', 'gpt'].forEach(t => {
     document.getElementById(t + '-list').style.display =
       tab === t ? '' : 'none';
   });
@@ -3587,7 +3598,87 @@ function showTab(tab) {
   else if (tab === 'birthdays') loadBirthdays();
   else if (tab === 'help') loadHelp();
   else if (tab === 'qa') loadQA();
+  else if (tab === 'gpt') gptInit();
 }
+
+// ── GPT чат ─────────────────────────────────────────────────────────
+window._gptHistory = window._gptHistory || [];
+
+function gptInit() {
+  if (!window._gptHistory.length) {
+    document.getElementById('gpt-chat').innerHTML =
+      '<div style="text-align:center;color:var(--hint);font-size:13px;padding:20px;">Задайте вопрос — ответит AI.</div>';
+  }
+  var inp = document.getElementById('gpt-input');
+  if (inp && !inp._bound) {
+    inp._bound = true;
+    inp.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); gptSend(); }
+    });
+  }
+}
+
+function _gptEsc(t) {
+  return (typeof escHtml === 'function') ? escHtml(t)
+    : String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function _gptRender() {
+  var box = document.getElementById('gpt-chat');
+  if (!box) return;
+  if (!window._gptHistory.length) { gptInit(); return; }
+  box.innerHTML = window._gptHistory.map(function (m) {
+    var isUser = m.role === 'user';
+    var bg = isUser ? 'var(--link)' : 'var(--card)';
+    var col = isUser ? '#fff' : 'var(--text)';
+    var align = isUser ? 'flex-end' : 'flex-start';
+    // markdown нет — сохраняем переносы строк
+    var body = _gptEsc(m.content).replace(/\n/g, '<br>');
+    return '<div style="align-self:' + align + ';max-width:85%;background:' + bg +
+      ';color:' + col + ';padding:10px 12px;border-radius:12px;font-size:14px;line-height:1.45;word-wrap:break-word;white-space:normal;">' +
+      body + '</div>';
+  }).join('');
+  box.scrollTop = box.scrollHeight;
+  window.scrollTo(0, document.body.scrollHeight);
+}
+
+window.gptSend = async function () {
+  var inp = document.getElementById('gpt-input');
+  var btn = document.getElementById('gpt-send');
+  if (!inp) return;
+  var text = inp.value.trim();
+  if (!text) return;
+  inp.value = '';
+  window._gptHistory.push({ role: 'user', content: text });
+  window._gptHistory.push({ role: 'assistant', content: '…' });
+  _gptRender();
+  if (btn) btn.disabled = true;
+  try {
+    var payload = window._gptHistory.filter(function (m) { return m.content !== '…'; });
+    var r = await fetch('/api/gpt', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages: payload }),
+    });
+    var d = await r.json();
+    window._gptHistory.pop();
+    if (d.content) {
+      window._gptHistory.push({ role: 'assistant', content: d.content });
+    } else {
+      window._gptHistory.push({ role: 'assistant', content: '❌ ' + (d.error || 'Ошибка') });
+    }
+  } catch (e) {
+    window._gptHistory.pop();
+    window._gptHistory.push({ role: 'assistant', content: '❌ Ошибка сети' });
+  }
+  if (btn) btn.disabled = false;
+  _gptRender();
+};
+
+window.gptClear = function () {
+  window._gptHistory = [];
+  _gptRender();
+};
 
 // === Свайп между вкладками (влево=следующая, вправо=предыдущая) ===
 const _SWIPE_TABS = ['today', 'reminders', 'notes', 'todos', 'checks', 'calendar', 'birthdays', 'search', 'help', 'qa', 'system', 'pos', 'shop'];

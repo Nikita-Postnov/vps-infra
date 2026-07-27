@@ -787,6 +787,74 @@ def _qa_groq(topic: str, detail: bool, mode: str = "qa") -> str:
         return f"\u041e\u0448\u0438\u0431\u043a\u0430 \u0433\u0435\u043d\u0435\u0440\u0430\u0446\u0438\u0438: {e}"
 
 
+@app.post("/api/gpt")
+async def api_gpt(body: dict):
+    """\u0427\u0438\u0441\u0442\u044b\u0439 \u0447\u0430\u0442 \u0441 AI. \u041f\u0440\u0438\u043d\u0438\u043c\u0430\u0435\u0442 messages (\u0438\u0441\u0442\u043e\u0440\u0438\u044f \u0434\u0438\u0430\u043b\u043e\u0433\u0430)."""
+    msgs = body.get("messages")
+    if not isinstance(msgs, list) or not msgs:
+        return {"error": "\u043f\u0443\u0441\u0442\u043e\u0439 \u0437\u0430\u043f\u0440\u043e\u0441"}
+    # \u043e\u0433\u0440\u0430\u043d\u0438\u0447\u0438\u0432\u0430\u0435\u043c \u0438\u0441\u0442\u043e\u0440\u0438\u044e (\u043f\u043e\u0441\u043b\u0435\u0434\u043d\u0438\u0435 20 \u0441\u043e\u043e\u0431\u0449\u0435\u043d\u0438\u0439)
+    clean = []
+    for m in msgs[-20:]:
+        role = m.get("role")
+        content = (m.get("content") or "").strip()
+        if role in ("user", "assistant") and content:
+            clean.append({"role": role, "content": content[:8000]})
+    if not clean:
+        return {"error": "\u043f\u0443\u0441\u0442\u043e\u0439 \u0437\u0430\u043f\u0440\u043e\u0441"}
+    content = await asyncio.to_thread(_gpt_chat, clean)
+    return {"content": content}
+
+
+def _gpt_chat(messages: list) -> str:
+    """\u0412\u044b\u0437\u043e\u0432 Groq \u0434\u043b\u044f \u0447\u0430\u0442\u0430 (\u0442\u043e\u0442 \u0436\u0435 \u043f\u0440\u043e\u043a\u0441\u0438/\u043a\u043b\u044e\u0447, \u0447\u0442\u043e \u0438 QA)."""
+    import httpx
+    try:
+        key = open(_GROQ_KEY_PATH, encoding="utf-8").read().strip()
+    except Exception:
+        return "\u041e\u0448\u0438\u0431\u043a\u0430: \u043d\u0435\u0442 \u043a\u043b\u044e\u0447\u0430 Groq"
+    proxy = _groq_proxy_url()
+    sys_p = ("\u0422\u044b \u2014 \u043f\u043e\u043b\u0435\u0437\u043d\u044b\u0439 AI-\u0430\u0441\u0441\u0438\u0441\u0442\u0435\u043d\u0442. "
+             "\u041e\u0442\u0432\u0435\u0447\u0430\u0439 \u044f\u0441\u043d\u043e \u0438 \u043f\u043e \u0434\u0435\u043b\u0443 \u043d\u0430 \u0440\u0443\u0441\u0441\u043a\u043e\u043c. "
+             "\u041c\u043e\u0436\u0435\u0448\u044c \u0438\u0441\u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u044c Markdown.")
+    full = [{"role": "system", "content": sys_p}] + messages
+    try:
+        with httpx.Client(proxy=proxy, timeout=60) as c:
+            r = c.post("https://api.groq.com/openai/v1/chat/completions",
+                headers={"Authorization": f"Bearer {key}"},
+                json={"model": "llama-3.3-70b-versatile",
+                      "messages": full,
+                      "max_tokens": 2000, "temperature": 0.6})
+        if r.status_code == 200:
+            return r.json()["choices"][0]["message"]["content"]
+        # \u0444\u043e\u043b\u043b\u0431\u044d\u043a \u043d\u0430 OpenRouter \u043f\u0440\u0438 \u043e\u0448\u0438\u0431\u043a\u0435 Groq
+        return _gpt_chat_openrouter(full)
+    except Exception:
+        return _gpt_chat_openrouter(full)
+
+
+def _gpt_chat_openrouter(messages: list) -> str:
+    """\u0417\u0430\u043f\u0430\u0441\u043d\u043e\u0439 \u043f\u0440\u043e\u0432\u0430\u0439\u0434\u0435\u0440 (OpenRouter, :free)."""
+    import httpx
+    try:
+        key = open("/root/telegram_bot/Data/openrouter_key.txt", encoding="utf-8").read().strip()
+    except Exception:
+        return "\u041e\u0448\u0438\u0431\u043a\u0430: AI \u043d\u0435\u0434\u043e\u0441\u0442\u0443\u043f\u0435\u043d"
+    proxy = _groq_proxy_url()
+    try:
+        with httpx.Client(proxy=proxy, timeout=60) as c:
+            r = c.post("https://openrouter.ai/api/v1/chat/completions",
+                headers={"Authorization": f"Bearer {key}"},
+                json={"model": "nvidia/nemotron-3-super-120b-a12b:free",
+                      "messages": messages,
+                      "max_tokens": 2000, "temperature": 0.6})
+        if r.status_code == 200:
+            return r.json()["choices"][0]["message"]["content"]
+        return f"\u041e\u0448\u0438\u0431\u043a\u0430 AI: {r.status_code}"
+    except Exception as e:
+        return f"\u041e\u0448\u0438\u0431\u043a\u0430: {e}"
+
+
 @app.post("/api/qa_learn")
 async def api_qa_learn(body: dict):
     topic = (body.get("topic") or "").strip()
