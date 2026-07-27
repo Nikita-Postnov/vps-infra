@@ -253,13 +253,28 @@ def _is_noise_error(line: str) -> bool:
 
 
 def _is_fresh_error(line: str, hours: int = 3) -> bool:
-    """True, если строка лога свежее N часов. Строки без даты считаем свежими."""
+    """True, \u0435\u0441\u043b\u0438 \u0441\u0442\u0440\u043e\u043a\u0430 \u043b\u043e\u0433\u0430 \u0441\u0432\u0435\u0436\u0435\u0435 N \u0447\u0430\u0441\u043e\u0432.
+
+    \u0421\u0442\u0440\u043e\u043a\u0438 \u0441 \u0434\u0430\u0442\u043e\u0439 \u2014 \u043f\u043e \u043e\u043a\u043d\u0443. \u0421\u0442\u0440\u043e\u043a\u0438 \u0431\u0435\u0437 \u0434\u0430\u0442\u044b, \u043f\u043e\u0445\u043e\u0436\u0438\u0435 \u043d\u0430
+    traceback-\u0445\u0432\u043e\u0441\u0442\u044b (\u043e\u0442\u0441\u0442\u0443\u043f, "File ...", "SomeError: ..."), \u041d\u0415
+    \u0441\u0447\u0438\u0442\u0430\u044e\u0442\u0441\u044f \u0441\u0432\u0435\u0436\u0438\u043c\u0438 \u2014 \u0438\u043d\u0430\u0447\u0435 \u0441\u0442\u0430\u0440\u044b\u0439 traceback \u0437\u0430\u043b\u0438\u043f\u0430\u0435\u0442 \u043d\u0430\u0432\u0441\u0435\u0433\u0434\u0430.
+    """
+    import re as _re
     from datetime import datetime as _dt, timedelta as _td
     try:
         ts = _dt.strptime(line[:19], "%Y-%m-%d %H:%M:%S")
+        return ts >= _dt.now() - _td(hours=hours)
     except Exception:
-        return True
-    return ts >= _dt.now() - _td(hours=hours)
+        pass
+    # \u0431\u0435\u0437 \u0434\u0430\u0442\u044b: \u043e\u0442\u0441\u0435\u0438\u0432\u0430\u0435\u043c traceback-\u043f\u0440\u043e\u0434\u043e\u043b\u0436\u0435\u043d\u0438\u044f
+    if line[:1] in (" ", "\t"):
+        return False
+    if line.startswith(("File \"", "Traceback (")):
+        return False
+    # "module.SomeError: ..." / "SomeError: ..." \u0431\u0435\u0437 \u0434\u0430\u0442\u044b \u2014 \u0442\u043e\u0436\u0435 \u0445\u0432\u043e\u0441\u0442
+    if _re.match(r"^[A-Za-z_][\w.]*(Error|Exception|Warning)\b", line):
+        return False
+    return True
 
 
 def _mask_secrets(s: str) -> str:
