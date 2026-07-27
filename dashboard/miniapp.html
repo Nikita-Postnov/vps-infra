@@ -4972,7 +4972,7 @@ function editNote(id) {
   var _asec = document.getElementById('qc-attach-sec');
   if (_asec) { _asec.style.display = ''; if (typeof renderAttachList === 'function') renderAttachList(); }
   document.getElementById('qc-overlay').classList.add('show');
-  setTimeout(() => document.getElementById('qc-text').focus(), 100);
+
 }
 window.editNote = editNote;
 
@@ -5008,7 +5008,7 @@ async function editTodo(id) {
     sel.selectedIndex = 0;
   }
   document.getElementById('qc-overlay').classList.add('show');
-  setTimeout(() => document.getElementById('qc-text').focus(), 100);
+
 }
 window.editTodo = editTodo;
 
