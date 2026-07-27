@@ -3623,6 +3623,42 @@ function _gptEsc(t) {
     : String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+function _gptMd(src) {
+  // Простой markdown -> HTML для ответов AI.
+  var esc = function (t) {
+    return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  };
+  var text = String(src || '');
+  // блоки кода ```...``` -> плейсхолдеры, чтобы не трогать внутренности
+  var blocks = [];
+  text = text.replace(/```[\s\S]*?```/g, function (m) {
+    var code = m.replace(/^```[^\n]*\n?/, '').replace(/```$/, '');
+    blocks.push('<pre style="background:rgba(0,0,0,0.35);padding:8px 10px;border-radius:8px;overflow-x:auto;font-size:13px;margin:6px 0;"><code>' + esc(code) + '</code></pre>');
+    return '\u0000BLOCK' + (blocks.length - 1) + '\u0000';
+  });
+  text = esc(text);
+  // заголовки ## / ###
+  text = text.replace(/^###\s+(.+)$/gm, '<div style="font-weight:600;font-size:15px;margin:6px 0 2px;">$1</div>');
+  text = text.replace(/^##\s+(.+)$/gm, '<div style="font-weight:700;font-size:16px;margin:8px 0 2px;">$1</div>');
+  // инлайн-код `...`
+  text = text.replace(/`([^`]+)`/g, '<code style="background:rgba(0,0,0,0.3);padding:1px 5px;border-radius:4px;font-size:13px;">$1</code>');
+  // жирный **...**
+  text = text.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  // курсив *...*
+  text = text.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>');
+  // маркированные списки - / *
+  text = text.replace(/^[\-\*]\s+(.+)$/gm, '<div style="padding-left:14px;position:relative;">\u2022 $1</div>');
+  // нумерованные списки
+  text = text.replace(/^(\d+)\.\s+(.+)$/gm, '<div style="padding-left:16px;">$1. $2</div>');
+  // переносы строк (кроме уже блочных div/pre)
+  text = text.replace(/\n/g, '<br>');
+  text = text.replace(/<br>(<div|<pre)/g, '$1');
+  text = text.replace(/(<\/div>|<\/pre>)<br>/g, '$1');
+  // возвращаем блоки кода
+  text = text.replace(/\u0000BLOCK(\d+)\u0000/g, function (_, i) { return blocks[+i]; });
+  return text;
+}
+
 function _gptRender() {
   var box = document.getElementById('gpt-chat');
   if (!box) return;
@@ -3633,7 +3669,7 @@ function _gptRender() {
     var col = isUser ? '#fff' : 'var(--text)';
     var align = isUser ? 'flex-end' : 'flex-start';
     // markdown нет — сохраняем переносы строк
-    var body = _gptEsc(m.content).replace(/\n/g, '<br>');
+    var body = isUser ? _gptEsc(m.content).replace(/\n/g, '<br>') : _gptMd(m.content);
     return '<div style="align-self:' + align + ';max-width:85%;background:' + bg +
       ';color:' + col + ';padding:10px 12px;border-radius:12px;font-size:14px;line-height:1.45;word-wrap:break-word;white-space:normal;">' +
       body + '</div>';
