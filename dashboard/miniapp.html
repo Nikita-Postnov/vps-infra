@@ -572,8 +572,14 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
 <div id="vault-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
 <div id="gpt-list" style="display:none;padding-bottom:12px;">
   <div id="gpt-chat" style="display:flex;flex-direction:column;gap:10px;min-height:200px;"></div>
+<style>
+@keyframes gptdot { 0%,60%,100%{opacity:.25} 30%{opacity:1} }
+.gpt-typing span { display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--text);margin:0 2px;animation:gptdot 1.2s infinite; }
+.gpt-typing span:nth-child(2){ animation-delay:.2s }
+.gpt-typing span:nth-child(3){ animation-delay:.4s }
+</style>
   <div style="display:flex;gap:6px;margin-top:10px;position:sticky;bottom:0;background:var(--bg);padding:8px 0;">
-    <textarea id="gpt-input" rows="1" placeholder="Спросить GPT..." style="flex:1;resize:none;padding:10px;border-radius:10px;border:1px solid var(--sep,#444);background:var(--card);color:var(--text);font-size:15px;"></textarea>
+    <textarea id="gpt-input" rows="2" placeholder="Спросить GPT..." oninput="this.style.height='auto';this.style.height=Math.min(this.scrollHeight,140)+'px'" style="flex:1;resize:none;padding:10px;border-radius:10px;border:1px solid var(--sep,#444);background:var(--card);color:var(--text);font-size:15px;min-height:44px;max-height:140px;line-height:1.35;"></textarea>
     <button id="gpt-send" onclick="gptSend()" style="background:var(--link);color:#fff;border:none;border-radius:10px;padding:0 16px;font-size:18px;cursor:pointer;">↑</button>
   </div>
   <div style="text-align:center;margin-top:6px;">
@@ -3642,10 +3648,40 @@ function showTab(tab) {
 // ── GPT чат ─────────────────────────────────────────────────────────
 window._gptHistory = window._gptHistory || [];
 
+var _GPT_STORE = 'gpt_history_v1';
+var _GPT_PROMPTS = [
+  ['💡 Объясни код', 'Объясни, что делает этот код:\n'],
+  ['📝 Составь план', 'Составь пошаговый план: '],
+  ['🌐 Переведи', 'Переведи на английский: '],
+  ['✍️ Кратко', 'Перескажи кратко: ']
+];
+
+function _gptLoad() {
+  try {
+    var raw = localStorage.getItem(_GPT_STORE);
+    if (raw) {
+      var arr = JSON.parse(raw);
+      if (Array.isArray(arr)) window._gptHistory = arr;
+    }
+  } catch (e) {}
+}
+
+function _gptSave() {
+  try { localStorage.setItem(_GPT_STORE, JSON.stringify(window._gptHistory)); } catch (e) {}
+}
+
 function gptInit() {
-  if (!window._gptHistory.length) {
+  if (!window._gptLoaded) { _gptLoad(); window._gptLoaded = true; }
+  if (window._gptHistory.length) { _gptRender(); }
+  else {
+    var chips = _GPT_PROMPTS.map(function (p) {
+      return '<button onclick="gptQuick(\'' + encodeURIComponent(p[1]) + '\')" ' +
+        'style="background:var(--card);color:var(--text);border:1px solid var(--sep,#444);' +
+        'border-radius:14px;padding:8px 14px;font-size:13px;cursor:pointer;margin:4px;">' + p[0] + '</button>';
+    }).join('');
     document.getElementById('gpt-chat').innerHTML =
-      '<div style="text-align:center;color:var(--hint);font-size:13px;padding:20px;">Задайте вопрос — ответит AI.</div>';
+      '<div style="text-align:center;color:var(--hint);font-size:13px;padding:16px 10px;">\u0417\u0430\u0434\u0430\u0439\u0442\u0435 \u0432\u043e\u043f\u0440\u043e\u0441 \u2014 \u043e\u0442\u0432\u0435\u0442\u0438\u0442 AI.</div>' +
+      '<div style="display:flex;flex-wrap:wrap;justify-content:center;">' + chips + '</div>';
   }
   var inp = document.getElementById('gpt-input');
   if (inp && !inp._bound) {
@@ -3654,7 +3690,21 @@ function gptInit() {
       if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); gptSend(); }
     });
   }
+  // \u0441\u0442\u043e\u043f-\u0441\u043a\u0440\u043e\u043b\u043b: \u043e\u0442\u0441\u043b\u0435\u0436\u0438\u0432\u0430\u0435\u043c \u043f\u043e\u043b\u043e\u0436\u0435\u043d\u0438\u0435
+  var box = document.getElementById('gpt-chat');
+  if (box && !box._scrollBound) {
+    box._scrollBound = true;
+    window._gptAtBottom = true;
+    box.addEventListener('scroll', function () {
+      window._gptAtBottom = (box.scrollHeight - box.scrollTop - box.clientHeight) < 60;
+    });
+  }
 }
+
+window.gptQuick = function (enc) {
+  var inp = document.getElementById('gpt-input');
+  if (inp) { inp.value = decodeURIComponent(enc); inp.focus(); }
+};
 
 function _gptEsc(t) {
   return (typeof escHtml === 'function') ? escHtml(t)
@@ -3703,27 +3753,44 @@ function _gptRender() {
   var box = document.getElementById('gpt-chat');
   if (!box) return;
   if (!window._gptHistory.length) { gptInit(); return; }
+  var lastIdx = window._gptHistory.length - 1;
   box.innerHTML = window._gptHistory.map(function (m, idx) {
     var isUser = m.role === 'user';
     var bg = isUser ? 'var(--link)' : 'var(--card)';
     var col = isUser ? '#fff' : 'var(--text)';
     var align = isUser ? 'flex-end' : 'flex-start';
-    // markdown нет — сохраняем переносы строк
-    var body = isUser ? _gptEsc(m.content).replace(/\n/g, '<br>') : _gptMd(m.content);
+    var isTyping = (!isUser && m.content === '\u2026');
+    var body;
+    if (isTyping) {
+      body = '<span class="gpt-typing"><span></span><span></span><span></span></span>';
+    } else {
+      body = isUser ? _gptEsc(m.content).replace(/\n/g, '<br>') : _gptMd(m.content);
+    }
+    var time = '';
+    if (m.ts) {
+      var d = new Date(m.ts);
+      var hh = ('0' + d.getHours()).slice(-2), mm = ('0' + d.getMinutes()).slice(-2);
+      time = '<div style="font-size:10px;color:var(--hint);margin-top:2px;align-self:' + align + ';">' + hh + ':' + mm + '</div>';
+    }
     var actions = '';
-    if (!isUser && m.content && m.content !== '\u2026') {
+    if (!isUser && m.content && !isTyping && !String(m.content).startsWith('\u274c')) {
+      var regen = (idx === lastIdx) ?
+        '<button onclick="gptRegen()" style="background:none;border:none;color:var(--hint);font-size:12px;cursor:pointer;padding:2px 4px;">🔄 Другой</button>' : '';
       actions =
         '<div style="display:flex;gap:8px;margin-top:4px;align-self:flex-start;">' +
           '<button onclick="gptCopy(' + idx + ')" style="background:none;border:none;color:var(--hint);font-size:12px;cursor:pointer;padding:2px 4px;">📋 Копировать</button>' +
           '<button onclick="gptToNote(' + idx + ')" style="background:none;border:none;color:var(--hint);font-size:12px;cursor:pointer;padding:2px 4px;">💾 В заметки</button>' +
+          regen +
         '</div>';
     }
     return '<div style="align-self:' + align + ';max-width:85%;background:' + bg +
       ';color:' + col + ';padding:10px 12px;border-radius:12px;font-size:14px;line-height:1.45;word-wrap:break-word;white-space:normal;">' +
-      body + '</div>' + actions;
+      body + '</div>' + time + actions;
   }).join('');
-  box.scrollTop = box.scrollHeight;
-  window.scrollTo(0, document.body.scrollHeight);
+  // \u0441\u0442\u043e\u043f-\u0441\u043a\u0440\u043e\u043b\u043b: \u043f\u0440\u043e\u043a\u0440\u0443\u0447\u0438\u0432\u0430\u0435\u043c \u0442\u043e\u043b\u044c\u043a\u043e \u0435\u0441\u043b\u0438 \u0431\u044b\u043b\u0438 \u0432\u043d\u0438\u0437\u0443
+  if (window._gptAtBottom !== false) {
+    box.scrollTop = box.scrollHeight;
+  }
 }
 
 window.gptSend = async function () {
@@ -3733,12 +3800,14 @@ window.gptSend = async function () {
   var text = inp.value.trim();
   if (!text) return;
   inp.value = '';
-  window._gptHistory.push({ role: 'user', content: text });
-  window._gptHistory.push({ role: 'assistant', content: '…' });
+  window._gptAtBottom = true;
+  window._gptHistory.push({ role: 'user', content: text, ts: Date.now() });
+  window._gptHistory.push({ role: 'assistant', content: '\u2026' });
   _gptRender();
   if (btn) btn.disabled = true;
   try {
-    var payload = window._gptHistory.filter(function (m) { return m.content !== '…'; });
+    var payload = window._gptHistory.filter(function (m) { return m.content !== '\u2026'; })
+      .map(function (m) { return { role: m.role, content: m.content }; });
     var r = await fetch('/api/gpt', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -3747,20 +3816,57 @@ window.gptSend = async function () {
     var d = await r.json();
     window._gptHistory.pop();
     if (d.content) {
-      window._gptHistory.push({ role: 'assistant', content: d.content });
+      window._gptHistory.push({ role: 'assistant', content: d.content, ts: Date.now() });
     } else {
-      window._gptHistory.push({ role: 'assistant', content: '❌ ' + (d.error || 'Ошибка') });
+      window._gptHistory.push({ role: 'assistant', content: '\u274c ' + (d.error || '\u041e\u0448\u0438\u0431\u043a\u0430'), ts: Date.now() });
     }
   } catch (e) {
     window._gptHistory.pop();
-    window._gptHistory.push({ role: 'assistant', content: '❌ Ошибка сети' });
+    window._gptHistory.push({ role: 'assistant', content: '\u274c \u041e\u0448\u0438\u0431\u043a\u0430 \u0441\u0435\u0442\u0438', ts: Date.now() });
   }
   if (btn) btn.disabled = false;
+  _gptSave();
+  _gptRender();
+};
+
+window.gptRegen = async function () {
+  // \u0443\u0431\u0438\u0440\u0430\u0435\u043c \u043f\u043e\u0441\u043b\u0435\u0434\u043d\u0438\u0439 \u043e\u0442\u0432\u0435\u0442 AI \u0438 \u043f\u043e\u0432\u0442\u043e\u0440\u044f\u0435\u043c \u0437\u0430\u043f\u0440\u043e\u0441
+  if (!window._gptHistory.length) return;
+  var last = window._gptHistory[window._gptHistory.length - 1];
+  if (!last || last.role !== 'assistant') return;
+  window._gptHistory.pop();
+  var btn = document.getElementById('gpt-send');
+  window._gptAtBottom = true;
+  window._gptHistory.push({ role: 'assistant', content: '\u2026' });
+  _gptRender();
+  if (btn) btn.disabled = true;
+  try {
+    var payload = window._gptHistory.filter(function (m) { return m.content !== '\u2026'; })
+      .map(function (m) { return { role: m.role, content: m.content }; });
+    var r = await fetch('/api/gpt', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages: payload }),
+    });
+    var d = await r.json();
+    window._gptHistory.pop();
+    if (d.content) {
+      window._gptHistory.push({ role: 'assistant', content: d.content, ts: Date.now() });
+    } else {
+      window._gptHistory.push({ role: 'assistant', content: '\u274c ' + (d.error || '\u041e\u0448\u0438\u0431\u043a\u0430'), ts: Date.now() });
+    }
+  } catch (e) {
+    window._gptHistory.pop();
+    window._gptHistory.push({ role: 'assistant', content: '\u274c \u041e\u0448\u0438\u0431\u043a\u0430 \u0441\u0435\u0442\u0438', ts: Date.now() });
+  }
+  if (btn) btn.disabled = false;
+  _gptSave();
   _gptRender();
 };
 
 window.gptClear = function () {
   window._gptHistory = [];
+  try { localStorage.removeItem(_GPT_STORE); } catch (e) {}
   _gptRender();
 };
 
