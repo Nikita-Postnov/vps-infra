@@ -869,9 +869,47 @@ const tg = window.Telegram?.WebApp;
   window._tgInitData = _getInitData();
 
   // URL вложения с auth в query (для <img src> и прямых ссылок — браузер не шлёт заголовки)
+  function _isImageName(name) {
+    return /\.(jpe?g|png|gif|webp|bmp|heic|heif)$/i.test(name || '');
+  }
+
+  window.openAttachLightbox = function (url, name) {
+    var old = document.getElementById('attach-lightbox');
+    if (old) old.remove();
+    var ov = document.createElement('div');
+    ov.id = 'attach-lightbox';
+    ov.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,0.92);' +
+      'display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;';
+    ov.onclick = function (e) { if (e.target === ov) ov.remove(); };
+
+    var img = document.createElement('img');
+    img.src = url;
+    img.alt = '';
+    img.style.cssText = 'max-width:100%;max-height:82vh;object-fit:contain;border-radius:8px;';
+
+    var hint = document.createElement('div');
+    hint.textContent = '\u0417\u0430\u0436\u043c\u0438\u0442\u0435 \u043d\u0430 \u043a\u0430\u0440\u0442\u0438\u043d\u043a\u0443, \u0447\u0442\u043e\u0431\u044b \u0441\u043e\u0445\u0440\u0430\u043d\u0438\u0442\u044c';
+    hint.style.cssText = 'color:rgba(255,255,255,0.55);font-size:12px;margin-top:10px;';
+
+    var cl = document.createElement('button');
+    cl.textContent = '\u2716 \u0417\u0430\u043a\u0440\u044b\u0442\u044c';
+    cl.style.cssText = 'background:rgba(255,255,255,0.15);color:#fff;border:none;border-radius:10px;padding:10px 22px;font-size:14px;cursor:pointer;margin-top:12px;';
+    cl.onclick = function () { ov.remove(); };
+
+    ov.appendChild(img);
+    ov.appendChild(hint);
+    ov.appendChild(cl);
+    document.body.appendChild(ov);
+  };
+
   window.downloadAttach = function (apiBase, noteId, attId, name) {
     var url = window._attachUrl(apiBase, noteId, attId);
     var absUrl = url.charAt(0) === '/' ? (location.origin + url) : url;
+    // Картинка -> просмотр в лайтбоксе (скачать можно кнопкой внутри).
+    if (_isImageName(name)) {
+      window.openAttachLightbox(url, name);
+      return;
+    }
     // 1) blob-скачивание через fetch — надёжно на десктопе и в браузере.
     (async function () {
       try {
