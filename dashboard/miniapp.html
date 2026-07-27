@@ -4985,6 +4985,7 @@ async function loadTodos() {
       const text = t.text || '';
       const isDone = !!t.done;
       const pr = t.priority ? 'priority-' + t.priority : '';
+      const cr = t.created_at ? t.created_at.replace('T', ' ').slice(0, 16) : '';
       const ed = t.edited_at ? ' · ✏️ ' + t.edited_at.replace('T', ' ').slice(0, 16) : '';
       return `<div class="card ${pr}" id="todo-${t.id}">
         <div class="actions">
@@ -4999,7 +5000,7 @@ async function loadTodos() {
           <div style="flex:1">
             <div class="text" style="cursor:pointer" onclick="editTodo(${t.id})">${escHtml(text)}</div>
             ${_noteAttachPreview(t, '/api/todos')}
-            <div class="meta"><span class="list-label">${escHtml(listLabel(t.list))}</span> · #${t.id}${ed}</div>
+            <div class="meta"><span class="list-label">${escHtml(listLabel(t.list))}</span> · #${t.id}${cr ? ' · ' + cr : ''}${ed}</div>
           </div>
         </div>
       </div>`;
