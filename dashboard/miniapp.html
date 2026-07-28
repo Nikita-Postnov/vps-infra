@@ -267,6 +267,11 @@ body {
   cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .today-card .text { flex: 1; min-width: 0; font-size: 14px; line-height: 1.4; word-break: break-word; overflow-wrap: anywhere; white-space: pre-line; }
 .today-card.bday { cursor: default; }
+.bday-row { display: flex; align-items: center; gap: 8px; background: var(--card); border-radius: 9px; padding: 5px 10px; margin-bottom: 3px; cursor: pointer; }
+.bday-row.soon { border: 1px solid var(--link); }
+.bday-name { flex: 1; min-width: 0; font-size: 14px; line-height: 1.3; word-break: break-word; }
+.bday-when { font-size: 12px; color: var(--hint); flex-shrink: 0; }
+.bday-hdr { font-size: 12px; color: var(--hint); margin: 9px 2px 3px; letter-spacing: .4px; }
 .today-card .text.clamp { max-height: 2.9em; overflow: hidden; }
 .today-more { background: none; border: none; color: var(--link); font-size: 12px; cursor: pointer; padding: 3px 0 0; }
 .today-act { background: none; border: none; font-size: 15px; cursor: pointer; opacity: .7; padding: 2px 5px; flex-shrink: 0; }
@@ -5081,27 +5086,37 @@ function renderBirthdays() {
   const el = document.getElementById('birthdays-list');
   const addBtn = `<div style="padding:4px 4px 10px;">
     <button class="btn-primary" style="width:100%;padding:10px;border-radius:10px;cursor:pointer;"
-      onclick="openBdayModal()">🎂 Добавить день рождения</button></div>`;
+      onclick="openBdayModal()">\u{1F382} Добавить день рождения</button></div>`;
   if (!_bdayCache.length) {
     el.innerHTML = addBtn + '<div class="empty">Дней рождения нет</div>';
     return;
   }
-  // ближайшие сверху
+  const MON_HDR = ['', 'Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь',
+    'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+  const MON_SH = ['', 'янв', 'фев', 'мар', 'апр', 'мая', 'июн',
+    'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+  // Ближайшие сверху: месяцы идут по кругу от текущего.
   const sorted = _bdayCache.slice().sort((a, b) =>
     _daysUntil(a.day, a.month) - _daysUntil(b.day, b.month));
-  el.innerHTML = addBtn + sorted.map(b => {
+  let out = addBtn;
+  let prevMonth = null;
+  sorted.forEach((b, i) => {
+    if (b.month !== prevMonth) {
+      prevMonth = b.month;
+      out += '<div class="bday-hdr">' + (MON_HDR[b.month] || '') + '</div>';
+    }
     const du = _daysUntil(b.day, b.month);
-    const when = du === 0 ? 'сегодня 🎉' : du === 1 ? 'завтра' : `через ${du} дн.`;
-    const dateStr = `${b.day} ${_BDAY_MONTHS[b.month] || ''}`;
-    return `<div class="card">
-      <div class="actions">
-        <button class="icon-btn" title="Изменить" onclick="editBirthday(${b.idx})">${_icon('edit')}</button>
-        <button class="icon-btn del" title="Удалить" onclick="delBirthday(${b.idx})">${_icon('trash')}</button>
-      </div>
-      <div class="text" style="padding-right:0">${escHtml(b.name)}</div>
-      <div class="meta">📅 ${dateStr} · ${when}</div>
-    </div>`;
-  }).join('');
+    const when = du === 0 ? 'сегодня \u{1F389}' : du === 1 ? 'завтра' : ('через ' + du + ' дн.');
+    const dateShort = b.day + ' ' + (MON_SH[b.month] || '');
+    out += '<div class="bday-row' + (i === 0 ? ' soon' : '') +
+      '" onclick="editBirthday(' + b.idx + ')">' +
+      '<div class="bday-name">' + escHtml(b.name) + '</div>' +
+      '<div class="bday-when">' + dateShort + ' \u00b7 ' + when + '</div>' +
+      '<button class="icon-btn del" title="Удалить" ' +
+        'onclick="event.stopPropagation();delBirthday(' + b.idx + ')">' + _icon('trash') + '</button>' +
+      '</div>';
+  });
+  el.innerHTML = out;
 }
 
 function openBdayModal() {
