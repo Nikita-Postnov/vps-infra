@@ -267,6 +267,11 @@ body {
   cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .today-card .text { flex: 1; min-width: 0; font-size: 14px; line-height: 1.4; word-break: break-word; overflow-wrap: anywhere; white-space: pre-line; }
 .today-card.bday { cursor: default; }
+.today-card .text.clamp { max-height: 2.9em; overflow: hidden; }
+.today-more { background: none; border: none; color: var(--link); font-size: 12px; cursor: pointer; padding: 3px 0 0; }
+.today-act { background: none; border: none; font-size: 15px; cursor: pointer; opacity: .7; padding: 2px 5px; flex-shrink: 0; }
+.today-act:active { opacity: 1; }
+.today-sum { font-size: 12px; opacity: .6; margin: -6px 0 10px 2px; }
 .card.card-focus { box-shadow: 0 0 0 2px var(--link); background: rgba(98,163,255,0.12); }
 .today-time { font-size: 13px; font-weight: 600; color: var(--btn); white-space: nowrap; }
 .today-list-label { font-size: 11px; opacity: 0.6; white-space: nowrap; }
@@ -3545,11 +3550,49 @@ function _updateTodayBadge(d) {
     el.textContent = total ? total : '';
   } catch (e) {}
 }
+function _todayText(s) {
+  var esc = escHtml(String(s || '').replace(/\n{2,}/g, '\n').trim());
+  // Длинные ссылки сворачиваем: они съедают пол-экрана.
+  return esc.replace(/https?:\/\/([^\s<]+)/g, function (m, rest) {
+    if (m.length <= 42) return m;
+    var host = rest.split('/')[0];
+    var tail = rest.length > 12 ? rest.slice(-10) : rest;
+    return '\ud83d\udd17 ' + host + '/\u2026' + tail;
+  });
+}
+window.todayMore = function (btn) {
+  var el = btn.previousElementSibling;
+  if (!el) return;
+  var clamped = el.classList.toggle('clamp');
+  btn.textContent = clamped ? 'ещё' : 'свернуть';
+};
+window.todaySkipRem = async function (id) {
+  try { await fetch('/api/reminders/' + id + '/skip', { method: 'POST' }); }
+  catch (e) {}
+  loadToday();
+};
+window.todayDoneTodo = async function (id) {
+  try { await fetch('/api/todo_done/' + id, { method: 'POST' }); }
+  catch (e) {}
+  loadToday();
+};
+function _todayCardBody(txt, extra) {
+  var long = txt.length > 100 || txt.split('\n').length > 2;
+  return '<div style="flex:1;min-width:0;">' +
+    '<div class="text' + (long ? ' clamp' : '') + '">' + (extra || '') + _todayText(txt) + '</div>' +
+    (long ? '<button class="today-more" onclick="event.stopPropagation();todayMore(this)">ещё</button>' : '') +
+    '</div>';
+}
 function _renderToday(d) {
   var rems = d.reminders || [], todos = d.todos || [], bdays = d.birthdays || [];
   var total = rems.length + todos.length + bdays.length;
   var dateStr = d.date ? _todayHuman(d.date) : '';
   var html = '<div class="today-head">\u2600\ufe0f ' + escHtml(dateStr) + '</div>';
+  if (total) {
+    html += '<div class="today-sum">\ud83d\udd14 ' + rems.length +
+      ' \u00b7 \u2705 ' + todos.length +
+      (bdays.length ? ' \u00b7 \ud83c\udf82 ' + bdays.length : '') + '</div>';
+  }
   var w = d.weather;
   if (w && w.temp != null) {
     var _wt = '\u0441\u0435\u0433\u043e\u0434\u043d\u044f ' + escHtml(String(w.today.min)) + '\u2026' + escHtml(String(w.today.max)) + '\u00b0';
@@ -3583,7 +3626,9 @@ function _renderToday(d) {
     html += rems.map(function(r) {
       var t = (r.datetime_local || '').slice(11, 16);
       return '<div class="today-card" onclick="showTab(\'reminders\',' + r.id + ')">' +
-        '<div class="text">' + escHtml(String(r.text || '')) + '</div>' +
+        _todayCardBody(String(r.text || '')) +
+        '<button class="today-act" title="Пропустить" ' +
+          'onclick="event.stopPropagation();todaySkipRem(' + r.id + ')">\u23ed\ufe0f</button>' +
         (t ? '<span class="today-time">' + escHtml(t) + '</span>' : '') + '</div>';
     }).join('');
     html += '</div>';
@@ -3593,9 +3638,11 @@ function _renderToday(d) {
   if (todos.length) {
     html += '<div class="today-sec"><div class="today-sec-hd">\u2705 \u0417\u0430\u0434\u0430\u0447\u0438 (' + todos.length + ')</div>';
     html += todos.map(function(t) {
-      var pr = t.priority === 'high' ? '🔴 ' : (t.priority === 'low' ? '🟢 ' : '');
+      var pr = t.priority === 'high' ? '\ud83d\udd34 ' : (t.priority === 'low' ? '\ud83d\udfe2 ' : '');
       return '<div class="today-card" onclick="showTab(\'todos\',' + t.id + ')">' +
-        '<div class="text">' + pr + escHtml(String(t.text || '')) + '</div>' +
+        _todayCardBody(String(t.text || ''), pr) +
+        '<button class="today-act" title="Сделано" ' +
+          'onclick="event.stopPropagation();todayDoneTodo(' + t.id + ')">\u2705</button>' +
         '<span class="today-list-label">' + escHtml(String(t.list || '')) + '</span></div>';
     }).join('');
     html += '</div>';
