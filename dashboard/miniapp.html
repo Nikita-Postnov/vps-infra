@@ -3651,6 +3651,7 @@ function _scrollToCard(elId, attempt, scrolled, deadline) {
 }
 function showTab(tab, focusId) {
   _clearCardFocus();
+  try { window.dispatchEvent(new Event('scroll')); } catch (e) {}
   currentTab = tab;
   document.querySelectorAll('.tab').forEach(t => {
     t.classList.toggle('active', t.dataset.tab === tab);
@@ -6811,7 +6812,7 @@ function closeRecurringModalToOnce() {
   if (btn === null) return;
   function upd() {
     var y = window.scrollY || document.documentElement.scrollTop || 0;
-    btn.style.display = y > 300 ? 'block' : 'none';
+    btn.style.display = (y > 300 && (typeof currentTab === 'undefined' || currentTab !== 'gpt')) ? 'block' : 'none';
   }
   window.addEventListener('scroll', upd, { passive: true });
   upd();

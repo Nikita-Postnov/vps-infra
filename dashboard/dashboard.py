@@ -889,11 +889,16 @@ async def _gpt_stream_gen(messages: list, model: str = ""):
             async with c.stream(
                 "POST", "https://api.groq.com/openai/v1/chat/completions",
                 headers={"Authorization": f"Bearer {key}"},
-                json={"model": use, "messages": full, "max_tokens": 8000,
+                json={"model": use, "messages": full, "max_tokens": 4000,
                       "temperature": 0.6, "stream": True},
             ) as r:
                 if r.status_code != 200:
-                    raise RuntimeError("groq status %s" % r.status_code)
+                    _body = ""
+                    try:
+                        _body = (await r.aread()).decode("utf-8", "replace")[:300]
+                    except Exception:
+                        pass
+                    raise RuntimeError("groq %s: %s" % (r.status_code, _body))
                 async for line in r.aiter_lines():
                     if not line or not line.startswith("data:"):
                         continue
@@ -908,8 +913,10 @@ async def _gpt_stream_gen(messages: list, model: str = ""):
                     if piece:
                         got = True
                         yield _pack({"delta": piece})
-    except Exception:
-        pass
+    except Exception as _e:
+        import logging
+        logging.getLogger("dashboard").warning(
+            "gpt stream fail (model=%s): %r", use, _e)
 
     if not got:
         # Грок не отдал ничего — запасной провайдер.
@@ -945,7 +952,7 @@ def _gpt_call(messages: list, model: str = "") -> dict:
                 headers={"Authorization": f"Bearer {key}"},
                 json={"model": use,
                       "messages": full,
-                      "max_tokens": 8000, "temperature": 0.6})
+                      "max_tokens": 4000, "temperature": 0.6})
         if r.status_code == 200:
             return {"content": r.json()["choices"][0]["message"]["content"],
                     "model": use}
@@ -1024,7 +1031,7 @@ def _gpt_chat_openrouter(messages: list) -> str:
                 headers={"Authorization": f"Bearer {key}"},
                 json={"model": "nvidia/nemotron-3-super-120b-a12b:free",
                       "messages": messages,
-                      "max_tokens": 8000, "temperature": 0.6})
+                      "max_tokens": 4000, "temperature": 0.6})
         if r.status_code == 200:
             return r.json()["choices"][0]["message"]["content"]
         return f"\u041e\u0448\u0438\u0431\u043a\u0430 AI: {r.status_code}"
