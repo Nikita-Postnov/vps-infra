@@ -3566,6 +3566,11 @@ window.todayMore = function (btn) {
   var clamped = el.classList.toggle('clamp');
   btn.textContent = clamped ? 'ещё' : 'свернуть';
 };
+window.todayDoneRem = async function (id) {
+  try { await fetch('/api/reminders/' + id + '/done', { method: 'POST' }); }
+  catch (e) {}
+  loadToday();
+};
 window.todaySkipRem = async function (id) {
   try { await fetch('/api/reminders/' + id + '/skip', { method: 'POST' }); }
   catch (e) {}
@@ -3585,6 +3590,14 @@ function _todayCardBody(txt, extra) {
 }
 function _renderToday(d) {
   var rems = d.reminders || [], todos = d.todos || [], bdays = d.birthdays || [];
+  // Сработавшие и погашенные не показываем: вкладка про то, что ещё впереди.
+  var _nowMs = Date.now();
+  rems = rems.filter(function (r) {
+    var s = String(r.datetime_local || '');
+    if (!s) return true;
+    var t = Date.parse(s.replace(' ', 'T'));
+    return isNaN(t) ? true : (t >= _nowMs - 60000);
+  });
   var total = rems.length + todos.length + bdays.length;
   var dateStr = d.date ? _todayHuman(d.date) : '';
   var html = '<div class="today-head">\u2600\ufe0f ' + escHtml(dateStr) + '</div>';
@@ -3625,11 +3638,14 @@ function _renderToday(d) {
     html += '<div class="today-sec"><div class="today-sec-hd">🔔 \u041d\u0430\u043f\u043e\u043c\u0438\u043d\u0430\u043d\u0438\u044f</div>';
     html += rems.map(function(r) {
       var t = (r.datetime_local || '').slice(11, 16);
+      var txt = String(r.text || '').trim();
+      // Если весь текст — это время, бейдж справа дублирует его.
+      var showT = t && txt !== t;
       return '<div class="today-card" onclick="showTab(\'reminders\',' + r.id + ')">' +
-        _todayCardBody(String(r.text || '')) +
-        '<button class="today-act" title="Пропустить" ' +
-          'onclick="event.stopPropagation();todaySkipRem(' + r.id + ')">\u23ed\ufe0f</button>' +
-        (t ? '<span class="today-time">' + escHtml(t) + '</span>' : '') + '</div>';
+        _todayCardBody(txt) +
+        '<button class="today-act" title="Сделано" ' +
+          'onclick="event.stopPropagation();todayDoneRem(' + r.id + ')">\u2705</button>' +
+        (showT ? '<span class="today-time">' + escHtml(t) + '</span>' : '') + '</div>';
     }).join('');
     html += '</div>';
   }

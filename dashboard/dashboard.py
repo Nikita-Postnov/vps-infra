@@ -3447,6 +3447,103 @@ async def api_reminder_skip(rid: int):
     return {"ok": True, "next_run": int(res)}
 
 
+def _tg_cleanup_rem_msgs(rid: int) -> int:
+    """Гасит сообщения напоминания в чате.
+
+    У самого первого (оригинального) снимает кнопки,
+    остальные повторы удаляет — чтобы не жать «Сделано» на каждом.
+    """
+    import httpx
+    token = _bot_token()
+    if not token:
+        return 0
+    rows = []
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        rows = conn.execute(
+            "SELECT chat_id, msg_id FROM rem_msgs WHERE rem_id=? ORDER BY ts ASC",
+            (rid,)).fetchall()
+        conn.execute("DELETE FROM rem_msgs WHERE rem_id=?", (rid,))
+        conn.commit()
+    except Exception:
+        pass
+    finally:
+        conn.close()
+    if not rows:
+        return 0
+    base = "https://api.telegram.org/bot%s/" % token
+    done = 0
+    try:
+        with httpx.Client(proxy=_groq_proxy_url(), timeout=15) as c:
+            for idx, (cid, mid) in enumerate(rows):
+                try:
+                    if idx == 0:
+                        # Оригинал оставляем, но без кнопок.
+                        c.post(base + "editMessageReplyMarkup",
+                               json={"chat_id": cid, "message_id": mid})
+                    else:
+                        c.post(base + "deleteMessage",
+                               json={"chat_id": cid, "message_id": mid})
+                    done += 1
+                except Exception:
+                    pass
+    except Exception:
+        pass
+    return done
+
+
+@app.post("/api/reminders/{rid}/done")
+async def api_reminder_done(rid: int):
+    """Отметить выполненным.
+
+    Разовое выключается, повторяющееся сдвигается на следующий раз.
+    Счётчик эскалации сбрасывается в любом случае — иначе «Повторно (N)»
+    утечёт в следующий цикл.
+    """
+    import time as _t
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        row = conn.execute(
+            "SELECT kind, weekday_time_hhmm, interval_seconds, next_run_utc_ts "
+            "FROM reminders WHERE id = ? AND user_id = ? AND enabled IN (?, ?)",
+            (rid, ADMIN_USER_ID_FOR_REMINDERS, ENABLED_ACTIVE, ENABLED_PAUSED),
+        ).fetchone()
+        if not row:
+            return {"ok": False, "error": "not found"}
+        kind, wt, interval, cur_ts = row[0], row[1], row[2], row[3]
+        now_ts = int(_t.time())
+        if str(kind) == "once":
+            cur = conn.execute(
+                "UPDATE reminders SET enabled = ?, escalate_count = 0 "
+                "WHERE id = ? AND user_id = ?",
+                (ENABLED_DISABLED, rid, ADMIN_USER_ID_FOR_REMINDERS),
+            )
+            nxt = None
+        else:
+            if str(kind) == "every" and interval:
+                # next_run у interval-напоминаний может быть заглушкой
+                # на 10 лет вперёд, поэтому считаем от сейчас.
+                nxt = now_ts + int(interval)
+            else:
+                ok, res = _compute_skip_ts(kind, wt, interval, cur_ts)
+                if not ok:
+                    return {"ok": False, "error": res}
+                nxt = int(res)
+            cur = conn.execute(
+                "UPDATE reminders SET next_run_utc_ts = ?, enabled = ?, "
+                "escalate_count = 0 WHERE id = ? AND user_id = ?",
+                (int(nxt), ENABLED_ACTIVE, rid, ADMIN_USER_ID_FOR_REMINDERS),
+            )
+        conn.commit()
+        affected = cur.rowcount
+    finally:
+        conn.close()
+    if not affected:
+        return {"ok": False, "error": "not updated"}
+    removed = await asyncio.to_thread(_tg_cleanup_rem_msgs, rid)
+    return {"ok": True, "next_run": nxt, "removed": removed}
+
+
 @app.post("/api/reminders/{rid}/pause")
 async def api_reminders_pause(rid: int):
     conn = sqlite3.connect(DB_PATH)
