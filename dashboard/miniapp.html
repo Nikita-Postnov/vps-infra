@@ -3615,13 +3615,22 @@ function _clearCardFocus() {
     n.classList.remove('card-focus');
   });
 }
-function _scrollToCard(elId, attempt, scrolled) {
+function _scrollToCard(elId, attempt, scrolled, deadline) {
   attempt = attempt || 0;
-  // Если пользователь ушёл на другую вкладку — прекращаем.
+  // Если пользователь ушёл на другую вкладку — снимаем подсветку и выходим.
   var wantTab = elId.indexOf('rem-') === 0 ? 'reminders' : 'todos';
-  if (typeof currentTab !== 'undefined' && currentTab !== wantTab) return;
+  if (typeof currentTab !== 'undefined' && currentTab !== wantTab) {
+    _clearCardFocus();
+    return;
+  }
   var el = document.getElementById(elId);
   if (el) {
+    // Отсчёт 3 секунд начинается с момента, когда карточка реально отрисована.
+    if (!deadline) deadline = Date.now() + 3000;
+    if (Date.now() >= deadline) {
+      _clearCardFocus();
+      return;
+    }
     if (!el.classList.contains('card-focus')) {
       _clearCardFocus();
       el.classList.add('card-focus');
@@ -3630,11 +3639,11 @@ function _scrollToCard(elId, attempt, scrolled) {
       el.scrollIntoView({ block: 'center' });
       scrolled = true;
     }
+  } else if (attempt >= 20) {
+    // Список так и не отрисовался за 2с — сдаёмся.
+    return;
   }
-  // Следим ~2с: список может перерисоваться и снять класс.
-  if (attempt < 20) {
-    setTimeout(function () { _scrollToCard(elId, attempt + 1, scrolled); }, 100);
-  }
+  setTimeout(function () { _scrollToCard(elId, attempt + 1, scrolled, deadline); }, 100);
 }
 function showTab(tab, focusId) {
   _clearCardFocus();
