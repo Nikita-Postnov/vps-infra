@@ -267,6 +267,7 @@ body {
   cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .today-card .text { flex: 1; min-width: 0; font-size: 14px; line-height: 1.4; word-break: break-word; overflow-wrap: anywhere; white-space: pre-line; }
 .today-card.bday { cursor: default; }
+.card.card-focus { box-shadow: 0 0 0 2px var(--link); background: rgba(98,163,255,0.12); }
 .today-time { font-size: 13px; font-weight: 600; color: var(--btn); white-space: nowrap; }
 .today-list-label { font-size: 11px; opacity: 0.6; white-space: nowrap; }
 .today-empty { text-align: center; opacity: 0.7; padding: 40px 0; font-size: 15px; }
@@ -3577,7 +3578,7 @@ function _renderToday(d) {
     html += '<div class="today-sec"><div class="today-sec-hd">🔔 \u041d\u0430\u043f\u043e\u043c\u0438\u043d\u0430\u043d\u0438\u044f</div>';
     html += rems.map(function(r) {
       var t = (r.datetime_local || '').slice(11, 16);
-      return '<div class="today-card" onclick="showTab(\'reminders\')">' +
+      return '<div class="today-card" onclick="showTab(\'reminders\',' + r.id + ')">' +
         '<div class="text">' + escHtml(String(r.text || '')) + '</div>' +
         (t ? '<span class="today-time">' + escHtml(t) + '</span>' : '') + '</div>';
     }).join('');
@@ -3589,7 +3590,7 @@ function _renderToday(d) {
     html += '<div class="today-sec"><div class="today-sec-hd">\u2705 \u0417\u0430\u0434\u0430\u0447\u0438 (' + todos.length + ')</div>';
     html += todos.map(function(t) {
       var pr = t.priority === 'high' ? '🔴 ' : (t.priority === 'low' ? '🟢 ' : '');
-      return '<div class="today-card" onclick="showTab(\'todos\')">' +
+      return '<div class="today-card" onclick="showTab(\'todos\',' + t.id + ')">' +
         '<div class="text">' + pr + escHtml(String(t.text || '')) + '</div>' +
         '<span class="today-list-label">' + escHtml(String(t.list || '')) + '</span></div>';
     }).join('');
@@ -3609,7 +3610,34 @@ function _todayHuman(iso) {
   } catch (e) { return iso; }
 }
 
-function showTab(tab) {
+function _clearCardFocus() {
+  document.querySelectorAll('.card-focus').forEach(function (n) {
+    n.classList.remove('card-focus');
+  });
+}
+function _scrollToCard(elId, attempt, scrolled) {
+  attempt = attempt || 0;
+  // Если пользователь ушёл на другую вкладку — прекращаем.
+  var wantTab = elId.indexOf('rem-') === 0 ? 'reminders' : 'todos';
+  if (typeof currentTab !== 'undefined' && currentTab !== wantTab) return;
+  var el = document.getElementById(elId);
+  if (el) {
+    if (!el.classList.contains('card-focus')) {
+      _clearCardFocus();
+      el.classList.add('card-focus');
+    }
+    if (!scrolled) {
+      el.scrollIntoView({ block: 'center' });
+      scrolled = true;
+    }
+  }
+  // Следим ~2с: список может перерисоваться и снять класс.
+  if (attempt < 20) {
+    setTimeout(function () { _scrollToCard(elId, attempt + 1, scrolled); }, 100);
+  }
+}
+function showTab(tab, focusId) {
+  _clearCardFocus();
   currentTab = tab;
   document.querySelectorAll('.tab').forEach(t => {
     t.classList.toggle('active', t.dataset.tab === tab);
@@ -3645,6 +3673,9 @@ function showTab(tab) {
   else if (tab === 'help') loadHelp();
   else if (tab === 'qa') loadQA();
   else if (tab === 'gpt') gptInit();
+  if (focusId != null && (tab === 'reminders' || tab === 'todos')) {
+    _scrollToCard(tab === 'reminders' ? ('rem-' + focusId) : ('todo-' + focusId));
+  }
 }
 
 // ── GPT чат ─────────────────────────────────────────────────────────
