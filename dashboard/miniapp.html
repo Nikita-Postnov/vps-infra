@@ -572,21 +572,25 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
 <div id="shop-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
 <div id="vault-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
 <div id="gpt-list" style="display:none;padding-bottom:12px;">
-  <div id="gpt-chat" style="display:flex;flex-direction:column;gap:10px;min-height:200px;"></div>
+  <div id="gpt-chat" style="display:flex;flex-direction:column;gap:10px;min-height:200px;padding-bottom:8px;"></div>
 <style>
 @keyframes gptdot { 0%,60%,100%{opacity:.25} 30%{opacity:1} }
 .gpt-typing span { display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--text);margin:0 2px;animation:gptdot 1.2s infinite; }
 .gpt-typing span:nth-child(2){ animation-delay:.2s }
 .gpt-typing span:nth-child(3){ animation-delay:.4s }
 </style>
-  <div style="display:flex;gap:6px;margin-top:10px;position:sticky;bottom:0;background:var(--bg);padding:8px 0;">
-    <textarea id="gpt-input" rows="2" placeholder="Спросить GPT..." oninput="this.style.height='auto';this.style.height=Math.min(this.scrollHeight,140)+'px'" style="flex:1;resize:none;padding:10px;border-radius:10px;border:1px solid var(--sep,#444);background:var(--card);color:var(--text);font-size:15px;min-height:44px;max-height:140px;line-height:1.35;"></textarea>
-    <button id="gpt-send" onclick="gptSend()" style="background:var(--link);color:#fff;border:none;border-radius:10px;padding:0 16px;font-size:18px;cursor:pointer;">↑</button>
+  <div style="position:sticky;bottom:0;background:var(--bg);padding:8px 0;margin-top:10px;">
+    <div id="gpt-chips" style="display:flex;gap:6px;overflow-x:auto;padding-bottom:7px;scrollbar-width:none;"></div>
+    <div style="display:flex;gap:6px;align-items:flex-end;">
+      <textarea id="gpt-input" rows="2" placeholder="Спросить GPT..." oninput="this.style.height='auto';this.style.height=Math.min(this.scrollHeight,140)+'px'" style="flex:1;resize:none;padding:10px;border-radius:10px;border:1px solid var(--sep,#444);background:var(--card);color:var(--text);font-family:inherit;font-size:15px;min-height:44px;max-height:140px;line-height:1.35;"></textarea>
+      <button id="gpt-send" onclick="gptSend()" style="background:var(--link);color:#fff;border:none;border-radius:10px;width:46px;height:46px;flex-shrink:0;font-size:17px;cursor:pointer;">↑</button>
+    </div>
   </div>
   <div id="gpt-chatlist" style="display:none;margin-top:8px;"></div>
-  <div style="text-align:center;margin-top:6px;">
-    <button onclick="gptNewChat()" style="background:none;border:none;color:var(--link);font-size:12px;cursor:pointer;">＋ Новый чат</button>
-    <button id="gpt-chats-toggle" onclick="gptToggleChatList()" style="background:none;border:none;color:var(--hint);font-size:12px;cursor:pointer;margin-left:14px;">💬 Чаты</button>
+  <div style="display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:8px;">
+    <select id="gpt-model" onchange="gptSetModel(this.value)" style="max-width:190px;background:var(--card);color:var(--text);border:1px solid var(--sep,#444);border-radius:10px;padding:5px 7px;font-size:12px;font-family:inherit;"></select>
+    <button onclick="gptNewChat()" style="background:none;border:none;color:var(--link);font-size:12px;cursor:pointer;">＋ Новый</button>
+    <button id="gpt-chats-toggle" onclick="gptToggleChatList()" style="background:none;border:none;color:var(--hint);font-size:12px;cursor:pointer;">💬 Чаты</button>
   </div>
 </div>
 <div id="search-list" style="display:none">
@@ -3787,16 +3791,50 @@ function _gptSave() {
   if (window._gptChats.length > 20) window._gptChats = window._gptChats.slice(0, 20);
   _gptSaveChats();
 }
+var _GPT_MODEL_KEY = 'gpt_model_v1';
+window._gptModel = window._gptModel || '';
+window.gptSetModel = function (v) {
+  window._gptModel = v || '';
+  try { localStorage.setItem(_GPT_MODEL_KEY, window._gptModel); } catch (e) {}
+};
+function _gptShortModel(s) {
+  s = String(s || '');
+  var i = s.lastIndexOf('/');
+  if (i !== -1) s = s.slice(i + 1);
+  return s.replace(':free', '');
+}
+async function _gptLoadModels() {
+  var sel = document.getElementById('gpt-model');
+  if (!sel || sel._loaded) return;
+  try { window._gptModel = localStorage.getItem(_GPT_MODEL_KEY) || ''; } catch (e) {}
+  try {
+    var r = await fetch('/api/gpt/models');
+    var d = await r.json();
+    var items = d.items || [];
+    if (!items.length) return;
+    sel._loaded = true;
+    sel.innerHTML = items.map(function (m) {
+      var on = (m.id === window._gptModel) ? ' selected' : '';
+      return '<option value="' + _gptEsc(m.id) + '"' + on + '>' +
+        _gptEsc(_gptShortModel(m.label || m.id)) + '</option>';
+    }).join('');
+    if (!window._gptModel) window._gptModel = sel.value || '';
+  } catch (e) {}
+}
+function _gptRenderChips() {
+  var box = document.getElementById('gpt-chips');
+  if (!box) return;
+  box.innerHTML = _GPT_PROMPTS.map(function (p) {
+    return '<button onclick="gptQuick(\'' + encodeURIComponent(p[1]) + '\')" ' +
+      'style="flex-shrink:0;background:var(--card);color:var(--text);border:1px solid var(--sep,#444);' +
+      'border-radius:14px;padding:6px 12px;font-size:12px;cursor:pointer;white-space:nowrap;">' + p[0] + '</button>';
+  }).join('');
+}
 function gptInit() {
   if (!window._gptLoaded) { _gptLoad(); window._gptLoaded = true; }
   if (window._gptHistory.length) {
     _gptRender();
   } else {
-    var chips = _GPT_PROMPTS.map(function (p) {
-      return '<button onclick="gptQuick(\'' + encodeURIComponent(p[1]) + '\')" ' +
-        'style="background:var(--card);color:var(--text);border:1px solid var(--sep,#444);' +
-        'border-radius:14px;padding:8px 14px;font-size:13px;cursor:pointer;margin:4px;">' + p[0] + '</button>';
-    }).join('');
     var recent = _gptChatListHtml(3);
     var recentBlock = recent
       ? '<div style="margin-top:18px;">' +
@@ -3805,9 +3843,10 @@ function gptInit() {
       : '';
     document.getElementById('gpt-chat').innerHTML =
       '<div style="text-align:center;color:var(--hint);font-size:13px;padding:16px 10px;">Задайте вопрос — ответит AI.</div>' +
-      '<div style="display:flex;flex-wrap:wrap;justify-content:center;">' + chips + '</div>' +
       recentBlock;
   }
+  _gptRenderChips();
+  _gptLoadModels();
   _gptUpdateChatsBtn();
   var inp = document.getElementById('gpt-input');
   if (inp && !inp._bound) {
@@ -3895,7 +3934,12 @@ function _gptRender() {
     if (m.ts) {
       var d = new Date(m.ts);
       var hh = ('0' + d.getHours()).slice(-2), mm = ('0' + d.getMinutes()).slice(-2);
-      time = '<div style="font-size:10px;color:var(--hint);margin-top:2px;align-self:' + align + ';">' + hh + ':' + mm + '</div>';
+      var metaTxt = '';
+      if (!isUser && m.meta && m.meta.model) {
+        metaTxt = ' \u00b7 ' + _gptEsc(_gptShortModel(m.meta.model)) +
+          (m.meta.elapsed ? ' \u00b7 ' + m.meta.elapsed + 'с' : '');
+      }
+      time = '<div style="font-size:10px;color:var(--hint);margin-top:2px;align-self:' + align + ';">' + hh + ':' + mm + metaTxt + '</div>';
     }
     var actions = '';
     if (!isUser && m.content && !isTyping && !String(m.content).startsWith('\u274c')) {
@@ -3937,12 +3981,12 @@ window.gptSend = async function () {
     var r = await fetch('/api/gpt', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages: payload }),
+      body: JSON.stringify({ messages: payload, model: window._gptModel || '' }),
     });
     var d = await r.json();
     window._gptHistory.pop();
     if (d.content) {
-      window._gptHistory.push({ role: 'assistant', content: d.content, ts: Date.now() });
+      window._gptHistory.push({ role: 'assistant', content: d.content, ts: Date.now(), meta: { model: d.model || '', elapsed: d.elapsed } });
     } else {
       window._gptHistory.push({ role: 'assistant', content: '\u274c ' + (d.error || '\u041e\u0448\u0438\u0431\u043a\u0430'), ts: Date.now() });
     }
@@ -3972,12 +4016,12 @@ window.gptRegen = async function () {
     var r = await fetch('/api/gpt', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages: payload }),
+      body: JSON.stringify({ messages: payload, model: window._gptModel || '' }),
     });
     var d = await r.json();
     window._gptHistory.pop();
     if (d.content) {
-      window._gptHistory.push({ role: 'assistant', content: d.content, ts: Date.now() });
+      window._gptHistory.push({ role: 'assistant', content: d.content, ts: Date.now(), meta: { model: d.model || '', elapsed: d.elapsed } });
     } else {
       window._gptHistory.push({ role: 'assistant', content: '\u274c ' + (d.error || '\u041e\u0448\u0438\u0431\u043a\u0430'), ts: Date.now() });
     }
