@@ -1566,6 +1566,10 @@ async function qaAsk(topic, detail, mode) {
     if (!detail) {
       html += '<button class="qa-more" data-t="' + escHtml(String(topic || '')) + '" data-m="' + escHtml(String(mode || '')) + '" onclick="qaAsk(this.dataset.t, true, this.dataset.m)">📖 Подробнее</button>';
     }
+    if (mode !== 'int') {
+      html += '<button class="qa-more" data-t="' + escHtml(String(topic || '')) +
+        '" onclick="qaAsk(this.dataset.t, false, \'int\')">\ud83d\udcbc Вопросы с собеседований</button>';
+    }
     art.innerHTML = html + '</div>';
     art.scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (e) {
@@ -3958,6 +3962,38 @@ function _gptMd(src) {
     return '\u0000BLOCK' + (blocks.length - 1) + '\u0000';
   });
   text = esc(text);
+  // markdown-таблицы -> <table>, иначе пайпы сыпятся текстом
+  var tables = [];
+  text = text.replace(
+    /^\|[^\n]*\|[ \t]*\r?\n\|[ \t:\-|]+\|[ \t]*\r?\n(?:\|[^\n]*\|[ \t]*\r?\n?)*/gm,
+    function (m) {
+      var lines = m.trim().split(/\r?\n/);
+      if (lines.length < 2) return m;
+      var cut = function (line) {
+        return line.replace(/^\s*\|/, '').replace(/\|\s*$/, '')
+          .split('|').map(function (c) { return c.trim(); });
+      };
+      var inl = function (s) {
+        return s.replace(/`([^`]+)`/g, '<code>$1</code>')
+          .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+          .replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
+      };
+      var bd = 'border:1px solid var(--sep,#444);padding:5px 8px;';
+      var html = '<div style="overflow-x:auto;margin:6px 0;">' +
+        '<table style="border-collapse:collapse;font-size:13px;">';
+      html += '<thead><tr>' + cut(lines[0]).map(function (c) {
+        return '<th style="' + bd + 'text-align:left;white-space:nowrap;">' + inl(c) + '</th>';
+      }).join('') + '</tr></thead><tbody>';
+      lines.slice(2).forEach(function (line) {
+        if (!line.trim()) return;
+        html += '<tr>' + cut(line).map(function (c) {
+          return '<td style="' + bd + 'vertical-align:top;">' + inl(c) + '</td>';
+        }).join('') + '</tr>';
+      });
+      html += '</tbody></table></div>';
+      tables.push(html);
+      return '\u0000TABLE' + (tables.length - 1) + '\u0000';
+    });
   // заголовки #### / ### / ## / #
   text = text.replace(/^#{4,6}\s+(.+)$/gm, '<div style="font-weight:600;font-size:14px;margin:6px 0 2px;">$1</div>');
   text = text.replace(/^###\s+(.+)$/gm, '<div style="font-weight:600;font-size:15px;margin:6px 0 2px;">$1</div>');
@@ -3974,6 +4010,7 @@ function _gptMd(src) {
   // нумерованные списки
   text = text.replace(/^(\d+)\.\s+(.+)$/gm, '<div style="padding-left:16px;">$1. $2</div>');
   // переносы строк (кроме уже блочных div/pre)
+  text = text.replace(/\u0000TABLE(\d+)\u0000/g, function (_, i) { return tables[+i]; });
   text = text.replace(/\n/g, '<br>');
   text = text.replace(/<br>(<div|<pre)/g, '$1');
   text = text.replace(/(<\/div>|<\/pre>)<br>/g, '$1');

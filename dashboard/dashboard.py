@@ -779,6 +779,21 @@ def _qa_groq(topic: str, detail: bool, mode: str = "qa") -> str:
                      "\u0413\u0440\u0443\u043f\u043f\u0438\u0440\u0443\u0439 \u043f\u043e ## \u043f\u043e\u0434\u0437\u0430\u0433\u043e\u043b\u043e\u0432\u043a\u0430\u043c. Markdown: \u0441\u043f\u0438\u0441\u043a\u0438, **\u0436\u0438\u0440\u043d\u044b\u0439**. \u0420\u0443\u0441\u0441\u043a\u0438\u0439. \u0411\u0435\u0437 \u0432\u043e\u0434\u044b.")
             max_t = 800
             sys_p = sys_p + _sources
+    elif mode == "int":
+        _int_base = ("Ты — технический интервьюер, который собеседует QA-инженеров. "
+                     "По заданной теме дай типовые вопросы с реальных собеседований "
+                     "и эталонные ответы на них. ")
+        _int_fmt = ("Формат строго: для каждого вопроса ### с текстом вопроса, "
+                    "под ним ответ. Русский язык. Без воды и без вступлений. ")
+        if detail:
+            sys_p = (_int_base + "Дай 8-10 вопросов: от базовых к сложным. "
+                     "К каждому — развёрнутый ответ, типичные ошибки кандидатов "
+                     "и уточняющий вопрос, который задаст интервьюер следом. " + _int_fmt)
+            max_t = 2200
+        else:
+            sys_p = (_int_base + "Дай 5 самых частых вопросов по теме. "
+                     "Ответ на каждый — 2-4 предложения, по делу. " + _int_fmt)
+            max_t = 900
     elif detail:
         sys_p = ("\u0422\u044b \u2014 \u043e\u043f\u044b\u0442\u043d\u044b\u0439 QA-\u043c\u0435\u043d\u0442\u043e\u0440. \u041d\u0430\u043f\u0438\u0448\u0438 \u041f\u041e\u0414\u0420\u041e\u0411\u041d\u0443\u044e \u0441\u0442\u0430\u0442\u044c\u044e-\u043a\u043e\u043d\u0441\u043f\u0435\u043a\u0442 \u043f\u043e \u0442\u0435\u043c\u0435 \u0442\u0435\u0441\u0442\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u044f/QA. "
                 "\u0421 \u043f\u0440\u0438\u043c\u0435\u0440\u0430\u043c\u0438, \u043f\u043e\u0434\u0440\u0430\u0437\u0434\u0435\u043b\u0430\u043c\u0438, \u043f\u0440\u0430\u043a\u0442\u0438\u043a\u043e\u0439. \u041a\u043b\u0430\u0441\u0441\u0438\u0444\u0438\u043a\u0430\u0446\u0438\u044e \u0433\u0440\u0443\u043f\u043f\u0438\u0440\u0443\u0439 \u043f\u043e \u043e\u0441\u044f\u043c (ISTQB). Markdown: ## \u0437\u0430\u0433\u043e\u043b\u043e\u0432\u043a\u0438, \u0441\u043f\u0438\u0441\u043a\u0438, **\u0436\u0438\u0440\u043d\u044b\u0439**. \u0420\u0443\u0441\u0441\u043a\u0438\u0439 \u044f\u0437\u044b\u043a.")
@@ -1046,8 +1061,14 @@ async def api_qa_learn(body: dict):
     mode = (body.get("mode") or "qa").strip()
     if not topic:
         return {"error": "\u043f\u0443\u0441\u0442\u0430\u044f \u0442\u0435\u043c\u0430"}
-    _pfx = "p" if mode == "pos" else ("d" if detail else "s")
-    cache_key = _pfx + (":d:" if (mode == "pos" and detail) else ":") + topic.lower()
+    if mode == "pos":
+        _pfx = "p"
+    elif mode == "int":
+        _pfx = "i"
+    else:
+        _pfx = "d" if detail else "s"
+    _deep = detail and mode in ("pos", "int")
+    cache_key = _pfx + (":d:" if _deep else ":") + topic.lower()
     try:
         cache = _read_json(_QA_CACHE_PATH)
         if not isinstance(cache, dict):
