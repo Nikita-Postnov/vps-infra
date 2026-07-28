@@ -5630,7 +5630,7 @@ function showDayEvents(day, events) {
     const rowId = (e.id != null && e.type === 'reminder') ? ('calrow-' + e.id) : ('calrow-x' + Math.random().toString(36).slice(2));
     out += '<div id="' + rowId + '" class="cal-event-item" style="display:flex;align-items:flex-start;gap:8px;">' +
       '<span style="flex-shrink:0;">' + icon + '</span>' +
-      '<span style="flex:1;min-width:0;word-break:break-word;">' + txt + '</span>' +
+      '<span style="flex:1;min-width:0;word-break:break-word;' + ((e.type === 'reminder' && e.id != null) ? 'cursor:pointer;' : '') + '"' + ((e.type === 'reminder' && e.id != null) ? (' onclick="showTab(\'reminders\',' + e.id + ')"') : '') + '>' + txt + '</span>' +
       actions + '</div>';
   });
   div.innerHTML = out;
