@@ -889,7 +889,7 @@ async def _gpt_stream_gen(messages: list, model: str = ""):
             async with c.stream(
                 "POST", "https://api.groq.com/openai/v1/chat/completions",
                 headers={"Authorization": f"Bearer {key}"},
-                json={"model": use, "messages": full, "max_tokens": 2000,
+                json={"model": use, "messages": full, "max_tokens": 8000,
                       "temperature": 0.6, "stream": True},
             ) as r:
                 if r.status_code != 200:
@@ -945,7 +945,7 @@ def _gpt_call(messages: list, model: str = "") -> dict:
                 headers={"Authorization": f"Bearer {key}"},
                 json={"model": use,
                       "messages": full,
-                      "max_tokens": 2000, "temperature": 0.6})
+                      "max_tokens": 8000, "temperature": 0.6})
         if r.status_code == 200:
             return {"content": r.json()["choices"][0]["message"]["content"],
                     "model": use}
@@ -1024,7 +1024,7 @@ def _gpt_chat_openrouter(messages: list) -> str:
                 headers={"Authorization": f"Bearer {key}"},
                 json={"model": "nvidia/nemotron-3-super-120b-a12b:free",
                       "messages": messages,
-                      "max_tokens": 2000, "temperature": 0.6})
+                      "max_tokens": 8000, "temperature": 0.6})
         if r.status_code == 200:
             return r.json()["choices"][0]["message"]["content"]
         return f"\u041e\u0448\u0438\u0431\u043a\u0430 AI: {r.status_code}"
