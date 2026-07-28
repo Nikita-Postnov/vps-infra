@@ -826,6 +826,103 @@ async def api_gpt(body: dict):
             "elapsed": round(_t.monotonic() - _t0, 1)}
 
 
+@app.post("/api/gpt/stream")
+async def api_gpt_stream(body: dict):
+    """Стриминг ответа через SSE."""
+    from fastapi.responses import StreamingResponse
+    msgs = body.get("messages")
+    if not isinstance(msgs, list) or not msgs:
+        return {"error": "пустой запрос"}
+    clean = []
+    for m in msgs[-20:]:
+        role = m.get("role")
+        content = (m.get("content") or "").strip()
+        if role in ("user", "assistant") and content:
+            clean.append({"role": role, "content": content[:8000]})
+    if not clean:
+        return {"error": "пустой запрос"}
+    model = str(body.get("model") or "").strip()
+    return StreamingResponse(
+        _gpt_stream_gen(clean, model),
+        media_type="text/event-stream",
+        headers={
+            # без этого nginx буферизует поток и стрима не видно
+            "X-Accel-Buffering": "no",
+            "Cache-Control": "no-cache",
+        },
+    )
+
+
+async def _gpt_stream_gen(messages: list, model: str = ""):
+    import json as _json
+    import time as _t
+    import httpx
+
+    def _pack(obj):
+        return "data: " + _json.dumps(obj, ensure_ascii=False) + "\n\n"
+
+    t0 = _t.monotonic()
+    model = (model or "").strip()
+
+    # OpenRouter гоним обычным запросом и отдаём целиком.
+    if model == "openrouter":
+        res = await asyncio.to_thread(_gpt_call, messages, model)
+        yield _pack({"delta": res.get("content", "")})
+        yield _pack({"done": True, "model": res.get("model", ""),
+                     "elapsed": round(_t.monotonic() - t0, 1)})
+        return
+
+    try:
+        key = open(_GROQ_KEY_PATH, encoding="utf-8").read().strip()
+    except Exception:
+        yield _pack({"error": "нет ключа Groq"})
+        return
+
+    sys_p = ("Ты — полезный AI-ассистент. "
+             "Отвечай ясно и по делу на русском. "
+             "Можешь использовать Markdown.")
+    full = [{"role": "system", "content": sys_p}] + messages
+    use = model or "llama-3.3-70b-versatile"
+    got = False
+    try:
+        async with httpx.AsyncClient(proxy=_groq_proxy_url(), timeout=90) as c:
+            async with c.stream(
+                "POST", "https://api.groq.com/openai/v1/chat/completions",
+                headers={"Authorization": f"Bearer {key}"},
+                json={"model": use, "messages": full, "max_tokens": 2000,
+                      "temperature": 0.6, "stream": True},
+            ) as r:
+                if r.status_code != 200:
+                    raise RuntimeError("groq status %s" % r.status_code)
+                async for line in r.aiter_lines():
+                    if not line or not line.startswith("data:"):
+                        continue
+                    chunk = line[5:].strip()
+                    if chunk == "[DONE]":
+                        break
+                    try:
+                        d = _json.loads(chunk)
+                        piece = d["choices"][0]["delta"].get("content") or ""
+                    except Exception:
+                        continue
+                    if piece:
+                        got = True
+                        yield _pack({"delta": piece})
+    except Exception:
+        pass
+
+    if not got:
+        # Грок не отдал ничего — запасной провайдер.
+        res = await asyncio.to_thread(_gpt_call, messages, "openrouter")
+        yield _pack({"delta": res.get("content", "")})
+        yield _pack({"done": True, "model": res.get("model", ""),
+                     "elapsed": round(_t.monotonic() - t0, 1)})
+        return
+
+    yield _pack({"done": True, "model": use,
+                 "elapsed": round(_t.monotonic() - t0, 1)})
+
+
 def _gpt_call(messages: list, model: str = "") -> dict:
     """Вызов AI для чата. Возвращает {'content', 'model'}."""
     import httpx
