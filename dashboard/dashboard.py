@@ -817,35 +817,100 @@ async def api_gpt(body: dict):
             clean.append({"role": role, "content": content[:8000]})
     if not clean:
         return {"error": "\u043f\u0443\u0441\u0442\u043e\u0439 \u0437\u0430\u043f\u0440\u043e\u0441"}
-    content = await asyncio.to_thread(_gpt_chat, clean)
-    return {"content": content}
+    model = str(body.get("model") or "").strip()
+    import time as _t
+    _t0 = _t.monotonic()
+    res = await asyncio.to_thread(_gpt_call, clean, model)
+    return {"content": res.get("content", ""),
+            "model": res.get("model", ""),
+            "elapsed": round(_t.monotonic() - _t0, 1)}
 
 
-def _gpt_chat(messages: list) -> str:
-    """\u0412\u044b\u0437\u043e\u0432 Groq \u0434\u043b\u044f \u0447\u0430\u0442\u0430 (\u0442\u043e\u0442 \u0436\u0435 \u043f\u0440\u043e\u043a\u0441\u0438/\u043a\u043b\u044e\u0447, \u0447\u0442\u043e \u0438 QA)."""
+def _gpt_call(messages: list, model: str = "") -> dict:
+    """Вызов AI для чата. Возвращает {'content', 'model'}."""
     import httpx
+    sys_p = ("Ты — полезный AI-ассистент. "
+             "Отвечай ясно и по делу на русском. "
+             "Можешь использовать Markdown.")
+    full = [{"role": "system", "content": sys_p}] + messages
+    model = (model or "").strip()
+    if model == "openrouter":
+        return {"content": _gpt_chat_openrouter(full),
+                "model": "nemotron-3-super-120b"}
     try:
         key = open(_GROQ_KEY_PATH, encoding="utf-8").read().strip()
     except Exception:
-        return "\u041e\u0448\u0438\u0431\u043a\u0430: \u043d\u0435\u0442 \u043a\u043b\u044e\u0447\u0430 Groq"
-    proxy = _groq_proxy_url()
-    sys_p = ("\u0422\u044b \u2014 \u043f\u043e\u043b\u0435\u0437\u043d\u044b\u0439 AI-\u0430\u0441\u0441\u0438\u0441\u0442\u0435\u043d\u0442. "
-             "\u041e\u0442\u0432\u0435\u0447\u0430\u0439 \u044f\u0441\u043d\u043e \u0438 \u043f\u043e \u0434\u0435\u043b\u0443 \u043d\u0430 \u0440\u0443\u0441\u0441\u043a\u043e\u043c. "
-             "\u041c\u043e\u0436\u0435\u0448\u044c \u0438\u0441\u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u044c Markdown.")
-    full = [{"role": "system", "content": sys_p}] + messages
+        return {"content": "Ошибка: нет ключа Groq", "model": ""}
+    use = model or "llama-3.3-70b-versatile"
     try:
-        with httpx.Client(proxy=proxy, timeout=60) as c:
+        with httpx.Client(proxy=_groq_proxy_url(), timeout=60) as c:
             r = c.post("https://api.groq.com/openai/v1/chat/completions",
                 headers={"Authorization": f"Bearer {key}"},
-                json={"model": "llama-3.3-70b-versatile",
+                json={"model": use,
                       "messages": full,
                       "max_tokens": 2000, "temperature": 0.6})
         if r.status_code == 200:
-            return r.json()["choices"][0]["message"]["content"]
-        # \u0444\u043e\u043b\u043b\u0431\u044d\u043a \u043d\u0430 OpenRouter \u043f\u0440\u0438 \u043e\u0448\u0438\u0431\u043a\u0435 Groq
-        return _gpt_chat_openrouter(full)
+            return {"content": r.json()["choices"][0]["message"]["content"],
+                    "model": use}
+        # фоллбэк на OpenRouter при ошибке Groq
+        return {"content": _gpt_chat_openrouter(full),
+                "model": "nemotron-3-super-120b"}
     except Exception:
-        return _gpt_chat_openrouter(full)
+        return {"content": _gpt_chat_openrouter(full),
+                "model": "nemotron-3-super-120b"}
+
+
+def _gpt_chat(messages: list) -> str:
+    """Совместимость: только текст ответа."""
+    return _gpt_call(messages).get("content", "")
+
+
+_GPT_MODELS_CACHE = {"ts": 0.0, "items": []}
+
+
+@app.get("/api/gpt/models")
+async def api_gpt_models():
+    items = await asyncio.to_thread(_gpt_models_list)
+    return {"items": items}
+
+
+def _gpt_models_list() -> list:
+    """Список моделей тянем из Groq API (кэш 1ч), чтобы не зашивать в код."""
+    import time as _t
+    import httpx
+    now = _t.time()
+    if _GPT_MODELS_CACHE["items"] and (now - _GPT_MODELS_CACHE["ts"]) < 3600:
+        return _GPT_MODELS_CACHE["items"]
+    items = []
+    try:
+        key = open(_GROQ_KEY_PATH, encoding="utf-8").read().strip()
+        with httpx.Client(proxy=_groq_proxy_url(), timeout=20) as c:
+            r = c.get("https://api.groq.com/openai/v1/models",
+                      headers={"Authorization": f"Bearer {key}"})
+        if r.status_code == 200:
+            # Не-чатовые: распознавание/синтез речи, модерация,
+            # эмбеддинги, агентные системы с другим форматом ответа.
+            skip = ("whisper", "tts", "guard", "embed", "orpheus",
+                    "playai", "compound", "allam", "rerank", "moderation")
+            for m in r.json().get("data", []):
+                mid = str(m.get("id") or "")
+                low = mid.lower()
+                if not mid or any(s in low for s in skip):
+                    continue
+                items.append({"id": mid, "label": mid})
+            items.sort(key=lambda x: x["id"])
+            # Основная модель — первой в списке (она же дефолт).
+            _pref = "llama-3.3-70b-versatile"
+            items.sort(key=lambda x: 0 if x["id"] == _pref else 1)
+    except Exception:
+        pass
+    if not items:
+        items = [{"id": "llama-3.3-70b-versatile",
+                  "label": "llama-3.3-70b-versatile"}]
+    items.append({"id": "openrouter", "label": "OpenRouter nemotron"})
+    _GPT_MODELS_CACHE["items"] = items
+    _GPT_MODELS_CACHE["ts"] = now
+    return items
 
 
 def _gpt_chat_openrouter(messages: list) -> str:
