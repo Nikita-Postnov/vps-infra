@@ -37,6 +37,12 @@ async def _admin_gate(request, call_next):
             if q:
                 uid = _verify_init_data(q)
         if uid != _ADMIN_USER_ID:
+            # Вторая дверь: VK Mini App присылает подписанные launch-параметры.
+            _vk = (request.headers.get("X-VK-Params", "")
+                   or request.query_params.get("vkauth", ""))
+            if _vk and _verify_vk_sign(_vk) == _VK_ADMIN_ID:
+                uid = _ADMIN_USER_ID
+        if uid != _ADMIN_USER_ID:
             return JSONResponse(status_code=403,
                                 content={"detail": "Доступ только администратору"})
     return await call_next(request)
@@ -71,6 +77,46 @@ def _bot_token() -> str:
             return f.read().strip()
     except Exception:
         return ""
+
+
+_VK_APP_ID = 54698496
+_VK_SECRET_PATH = "/root/telegram_bot/Data/vk_app_secret.txt"
+_VK_ADMIN_ID = 508804553  # id владельца во ВКонтакте
+
+
+def _verify_vk_sign(query: str):
+    """Проверяет подпись launch-параметров VK Mini App.
+
+    Аналог initData у Telegram: берём все vk_*-поля, сортируем,
+    считаем HMAC-SHA256 защищённым ключом приложения.
+    """
+    import base64
+    from urllib.parse import parse_qsl, urlencode
+    try:
+        with open(_VK_SECRET_PATH, encoding="utf-8") as f:
+            secret = f.read().strip()
+    except Exception:
+        return None
+    if not secret or not query:
+        return None
+    try:
+        pairs = dict(parse_qsl(query, keep_blank_values=True))
+        sign = pairs.pop("sign", None)
+        if not sign:
+            return None
+        vk_pairs = {k: v for k, v in pairs.items() if k.startswith("vk_")}
+        if not vk_pairs:
+            return None
+        check = urlencode(sorted(vk_pairs.items()))
+        digest = hmac.new(secret.encode(), check.encode(), hashlib.sha256).digest()
+        calc = base64.urlsafe_b64encode(digest).decode().rstrip("=")
+        if not hmac.compare_digest(calc, sign):
+            return None
+        if str(vk_pairs.get("vk_app_id") or "") != str(_VK_APP_ID):
+            return None
+        return int(vk_pairs.get("vk_user_id") or 0)
+    except Exception:
+        return None
 
 
 def _verify_init_data(init_data: str) -> int | None:
@@ -3100,6 +3146,18 @@ async def api_prometheus():
         "cpu_history": cpu_history,
         "ram_history": ram_history,
     }
+
+@app.get("/vkapp", response_class=FileResponse)
+async def vkapp_page():
+    return FileResponse(
+        "/root/dashboard/vkapp.html",
+        headers={
+            "Cache-Control": "no-cache, no-store, must-revalidate",
+            "Pragma": "no-cache",
+            "Expires": "0",
+        },
+    )
+
 
 @app.get("/miniapp", response_class=FileResponse)
 async def miniapp_page():
