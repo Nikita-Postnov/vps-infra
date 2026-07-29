@@ -3472,44 +3472,56 @@ def _tg_cleanup_rem_msgs(rid: int) -> int:
     """Гасит сообщения напоминания в чате.
 
     У самого первого (оригинального) снимает кнопки,
-    остальные повторы удаляет — чтобы не жать «Сделано» на каждом.
+    остальные повторы удаляет.
     """
+    import logging
     import httpx
+    log = logging.getLogger("dashboard")
     token = _bot_token()
     if not token:
+        log.warning("rem cleanup: no bot token")
         return 0
-    rows = []
     conn = sqlite3.connect(DB_PATH)
     try:
         rows = conn.execute(
-            "SELECT chat_id, msg_id FROM rem_msgs WHERE rem_id=? ORDER BY ts ASC",
+            "SELECT chat_id, msg_id, ts FROM rem_msgs WHERE rem_id=? ORDER BY ts ASC, msg_id ASC",
             (rid,)).fetchall()
-        conn.execute("DELETE FROM rem_msgs WHERE rem_id=?", (rid,))
-        conn.commit()
-    except Exception:
-        pass
+    except Exception as e:
+        log.warning("rem cleanup: select failed id=%s err=%r", rid, e)
+        rows = []
     finally:
         conn.close()
+    log.info("rem cleanup start | id=%s rows=%s %s", rid, len(rows),
+             [(r[1], r[2]) for r in rows])
     if not rows:
         return 0
     base = "https://api.telegram.org/bot%s/" % token
     done = 0
     try:
         with httpx.Client(proxy=_groq_proxy_url(), timeout=15) as c:
-            for idx, (cid, mid) in enumerate(rows):
+            for idx, (cid, mid, _ts) in enumerate(rows):
+                act = "editMessageReplyMarkup" if idx == 0 else "deleteMessage"
                 try:
-                    if idx == 0:
-                        # Оригинал оставляем, но без кнопок.
-                        c.post(base + "editMessageReplyMarkup",
-                               json={"chat_id": cid, "message_id": mid})
+                    r = c.post(base + act, json={"chat_id": cid, "message_id": mid})
+                    if r.status_code == 200:
+                        done += 1
                     else:
-                        c.post(base + "deleteMessage",
-                               json={"chat_id": cid, "message_id": mid})
-                    done += 1
-                except Exception:
-                    pass
-    except Exception:
-        pass
+                        log.warning("rem cleanup: %s mid=%s -> %s %s",
+                                    act, mid, r.status_code, r.text[:200])
+                except Exception as e:
+                    log.warning("rem cleanup: %s mid=%s err=%r", act, mid, e)
+    except Exception as e:
+        log.warning("rem cleanup: client failed id=%s err=%r", rid, e)
+    # Чистим таблицу только после обработки.
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        conn.execute("DELETE FROM rem_msgs WHERE rem_id=?", (rid,))
+        conn.commit()
+    except Exception as e:
+        log.warning("rem cleanup: delete rows failed id=%s err=%r", rid, e)
+    finally:
+        conn.close()
+    log.info("rem cleanup done | id=%s ok=%s/%s", rid, done, len(rows))
     return done
 
 

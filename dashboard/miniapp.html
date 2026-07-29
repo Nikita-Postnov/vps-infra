@@ -1529,6 +1529,14 @@ function loadQA() {
     '</div><div id="qa-notes-list"></div></div>';
   el.innerHTML = html;
   el.dataset.built = '1';
+  // Последний разобранный конспект переживает закрытие MiniApp.
+  try {
+    var _last = JSON.parse(localStorage.getItem('qa_last_v1') || 'null');
+    if (_last && _last.content) {
+      _qaCurrentTopic = _last.topic;
+      _qaRenderAnswer(_last.topic, _last.mode, _last.detail, _last.content, true);
+    }
+  } catch (e) {}
   loadQANotes();
   loadPosNotes();
   setTimeout(_initCollapsibles, 50);
@@ -1545,6 +1553,25 @@ async function qaCacheClear() {
   } catch (e) { alert("\u041e\u0448\u0438\u0431\u043a\u0430"); }
 }
 
+function _qaRenderAnswer(topic, mode, detail, content, noScroll) {
+  var art = document.getElementById('qa-article');
+  if (!art) return;
+  mode = mode || 'qa';
+  var html = '<div class="qa-answer-box">' +
+    '<div class="qa-answer-hd">\ud83e\udd16 \u041e\u0442\u0432\u0435\u0442 \u2014 ' + escHtml(topic) + '</div>' +
+    '<div class="qa-content">' + _qaMarkdown(content) + '</div>';
+  if (!detail) {
+    html += '<button class="qa-more" data-t="' + escHtml(String(topic || '')) +
+      '" data-m="' + escHtml(String(mode || '')) +
+      '" onclick="qaAsk(this.dataset.t, true, this.dataset.m)">\ud83d\udcd6 Подробнее</button>';
+  }
+  if (mode !== 'int') {
+    html += '<button class="qa-more" data-t="' + escHtml(String(topic || '')) +
+      '" onclick="qaAsk(this.dataset.t, false, \'int\')">\ud83d\udcbc Вопросы с собеседований</button>';
+  }
+  art.innerHTML = html + '</div>';
+  if (!noScroll) art.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
 async function qaAsk(topic, detail, mode) {
   topic = (topic || '').trim();
   if (!topic) return;
@@ -1560,17 +1587,11 @@ async function qaAsk(topic, detail, mode) {
     });
     const d = await r.json();
     if (d.error) { art.innerHTML = '<div class="empty">' + escHtml(d.error) + '</div>'; return; }
-    let html = '<div class="qa-answer-box">' +
-      '<div class="qa-answer-hd">\ud83e\udd16 \u041e\u0442\u0432\u0435\u0442 \u2014 ' + escHtml(topic) + '</div>' +
-      '<div class="qa-content">' + _qaMarkdown(d.content) + '</div>';
-    if (!detail) {
-      html += '<button class="qa-more" data-t="' + escHtml(String(topic || '')) + '" data-m="' + escHtml(String(mode || '')) + '" onclick="qaAsk(this.dataset.t, true, this.dataset.m)">📖 Подробнее</button>';
-    }
-    if (mode !== 'int') {
-      html += '<button class="qa-more" data-t="' + escHtml(String(topic || '')) +
-        '" onclick="qaAsk(this.dataset.t, false, \'int\')">\ud83d\udcbc Вопросы с собеседований</button>';
-    }
-    art.innerHTML = html + '</div>';
+    _qaRenderAnswer(topic, mode, detail, d.content);
+    try {
+      localStorage.setItem('qa_last_v1', JSON.stringify({
+        topic: topic, mode: mode, detail: !!detail, content: d.content }));
+    } catch (e) {}
     art.scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (e) {
     art.innerHTML = '<div class="empty">Ошибка генерации</div>';
