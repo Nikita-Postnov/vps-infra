@@ -1059,6 +1059,7 @@ async def api_qa_learn(body: dict):
     topic = (body.get("topic") or "").strip()
     detail = bool(body.get("detail"))
     mode = (body.get("mode") or "qa").strip()
+    fresh = bool(body.get("fresh"))
     if not topic:
         return {"error": "\u043f\u0443\u0441\u0442\u0430\u044f \u0442\u0435\u043c\u0430"}
     if mode == "pos":
@@ -1075,7 +1076,7 @@ async def api_qa_learn(body: dict):
             cache = {}
     except Exception:
         cache = {}
-    if cache_key in cache:
+    if cache_key in cache and not fresh:
         return {"topic": topic, "detail": detail, "content": cache[cache_key], "cached": True}
     content = await asyncio.to_thread(_qa_groq, topic, detail, mode)
     cache[cache_key] = content

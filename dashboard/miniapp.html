@@ -1534,7 +1534,7 @@ function loadQA() {
     var _last = JSON.parse(localStorage.getItem('qa_last_v1') || 'null');
     if (_last && _last.content) {
       _qaCurrentTopic = _last.topic;
-      _qaRenderAnswer(_last.topic, _last.mode, _last.detail, _last.content, true);
+      _qaRenderAnswer(_last.topic, _last.mode, _last.detail, _last.content, true, true);
     }
   } catch (e) {}
   loadQANotes();
@@ -1553,26 +1553,60 @@ async function qaCacheClear() {
   } catch (e) { alert("\u041e\u0448\u0438\u0431\u043a\u0430"); }
 }
 
-function _qaRenderAnswer(topic, mode, detail, content, noScroll) {
+function _qaRenderAnswer(topic, mode, detail, content, noScroll, cached) {
   var art = document.getElementById('qa-article');
   if (!art) return;
   mode = mode || 'qa';
+  var t = escHtml(String(topic || ''));
   var html = '<div class="qa-answer-box">' +
-    '<div class="qa-answer-hd">\ud83e\udd16 \u041e\u0442\u0432\u0435\u0442 \u2014 ' + escHtml(topic) + '</div>' +
-    '<div class="qa-content">' + _qaMarkdown(content) + '</div>';
+    '<div class="qa-answer-hd" style="display:flex;align-items:center;gap:8px;">' +
+      '<span style="flex:1;min-width:0;">\ud83e\udd16 \u041e\u0442\u0432\u0435\u0442 \u2014 ' + t + '</span>' +
+      '<button title="Закрыть" onclick="qaClearAnswer()" style="background:none;border:none;color:var(--hint);font-size:16px;cursor:pointer;padding:0 4px;flex-shrink:0;">\u2715</button>' +
+    '</div>';
+  if (cached) {
+    html += '<div style="font-size:11px;color:var(--hint);margin:-4px 0 6px;">' +
+      '\u2601\ufe0f из кэша \u00b7 ' +
+      '<span style="color:var(--link);cursor:pointer;" data-t="' + t +
+      '" data-m="' + escHtml(String(mode)) + '" data-d="' + (detail ? '1' : '') +
+      '" onclick="qaAsk(this.dataset.t, !!this.dataset.d, this.dataset.m, true)">' +
+      '\u21bb обновить</span></div>';
+  }
+  html += '<div class="qa-content">' + _qaMarkdown(content) + '</div>';
+  html += '<button class="qa-more" onclick="qaSaveNote()">\ud83d\udcbe В заметки</button>';
   if (!detail) {
-    html += '<button class="qa-more" data-t="' + escHtml(String(topic || '')) +
+    html += '<button class="qa-more" data-t="' + t +
       '" data-m="' + escHtml(String(mode || '')) +
       '" onclick="qaAsk(this.dataset.t, true, this.dataset.m)">\ud83d\udcd6 Подробнее</button>';
   }
   if (mode !== 'int') {
-    html += '<button class="qa-more" data-t="' + escHtml(String(topic || '')) +
+    html += '<button class="qa-more" data-t="' + t +
       '" onclick="qaAsk(this.dataset.t, false, \'int\')">\ud83d\udcbc Вопросы с собеседований</button>';
   }
   art.innerHTML = html + '</div>';
   if (!noScroll) art.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
-async function qaAsk(topic, detail, mode) {
+window.qaClearAnswer = function () {
+  var art = document.getElementById('qa-article');
+  if (art) art.innerHTML = '';
+  try { localStorage.removeItem('qa_last_v1'); } catch (e) {}
+};
+window.qaSaveNote = async function () {
+  var last = null;
+  try { last = JSON.parse(localStorage.getItem('qa_last_v1') || 'null'); } catch (e) {}
+  if (!last || !last.content) { toast('Нечего сохранять'); return; }
+  var body = { text: '## ' + last.topic + '\n\n' + last.content, tags: ['QA', last.topic] };
+  try {
+    var r = await fetch('/api/notes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    var d = await r.json();
+    if (d.ok) { toast('Сохранено в заметки'); loadQANotes(); }
+    else toast('Ошибка сохранения');
+  } catch (e) { toast('Ошибка сохранения'); }
+};
+async function qaAsk(topic, detail, mode, fresh) {
   topic = (topic || '').trim();
   if (!topic) return;
   mode = mode || 'qa';
@@ -1583,11 +1617,11 @@ async function qaAsk(topic, detail, mode) {
     const r = await fetch('/api/qa_learn', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ topic: topic, detail: !!detail, mode: mode })
+      body: JSON.stringify({ topic: topic, detail: !!detail, mode: mode, fresh: !!fresh })
     });
     const d = await r.json();
     if (d.error) { art.innerHTML = '<div class="empty">' + escHtml(d.error) + '</div>'; return; }
-    _qaRenderAnswer(topic, mode, detail, d.content);
+    _qaRenderAnswer(topic, mode, detail, d.content, false, !!d.cached);
     try {
       localStorage.setItem('qa_last_v1', JSON.stringify({
         topic: topic, mode: mode, detail: !!detail, content: d.content }));
@@ -1603,6 +1637,8 @@ function _qaMarkdown(md) {
   const lines = (md || '').split('\n');
   let out = '', inList = false;
   const inline = (t) => escHtml(t)
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
+      '<a href="$2" target="_blank" rel="noopener" style="color:var(--link);word-break:break-all;">$1</a>')
     .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
     .replace(/`(.+?)`/g, '<code>$1</code>');
   lines.forEach(line => {
@@ -1639,6 +1675,16 @@ async function loadQANotes() {
   renderQANotes();
 }
 
+function _mdPlain(s) {
+  // Заметки из конспектов содержат markdown — в списке он мешает.
+  return String(s || '')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/^\s*[\-\*]\s+/gm, '\u2022 ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
 function renderQANotes() {
   const box = document.getElementById('qa-notes-list');
   if (!box) return;
@@ -1650,7 +1696,7 @@ function renderQANotes() {
   }
   box.innerHTML = items.map(n =>
     '<div class="qa-note" onclick="toggleQANote(this)">' +
-    '<div class="qa-note-text">' + escHtml(String(n.text || '')) + '</div>' +
+    '<div class="qa-note-text">' + escHtml(_mdPlain(n.text)) + '</div>' +
     (n.created_at ? '<span class="qa-note-date">' + escHtml(n.created_at) + '</span>' : '') +
     '<div class="qa-note-actions">' +
     '<button class="qa-note-btn qa-note-copy" onclick="event.stopPropagation();copyQANote(this)">\u041a\u043e\u043f\u0438\u0440\u043e\u0432\u0430\u0442\u044c</button>' +
@@ -1696,7 +1742,7 @@ function renderPosNotes() {
   }
   box.innerHTML = items.map(function(n) {
     return '<div class="qa-note" onclick="toggleQANote(this)">' +
-      '<div class="qa-note-text">' + escHtml(String(n.text || '')) + '</div>' +
+      '<div class="qa-note-text">' + escHtml(_mdPlain(n.text)) + '</div>' +
       (n.created_at ? '<span class="qa-note-date">' + escHtml(n.created_at) + '</span>' : '') +
       '<div class="qa-note-actions">' +
       '<button class="qa-note-btn qa-note-copy" onclick="event.stopPropagation();copyQANote(this)">\u041a\u043e\u043f\u0438\u0440\u043e\u0432\u0430\u0442\u044c</button>' +
@@ -4020,6 +4066,9 @@ function _gptMd(src) {
   text = text.replace(/^###\s+(.+)$/gm, '<div style="font-weight:600;font-size:15px;margin:6px 0 2px;">$1</div>');
   text = text.replace(/^##\s+(.+)$/gm, '<div style="font-weight:700;font-size:16px;margin:8px 0 2px;">$1</div>');
   text = text.replace(/^#\s+(.+)$/gm, '<div style="font-weight:700;font-size:17px;margin:8px 0 2px;">$1</div>');
+  // ссылки [текст](url)
+  text = text.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
+    '<a href="$2" target="_blank" rel="noopener" style="color:var(--link);word-break:break-all;">$1</a>');
   // инлайн-код `...`
   text = text.replace(/`([^`]+)`/g, '<code style="background:rgba(0,0,0,0.3);padding:1px 5px;border-radius:4px;font-size:13px;">$1</code>');
   // жирный **...**
@@ -6948,7 +6997,8 @@ function closeRecurringModalToOnce() {
   if (btn === null) return;
   function upd() {
     var y = window.scrollY || document.documentElement.scrollTop || 0;
-    btn.style.display = (y > 300 && (typeof currentTab === 'undefined' || currentTab !== 'gpt')) ? 'block' : 'none';
+    var _noTop = ['gpt', 'qa'];
+    btn.style.display = (y > 300 && (typeof currentTab === 'undefined' || _noTop.indexOf(currentTab) === -1)) ? 'block' : 'none';
   }
   window.addEventListener('scroll', upd, { passive: true });
   upd();
