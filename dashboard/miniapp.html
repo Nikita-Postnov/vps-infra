@@ -267,6 +267,7 @@ body {
   cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .today-card .text { flex: 1; min-width: 0; font-size: 14px; line-height: 1.4; word-break: break-word; overflow-wrap: anywhere; white-space: pre-line; }
 .today-card.bday { cursor: default; }
+.map-hit { background: var(--card); border-radius: 8px; padding: 8px 10px; margin-bottom: 4px; font-size: 13px; cursor: pointer; }
 .tm-box { background: var(--card); border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; }
 .tm-run { display: flex; align-items: center; gap: 8px; }
 .tm-run input { flex: 1; min-width: 0; padding: 8px 10px; border-radius: 8px; border: 1px solid #3a3a3a; background: #1e1e1e; color: #eee; font-size: 14px; font-family: inherit; }
@@ -546,6 +547,7 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
   <button class="tab" data-tab="reminders" onclick="showTab('reminders')">🔔 Напоминания<span class="counter" id="reminders-count"></span></button>
   <button class="tab" data-tab="notes" onclick="showTab('notes')">📝 Заметки<span class="counter" id="notes-count"></span></button>
   <button class="tab" data-tab="todos" onclick="showTab('todos')">✅ Задачи<span class="counter" id="todos-count"></span></button>
+  <button class="tab" data-tab="map" onclick="showTab('map')">🗺️ Карта</button>
   <button class="tab" data-tab="shop" onclick="showTab('shop')">🛒 Купить<span class="counter" id="shop-count"></span></button>
   <button class="tab" data-tab="checks" onclick="showTab('checks')">📋 Чек-листы<span class="counter" id="checks-count"></span></button>
   <button class="tab" data-tab="calendar" onclick="showTab('calendar')">📅 Календарь</button>
@@ -591,6 +593,7 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
 <div id="qa-list" style="display:none"></div>
 <div id="system-list" style="display:none"><div class="loading">Загрузка...</div></div>
 
+<div id="map-list" style="display:none;padding-bottom:88px;"><div id="map-panel"></div><div id="map-canvas" style="height:52vh;border-radius:12px;overflow:hidden;margin-top:8px"></div><div id="map-info" style="font-size:13px;color:var(--hint);margin-top:8px"></div></div>
 <div id="shop-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
 <div id="vault-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
 <div id="gpt-list" style="display:none;padding-bottom:12px;">
@@ -2184,6 +2187,7 @@ function _reloadForType(type) {
   else if (type === 'todo' && typeof loadTodos === 'function') loadTodos();
   else if (type === 'reminder' && typeof loadReminders === 'function') loadReminders();
   else if (type === 'shop' && typeof loadShop === 'function') loadShop();
+  else if (type === 'map' && typeof loadMap === 'function') loadMap();
 }
 
 window._undoTimer = null;
@@ -3732,6 +3736,120 @@ setInterval(function () {
   c.textContent = _tmFmt(_tmNow() - (_tmState.active.start || 0));
 }, 1000);
 
+
+var _map = null, _mapPts = [], _mapLine = null, _mapMk = [];
+
+function loadMap() {
+  var p = document.getElementById('map-panel');
+  if (p && !p.dataset.built) {
+    p.innerHTML =
+      '<div style="display:flex;gap:6px;margin-bottom:6px">' +
+      '<input id="map-q" placeholder="Адрес или место…" autocomplete="off" ' +
+      'style="flex:1;min-width:0;padding:9px 12px;border-radius:10px;border:1px solid #3a3a3a;background:#1e1e1e;color:#eee;font-size:14px" ' +
+      'onkeydown="if(event.key===\'Enter\')mapSearch()">' +
+      '<button onclick="mapSearch()" style="padding:9px 14px;border:none;border-radius:10px;background:var(--btn);color:var(--btn-text);cursor:pointer">🔍</button></div>' +
+      '<div id="map-res"></div>' +
+      '<div id="map-pts" style="font-size:13px;margin:6px 0"></div>' +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+      '<select id="map-prof" style="flex:1;padding:8px;border-radius:8px;border:1px solid #3a3a3a;background:#1e1e1e;color:#eee">' +
+      '<option value="driving-car">🚗 Авто</option>' +
+      '<option value="foot-walking">🚶 Пешком</option>' +
+      '<option value="cycling-regular">🚲 Вело</option></select>' +
+      '<button onclick="mapRoute()" style="padding:8px 14px;border:none;border-radius:8px;background:var(--btn);color:var(--btn-text);cursor:pointer">Маршрут</button>' +
+      '<button onclick="mapClear()" style="padding:8px 14px;border-radius:8px;border:1px solid #3a3a3a;background:transparent;color:var(--hint);cursor:pointer">Сброс</button></div>';
+    p.dataset.built = '1';
+  }
+  if (!window.L) {
+    var css = document.createElement('link');
+    css.rel = 'stylesheet';
+    css.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+    document.head.appendChild(css);
+    var sc = document.createElement('script');
+    sc.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+    sc.onload = _mapInit;
+    document.head.appendChild(sc);
+  } else { _mapInit(); }
+}
+
+function _mapInit() {
+  if (_map) { setTimeout(function () { _map.invalidateSize(); }, 100); return; }
+  _map = L.map('map-canvas').setView([55.85, 38.44], 11);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+    { maxZoom: 19, attribution: '\u00a9 OSM' }).addTo(_map);
+  _map.on('click', function (e) { _mapAdd(e.latlng.lat, e.latlng.lng, 'Точка на карте'); });
+  setTimeout(function () { _map.invalidateSize(); }, 200);
+}
+
+window.mapSearch = async function () {
+  var q = (document.getElementById('map-q').value || '').trim();
+  if (!q) return;
+  var box = document.getElementById('map-res');
+  box.innerHTML = '<div class="loading">Поиск…</div>';
+  try {
+    var r = await fetch('/api/map/search?q=' + encodeURIComponent(q));
+    var d = await r.json();
+    var items = d.items || [];
+    if (!items.length) { box.innerHTML = '<div class="empty">Ничего не найдено</div>'; return; }
+    box.innerHTML = items.map(function (i) {
+      return '<div class="map-hit" onclick="_mapAdd(' + i.lat + ',' + i.lon + ',' +
+        JSON.stringify(i.label).replace(/"/g, '&quot;') + ')">' + escHtml(i.label) + '</div>';
+    }).join('');
+  } catch (e) { box.innerHTML = '<div class="empty">Ошибка поиска</div>'; }
+};
+
+window._mapAdd = function (lat, lon, label) {
+  _mapPts.push({ lat: lat, lon: lon, label: label || '' });
+  document.getElementById('map-res').innerHTML = '';
+  document.getElementById('map-q').value = '';
+  if (_map) {
+    var mk = L.marker([lat, lon]).addTo(_map).bindPopup(label || '');
+    _mapMk.push(mk);
+    _map.setView([lat, lon], 13);
+  }
+  _mapPaintPts();
+};
+
+function _mapPaintPts() {
+  var el = document.getElementById('map-pts');
+  if (!el) return;
+  el.innerHTML = _mapPts.map(function (p, i) {
+    return '<div>' + (i + 1) + '. ' + escHtml(p.label || (p.lat.toFixed(4) + ', ' + p.lon.toFixed(4))) + '</div>';
+  }).join('');
+}
+
+window.mapClear = function () {
+  _mapPts = [];
+  _mapMk.forEach(function (m) { _map.removeLayer(m); });
+  _mapMk = [];
+  if (_mapLine) { _map.removeLayer(_mapLine); _mapLine = null; }
+  _mapPaintPts();
+  document.getElementById('map-info').textContent = '';
+};
+
+window.mapRoute = async function () {
+  if (_mapPts.length < 2) {
+    document.getElementById('map-info').textContent = 'Нужно минимум 2 точки';
+    return;
+  }
+  var info = document.getElementById('map-info');
+  info.textContent = 'Строю маршрут…';
+  try {
+    var r = await fetch('/api/map/route', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ points: _mapPts,
+                             profile: document.getElementById('map-prof').value })
+    });
+    var d = await r.json();
+    if (!d.ok) { info.textContent = 'Ошибка: ' + (d.error || ''); return; }
+    if (_mapLine) _map.removeLayer(_mapLine);
+    _mapLine = L.polyline(d.line, { color: '#5b8cff', weight: 5 }).addTo(_map);
+    _map.fitBounds(_mapLine.getBounds(), { padding: [20, 20] });
+    var km = (d.distance || 0) / 1000, mins = Math.round((d.duration || 0) / 60);
+    var hh = Math.floor(mins / 60), mm = mins % 60;
+    info.textContent = km.toFixed(1) + ' км \u00b7 ' + (hh ? hh + ' ч ' : '') + mm + ' мин';
+  } catch (e) { info.textContent = 'Ошибка построения'; }
+};
+
 async function loadToday() {
   var box = document.getElementById('today-list');
   if (!box) return;
@@ -3931,7 +4049,7 @@ function showTab(tab, focusId) {
   document.querySelectorAll('.tab').forEach(t => {
     t.classList.toggle('active', t.dataset.tab === tab);
   });
-  ['today', 'reminders', 'notes', 'todos', 'checks', 'calendar', 'search', 'birthdays', 'help', 'qa', 'system', 'shop', 'vault', 'gpt'].forEach(t => {
+  ['today', 'reminders', 'notes', 'todos', 'checks', 'calendar', 'search', 'birthdays', 'help', 'qa', 'system', 'shop', 'vault', 'gpt', 'map'].forEach(t => {
     document.getElementById(t + '-list').style.display =
       tab === t ? '' : 'none';
   });
@@ -3947,6 +4065,13 @@ function showTab(tab, focusId) {
     var bar = document.getElementById('vc-bar-' + m[0]);
     if (bar) bar.style.display = (tab === m[1]) ? 'flex' : 'none';
   });
+  if (tab === 'map') {
+    var _ml = document.getElementById('map-list');
+    if (_ml) _ml.style.display = '';
+    try { loadMap(); } catch (e) {
+      document.getElementById('map-info').textContent = 'Ошибка: ' + e.message;
+    }
+  }
   if (tab === 'shop') loadShop();
 
   else if (tab === 'system') loadSystem();
@@ -4551,7 +4676,7 @@ window.gptToNote = async function (idx) {
 };
 
 // === Свайп между вкладками (влево=следующая, вправо=предыдущая) ===
-const _SWIPE_TABS = ['today', 'reminders', 'notes', 'todos', 'checks', 'calendar', 'birthdays', 'search', 'help', 'qa', 'system', 'pos', 'shop'];
+const _SWIPE_TABS = ['today', 'reminders', 'notes', 'todos', 'checks', 'calendar', 'birthdays', 'search', 'help', 'qa', 'system', 'pos', 'shop', 'map'];
 let _swipeX = 0, _swipeY = 0, _swipeT = 0;
 
 function _pullRefresh() {

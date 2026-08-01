@@ -4228,6 +4228,92 @@ async def api_time_delete(eid: int):
     return {"ok": len(d["items"]) < before}
 
 
+_ORS_KEY_PATH = "/root/telegram_bot/Data/ors_key.txt"
+
+
+def _ors_key() -> str:
+    try:
+        with open(_ORS_KEY_PATH, encoding="utf-8") as f:
+            return f.read().strip()
+    except Exception:
+        return ""
+
+
+def _map_geocode(q: str):
+    """Photon (как в боте) — без ключа, терпим к опечаткам."""
+    import httpx
+    try:
+        # Photon отдаёт 403 через datacenter-прокси — ходим напрямую.
+        with httpx.Client(timeout=15, headers={
+                "User-Agent": "NPostnovBot/1.0 (npostnov@ya.ru)"}) as c:
+            r = c.get("https://photon.komoot.io/api",
+                      params={"q": q, "limit": 5})
+            js = r.json()
+    except Exception as e:
+        import logging as _lg
+        _lg.getLogger("dashboard").warning("geocode fail: %r", e)
+        return []
+    out = []
+    for f in (js.get("features") or []):
+        c0 = (f.get("geometry") or {}).get("coordinates") or []
+        p = f.get("properties") or {}
+        if len(c0) < 2:
+            continue
+        parts = [p.get("name"), p.get("street"), p.get("city"),
+                 p.get("state"), p.get("country")]
+        out.append({"lat": c0[1], "lon": c0[0],
+                    "label": ", ".join([x for x in parts if x])})
+    return out
+
+
+@app.get("/api/map/search")
+async def api_map_search(q: str = ""):
+    q = (q or "").strip()
+    if not q:
+        return {"items": []}
+    return {"items": await asyncio.to_thread(_map_geocode, q)}
+
+
+@app.post("/api/map/route")
+async def api_map_route(body: dict):
+    """Маршрут через OpenRouteService: геометрия + время и расстояние."""
+    import httpx
+    key = _ors_key()
+    if not key:
+        return {"ok": False, "error": "no ORS key"}
+    pts = body.get("points") or []
+    if len(pts) < 2:
+        return {"ok": False, "error": "need 2 points"}
+    prof = (body.get("profile") or "driving-car").strip()
+    if prof not in ("driving-car", "foot-walking", "cycling-regular"):
+        prof = "driving-car"
+    coords = [[float(p["lon"]), float(p["lat"])] for p in pts]
+
+    def _call():
+        with httpx.Client(proxy=_groq_proxy_url(), timeout=30) as c:
+            r = c.post(
+                "https://api.openrouteservice.org/v2/directions/%s/geojson" % prof,
+                headers={"Authorization": key,
+                         "Content-Type": "application/json"},
+                json={"coordinates": coords})
+            return r.status_code, r.json()
+
+    try:
+        code, js = await asyncio.to_thread(_call)
+    except Exception as e:
+        return {"ok": False, "error": str(e)[:200]}
+    if code != 200:
+        return {"ok": False, "error": str(js)[:200]}
+    feats = js.get("features") or []
+    if not feats:
+        return {"ok": False, "error": "no route"}
+    f0 = feats[0]
+    summ = ((f0.get("properties") or {}).get("summary") or {})
+    line = [[c[1], c[0]] for c in ((f0.get("geometry") or {}).get("coordinates") or [])]
+    return {"ok": True, "line": line,
+            "distance": summ.get("distance"), "duration": summ.get("duration")}
+
+
 @app.get("/api/today")
 async def api_today():
     """Сводка на сегодня: напоминания, задачи, дни рождения."""
