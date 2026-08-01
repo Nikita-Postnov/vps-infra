@@ -4154,6 +4154,80 @@ def _fetch_weather(city: str = "Moscow") -> dict | None:
         return _WEATHER_CACHE.get("data")
 
 
+_TIME_PATH = os.path.join(os.path.dirname(str(_NOTES_PATH)), "time_entries.json")
+
+
+def _time_load() -> dict:
+    d = _read_json(_TIME_PATH)
+    if not isinstance(d, dict):
+        d = {}
+    d.setdefault("active", None)
+    if not isinstance(d.get("items"), list):
+        d["items"] = []
+    return d
+
+
+def _time_save(d: dict) -> None:
+    _write_json(_TIME_PATH, d)
+
+
+@app.get("/api/time")
+async def api_time_list():
+    import time as _t
+    d = _time_load()
+    now = int(_t.time())
+    day0 = int(datetime.now(MSK).replace(hour=0, minute=0, second=0,
+                                         microsecond=0).timestamp())
+    today = [i for i in d["items"] if int(i.get("end") or 0) >= day0]
+    total = sum(int(i.get("sec") or 0) for i in today)
+    act = d.get("active")
+    if act:
+        total += max(0, now - int(act.get("start") or now))
+    return {"active": act, "now": now, "today_total": total,
+            "items": sorted(d["items"], key=lambda i: -int(i.get("end") or 0))[:30]}
+
+
+@app.post("/api/time/start")
+async def api_time_start(body: dict):
+    import time as _t
+    d = _time_load()
+    if d.get("active"):
+        return {"ok": False, "error": "already running"}
+    label = (body.get("label") or "").strip() or "Без названия"
+    d["active"] = {"label": label, "start": int(_t.time())}
+    _time_save(d)
+    return {"ok": True, "active": d["active"]}
+
+
+@app.post("/api/time/stop")
+async def api_time_stop():
+    import time as _t
+    d = _time_load()
+    act = d.get("active")
+    if not act:
+        return {"ok": False, "error": "not running"}
+    now = int(_t.time())
+    start = int(act.get("start") or now)
+    ids = [int(i.get("id") or 0) for i in d["items"]]
+    d["items"].append({
+        "id": (max(ids) if ids else 0) + 1,
+        "label": act.get("label") or "",
+        "start": start, "end": now, "sec": max(0, now - start),
+    })
+    d["active"] = None
+    _time_save(d)
+    return {"ok": True}
+
+
+@app.delete("/api/time/{eid}")
+async def api_time_delete(eid: int):
+    d = _time_load()
+    before = len(d["items"])
+    d["items"] = [i for i in d["items"] if int(i.get("id") or 0) != eid]
+    _time_save(d)
+    return {"ok": len(d["items"]) < before}
+
+
 @app.get("/api/today")
 async def api_today():
     """Сводка на сегодня: напоминания, задачи, дни рождения."""
