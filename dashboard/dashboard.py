@@ -4259,11 +4259,59 @@ def _map_geocode(q: str):
         p = f.get("properties") or {}
         if len(c0) < 2:
             continue
-        parts = [p.get("name"), p.get("street"), p.get("city"),
+        street = p.get("street") or ""
+        if p.get("housenumber"):
+            street = (street + " " + p["housenumber"]).strip()
+        parts = [p.get("name"), street, p.get("city"),
                  p.get("state"), p.get("country")]
-        out.append({"lat": c0[1], "lon": c0[0],
-                    "label": ", ".join([x for x in parts if x])})
-    return out
+        lbl = ", ".join([x for x in parts if x])
+        out.append({"lat": c0[1], "lon": c0[0], "label": lbl})
+    # Photon отдаёт улицу кусками — схлопываем одинаковые подписи.
+    seen, uniq = set(), []
+    for i in out:
+        if i["label"] in seen:
+            continue
+        seen.add(i["label"])
+        uniq.append(i)
+    return uniq
+
+
+_PLACES_PATH = os.path.join(os.path.dirname(str(_NOTES_PATH)), "map_places.json")
+
+
+def _places_load() -> list:
+    d = _read_json(_PLACES_PATH)
+    return d if isinstance(d, list) else []
+
+
+@app.get("/api/map/places")
+async def api_places_list():
+    return {"items": _places_load()}
+
+
+@app.post("/api/map/places")
+async def api_places_add(body: dict):
+    name = (body.get("name") or "").strip()
+    if not name:
+        return {"ok": False, "error": "empty name"}
+    try:
+        lat, lon = float(body["lat"]), float(body["lon"])
+    except Exception:
+        return {"ok": False, "error": "bad coords"}
+    items = _places_load()
+    items = [i for i in items if str(i.get("name", "")).lower() != name.lower()]
+    items.append({"name": name, "lat": lat, "lon": lon,
+                  "label": (body.get("label") or "").strip()})
+    _write_json(_PLACES_PATH, items)
+    return {"ok": True}
+
+
+@app.delete("/api/map/places/{name}")
+async def api_places_del(name: str):
+    items = _places_load()
+    left = [i for i in items if str(i.get("name", "")).lower() != name.lower()]
+    _write_json(_PLACES_PATH, left)
+    return {"ok": len(left) < len(items)}
 
 
 @app.get("/api/map/search")
@@ -4271,7 +4319,10 @@ async def api_map_search(q: str = ""):
     q = (q or "").strip()
     if not q:
         return {"items": []}
-    return {"items": await asyncio.to_thread(_map_geocode, q)}
+    ql = q.lower()
+    saved = [dict(i, label="\u2b50 " + i["name"] + (" \u00b7 " + i["label"] if i.get("label") else ""))
+             for i in _places_load() if ql in str(i.get("name", "")).lower()]
+    return {"items": saved + await asyncio.to_thread(_map_geocode, q)}
 
 
 @app.post("/api/map/route")

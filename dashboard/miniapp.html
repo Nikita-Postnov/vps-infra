@@ -3780,6 +3780,27 @@ function _mapInit() {
   setTimeout(function () { _map.invalidateSize(); }, 200);
 }
 
+window.mapSave = async function (i) {
+  var p = _mapPts[i];
+  if (!p) return;
+  var _in = document.getElementById('map-q');
+  var name = (_in && _in.value || '').trim();
+  if (!name) {
+    document.getElementById('map-info').textContent =
+      'Впишите название в поле поиска и нажмите \u2b50';
+    return;
+  }
+  if (_in) _in.value = '';
+  try {
+    await fetch('/api/map/places', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: name.trim(), lat: p.lat, lon: p.lon, label: p.label })
+    });
+    p.label = name.trim();
+    _mapPaintPts();
+  } catch (e) {}
+};
+
 window.mapSearch = async function () {
   var q = (document.getElementById('map-q').value || '').trim();
   if (!q) return;
@@ -3813,7 +3834,8 @@ function _mapPaintPts() {
   var el = document.getElementById('map-pts');
   if (!el) return;
   el.innerHTML = _mapPts.map(function (p, i) {
-    return '<div>' + (i + 1) + '. ' + escHtml(p.label || (p.lat.toFixed(4) + ', ' + p.lon.toFixed(4))) + '</div>';
+    return '<div>' + (i + 1) + '. ' + escHtml(p.label || (p.lat.toFixed(4) + ', ' + p.lon.toFixed(4))) +
+      ' <span style="color:var(--link);cursor:pointer" onclick="mapSave(' + i + ')">\u2b50</span></div>';
   }).join('');
 }
 
