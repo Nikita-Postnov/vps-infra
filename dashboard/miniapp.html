@@ -267,6 +267,7 @@ body {
   cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .today-card .text { flex: 1; min-width: 0; font-size: 14px; line-height: 1.4; word-break: break-word; overflow-wrap: anywhere; white-space: pre-line; }
 .today-card.bday { cursor: default; }
+.map-chip { display:inline-block; background: var(--card); border-radius: 14px; padding: 5px 10px; margin: 0 4px 4px 0; font-size: 13px; cursor: pointer; }
 .map-hit { background: var(--card); border-radius: 8px; padding: 8px 10px; margin-bottom: 4px; font-size: 13px; cursor: pointer; }
 .tm-box { background: var(--card); border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; }
 .tm-run { display: flex; align-items: center; gap: 8px; }
@@ -3756,9 +3757,11 @@ function loadMap() {
       '<option value="foot-walking">🚶 Пешком</option>' +
       '<option value="cycling-regular">🚲 Вело</option></select>' +
       '<button onclick="mapRoute()" style="padding:8px 14px;border:none;border-radius:8px;background:var(--btn);color:var(--btn-text);cursor:pointer">Маршрут</button>' +
+      '<button onclick="mapHere()" style="padding:8px 14px;border:none;border-radius:8px;background:var(--btn);color:var(--btn-text);cursor:pointer">📍</button>' +
       '<button onclick="mapClear()" style="padding:8px 14px;border-radius:8px;border:1px solid #3a3a3a;background:transparent;color:var(--hint);cursor:pointer">Сброс</button></div>';
     p.dataset.built = '1';
   }
+  _placesLoad();
   if (!window.L) {
     var css = document.createElement('link');
     css.rel = 'stylesheet';
@@ -3780,6 +3783,31 @@ function _mapInit() {
   setTimeout(function () { _map.invalidateSize(); }, 200);
 }
 
+async function _placesLoad() {
+  var box = document.getElementById('map-saved');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'map-saved';
+    var p = document.getElementById('map-panel');
+    if (p) p.appendChild(box);
+  }
+  try {
+    var d = await (await fetch('/api/map/places')).json();
+    var it = d.items || [];
+    box.innerHTML = it.length ? ('<div style="font-size:12px;color:var(--hint);margin:6px 0 4px">\u2b50 \u041c\u043e\u0438 \u043c\u0435\u0441\u0442\u0430</div>' +
+      it.map(function (x) {
+        return '<span class="map-chip" onclick="_mapAdd(' + x.lat + ',' + x.lon + ',' +
+          JSON.stringify(x.name).replace(/"/g, '&quot;') + ')">' + escHtml(x.name) +
+          ' <span onclick="event.stopPropagation();placeDel(' + JSON.stringify(x.name).replace(/"/g, '&quot;') + ')" style="opacity:.5">\u2715</span></span>';
+      }).join('')) : '';
+  } catch (e) {}
+}
+
+window.placeDel = async function (name) {
+  try { await fetch('/api/map/places/' + encodeURIComponent(name), { method: 'DELETE' }); } catch (e) {}
+  _placesLoad();
+};
+
 window.mapSave = async function (i) {
   var p = _mapPts[i];
   if (!p) return;
@@ -3798,6 +3826,7 @@ window.mapSave = async function (i) {
     });
     p.label = name.trim();
     _mapPaintPts();
+    _placesLoad();
   } catch (e) {}
 };
 
@@ -3838,6 +3867,18 @@ function _mapPaintPts() {
       ' <span style="color:var(--link);cursor:pointer" onclick="mapSave(' + i + ')">\u2b50</span></div>';
   }).join('');
 }
+
+window.mapHere = function () {
+  var info = document.getElementById('map-info');
+  if (!navigator.geolocation) { info.textContent = 'Геолокация недоступна'; return; }
+  info.textContent = 'Определяю местоположение\u2026';
+  navigator.geolocation.getCurrentPosition(function (pos) {
+    info.textContent = '';
+    _mapAdd(pos.coords.latitude, pos.coords.longitude, 'Моё местоположение');
+  }, function (err) {
+    info.textContent = 'Не удалось определить: ' + (err.message || '');
+  }, { enableHighAccuracy: true, timeout: 10000 });
+};
 
 window.mapClear = function () {
   _mapPts = [];
