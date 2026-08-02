@@ -3747,7 +3747,7 @@ function loadMap() {
       '<div style="display:flex;gap:6px;margin-bottom:6px">' +
       '<input id="map-q" placeholder="Адрес или место…" autocomplete="off" ' +
       'style="flex:1;min-width:0;padding:9px 12px;border-radius:10px;border:1px solid #3a3a3a;background:#1e1e1e;color:#eee;font-size:14px" ' +
-      'onkeydown="if(event.key===\'Enter\')mapSearch()">' +
+      'onkeydown="if(event.key===\'Enter\')mapSearch()" oninput="_mapQInput()">' +
       '<button onclick="mapSearch()" style="padding:9px 14px;border:none;border-radius:10px;background:var(--btn);color:var(--btn-text);cursor:pointer">🔍</button></div>' +
       '<div id="map-res"></div>' +
       '<div id="map-pts" style="font-size:13px;margin:6px 0"></div>' +
@@ -3758,6 +3758,7 @@ function loadMap() {
       '<option value="cycling-regular">🚲 Вело</option></select>' +
       '<button onclick="mapRoute()" style="padding:8px 14px;border:none;border-radius:8px;background:var(--btn);color:var(--btn-text);cursor:pointer">Маршрут</button>' +
       '<button onclick="mapHere()" style="padding:8px 14px;border:none;border-radius:8px;background:var(--btn);color:var(--btn-text);cursor:pointer">📍</button>' +
+      '<button onclick="mapReverse()" style="padding:8px 14px;border-radius:8px;border:1px solid #3a3a3a;background:transparent;color:var(--hint);cursor:pointer">⇔ Развернуть</button>' +
       '<button onclick="mapClear()" style="padding:8px 14px;border-radius:8px;border:1px solid #3a3a3a;background:transparent;color:var(--hint);cursor:pointer">Сброс</button></div>';
     p.dataset.built = '1';
   }
@@ -3778,7 +3779,7 @@ function _mapInit() {
   if (_map) { setTimeout(function () { _map.invalidateSize(); }, 100); return; }
   _map = L.map('map-canvas').setView([55.85, 38.44], 11);
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-    { maxZoom: 19, attribution: '\u00a9 OSM' }).addTo(_map);
+    { maxZoom: 19, detectRetina: true, attribution: '\u00a9 OSM' }).addTo(_map);
   _map.on('click', function (e) { _mapAdd(e.latlng.lat, e.latlng.lng, 'Точка на карте'); });
   setTimeout(function () { _map.invalidateSize(); }, 200);
 }
@@ -3847,13 +3848,51 @@ window.mapSearch = async function () {
   } catch (e) { box.innerHTML = '<div class="empty">Ошибка поиска</div>'; }
 };
 
+function _mkNumIcon(n) {
+  return L.divIcon({ className: '', iconSize: [26,26], iconAnchor: [13,13], popupAnchor: [0,-14],
+    html: '<div style="width:26px;height:26px;border-radius:50%;background:#5b8cff;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.5);color:#fff;font-weight:700;font-size:13px;line-height:22px;text-align:center">' + n + '</div>' });
+}
+function _mapPopupHtml(i) {
+  var p = _mapPts[i];
+  var nm = escHtml(p.label || (p.lat.toFixed(4) + ', ' + p.lon.toFixed(4)));
+  return '<div style="min-width:130px">' + (i + 1) + '. ' + nm +
+    '<br><button onclick="mapDelPoint(' + i + ')" style="margin-top:6px;padding:4px 10px;border:none;border-radius:6px;background:#c0392b;color:#fff;cursor:pointer">✕ убрать</button></div>';
+}
+function _mapRedrawMk() {
+  if (!_map) return;
+  _mapMk.forEach(function (m) { _map.removeLayer(m); });
+  _mapMk = [];
+  _mapPts.forEach(function (p, i) {
+    var mk = L.marker([p.lat, p.lon], { icon: _mkNumIcon(i + 1) }).addTo(_map).bindPopup(_mapPopupHtml(i));
+    _mapMk.push(mk);
+  });
+}
+window.mapDelPoint = function (i) {
+  _mapPts.splice(i, 1);
+  if (_mapLine && _map) { _map.removeLayer(_mapLine); _mapLine = null; }
+  _mapRedrawMk();
+  _mapPaintPts();
+};
+window.mapReverse = function () {
+  if (_mapPts.length < 2) return;
+  _mapPts.reverse();
+  if (_mapLine && _map) { _map.removeLayer(_mapLine); _mapLine = null; }
+  _mapRedrawMk();
+  _mapPaintPts();
+};
+var _mapQDeb = null;
+window._mapQInput = function () {
+  clearTimeout(_mapQDeb);
+  var q = (document.getElementById('map-q').value || '').trim();
+  if (q.length < 3) { var b = document.getElementById('map-res'); if (b) b.innerHTML = ''; return; }
+  _mapQDeb = setTimeout(function () { mapSearch(); }, 350);
+};
 window._mapAdd = function (lat, lon, label) {
   _mapPts.push({ lat: lat, lon: lon, label: label || '' });
   document.getElementById('map-res').innerHTML = '';
   document.getElementById('map-q').value = '';
   if (_map) {
-    var mk = L.marker([lat, lon]).addTo(_map).bindPopup(label || '');
-    _mapMk.push(mk);
+    _mapRedrawMk();
     _map.setView([lat, lon], 13);
   }
   _mapPaintPts();
@@ -3864,7 +3903,7 @@ function _mapPaintPts() {
   if (!el) return;
   el.innerHTML = _mapPts.map(function (p, i) {
     return '<div>' + (i + 1) + '. ' + escHtml(p.label || (p.lat.toFixed(4) + ', ' + p.lon.toFixed(4))) +
-      ' <span style="color:var(--link);cursor:pointer" onclick="mapSave(' + i + ')">\u2b50</span></div>';
+      ' <span style="color:var(--link);cursor:pointer" onclick="mapSave(' + i + ')">\u2b50</span> <span style="color:#c0392b;cursor:pointer" onclick="mapDelPoint(' + i + ')">\u2715</span></div>';
   }).join('');
 }
 
