@@ -2622,16 +2622,21 @@ function _bioMgr() {
 var _BIO_OK = null;
 var _BIO_SAVED = false;
 function _bioEnsure(cb) {
-  if (_BIO_OK !== null) { cb(_BIO_OK); return; }
+  if (_BIO_OK === true) { cb(true); return; }
   var bm = _bioMgr();
-  if (!bm) { _BIO_OK = false; cb(false); return; }
+  if (!bm) { cb(false); return; }
   try {
     bm.init(function () {
       _BIO_OK = !!bm.isBiometricAvailable;
       _BIO_SAVED = !!bm.isBiometricTokenSaved;
       cb(_BIO_OK);
     });
-  } catch (e) { _BIO_OK = false; cb(false); }
+    setTimeout(function () {
+      if (_BIO_OK === null && bm.isBiometricAvailable) {
+        _BIO_OK = true; _BIO_SAVED = !!bm.isBiometricTokenSaved; cb(true);
+      }
+    }, 600);
+  } catch (e) { cb(false); }
 }
 function _bioInit(cb) {
   var bm = _bioMgr();
@@ -2695,22 +2700,29 @@ function _bioDecorateLock() {
   });
 }
 function _bioOfferBind() {
-  _bioEnsure(function (ok) {
-    if (!ok || _BIO_SAVED) return;
-    var n = 0;
-    (function _place() {
-      n++;
-      var box = document.getElementById('vault-list');
-      if (box && !document.getElementById('bio-bind-slot')) {
-        var slot = document.createElement('div');
+  var n = 0;
+  (function _tick() {
+    n++;
+    var box = document.getElementById('vault-list');
+    if (box) {
+      var slot = document.getElementById('bio-bind-slot');
+      if (!slot) {
+        slot = document.createElement('div');
         slot.id = 'bio-bind-slot';
-        slot.style.cssText = 'text-align:center;margin:6px 0;';
-        slot.innerHTML = '<button class="sys-btn" onclick="vaultBioBind()">Привязать отпечаток</button>';
+        slot.style.cssText = 'text-align:center;margin:6px 0;font-size:12px;opacity:.85;';
         box.insertBefore(slot, box.firstChild);
       }
-      if (n < 8) setTimeout(_place, 500);
-    })();
-  });
+      var bm = _bioMgr();
+      if (bm && bm.isBiometricAvailable && !bm.isBiometricTokenSaved) {
+        slot.innerHTML = '<button class="sys-btn" onclick="vaultBioBind()">Привязать отпечаток</button>';
+      } else if (bm) {
+        slot.textContent = 'BIO t' + n + ': avail=' + bm.isBiometricAvailable
+          + ' saved=' + bm.isBiometricTokenSaved + ' inited=' + bm.isInited;
+      } else { slot.textContent = 'BIO: менеджера нет'; }
+    }
+    if (n < 15) setTimeout(_tick, 700);
+  })();
+  try { var b = _bioMgr(); if (b) b.init(function(){}); } catch (e) {}
 }
 function renderVaultLock(errMsg) {
   const el = document.getElementById('vault-list');
