@@ -2682,29 +2682,35 @@ function _bioDecorateLock() {
   } catch (e) {}
 }
 function _bioOfferBind() {
-  var tries = 0;
+  var n = 0;
   function _place() {
-    try {
-      var bm = _bioMgr();
-      if (!bm) { toast('BIO: нет менеджера'); return; }
-      if (!bm.isInited) { toast('BIO: не инициализирован'); return; }
-      if (!bm.isBiometricAvailable) { toast('BIO: недоступна'); return; }
-      if (bm.isBiometricTokenSaved) { toast('BIO: токен уже сохранён'); return; }
-      var box = document.getElementById('vault-list');
-      if (!box) { toast('BIO: нет контейнера'); return; }
-      if (!document.getElementById('bio-bind-slot')) {
-        var host = document.createElement('div');
-        host.id = 'bio-bind-slot';
-        host.style.textAlign = 'center';
-        host.innerHTML = '<button class="sys-btn" style="margin:8px 0;" '
-          + 'onclick="vaultBioBind()">Привязать отпечаток</button>';
-        box.insertBefore(host, box.firstChild);
+    n++;
+    var box = document.getElementById('vault-list');
+    if (!box) { if (n < 12) setTimeout(_place, 400); return; }
+    var slot = document.getElementById('bio-bind-slot');
+    if (!slot) {
+      slot = document.createElement('div');
+      slot.id = 'bio-bind-slot';
+      slot.style.cssText = 'text-align:center;font-size:12px;opacity:.85;margin:6px 0;';
+      box.insertBefore(slot, box.firstChild);
+    }
+    var bm = null;
+    try { bm = _bioMgr(); } catch (e) {}
+    var st;
+    if (!bm) { st = 'BIO: менеджера нет'; }
+    else {
+      st = 'BIO inited=' + bm.isInited + ' avail=' + bm.isBiometricAvailable
+         + ' saved=' + bm.isBiometricTokenSaved + ' access=' + bm.isAccessGranted;
+      if (bm.isBiometricAvailable && !bm.isBiometricTokenSaved) {
+        st = '<button class="sys-btn" style="margin:6px 0;" '
+           + 'onclick="vaultBioBind()">Привязать отпечаток</button>';
       }
-      tries++;
-      if (tries < 6) setTimeout(_place, 400);
-    } catch (e) { toast('BIO err: ' + (e && e.message)); }
+    }
+    slot.innerHTML = st;
+    if (n < 12) setTimeout(_place, 500);
   }
-  try { _bioInit(function () { _place(); }); } catch (e) { toast('BIO init fail'); }
+  try { var b = _bioMgr(); if (b && !b.isInited) { try { b.init(function(){}); } catch (e) {} } } catch (e) {}
+  _place();
 }
 function renderVaultLock(errMsg) {
   const el = document.getElementById('vault-list');
