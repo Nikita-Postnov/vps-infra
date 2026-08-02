@@ -2552,6 +2552,34 @@ async function vaultImportFile(file) {
 }
 
 
+async function _bioProbe() {
+  const out = [];
+  out.push('secure context: ' + (window.isSecureContext ? 'да' : 'НЕТ'));
+  out.push('PublicKeyCredential: ' + (window.PublicKeyCredential ? 'есть' : 'НЕТ'));
+  if (window.PublicKeyCredential) {
+    try {
+      const av = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+      out.push('биометрия доступна: ' + (av ? 'да' : 'нет'));
+    } catch (e) {
+      out.push('проверка биометрии: ошибка ' + e.name);
+    }
+    try {
+      const prf = PublicKeyCredential.getClientCapabilities
+        ? await PublicKeyCredential.getClientCapabilities()
+        : null;
+      out.push('capabilities: ' + (prf ? JSON.stringify(prf) : 'нет API'));
+    } catch (e) {
+      out.push('capabilities: ошибка');
+    }
+  }
+  out.push('crypto.subtle: ' + (window.crypto && crypto.subtle ? 'есть' : 'НЕТ'));
+  out.push('UA: ' + navigator.userAgent.slice(0, 90));
+  alert(out.join('\n'));
+}
+
+const _VAULT_SESS_KEY = 'vault_sess_v1';
+const _VAULT_SESS_TTL = 7200000;   // 2 часа
+
 async function _vaultSaveSession(rawKey) {
   // Храним производный ключ, а не мастер-пароль. Живёт 2 часа
   // или до ручной блокировки. Очищается при закрытии приложения,
@@ -2606,124 +2634,11 @@ async function loadVault() {
     }
     _vaultMeta = d;
     renderVaultLock();
-    _bioDecorateLock();
   } catch (e) {
     el.innerHTML = '<div class="empty">Ошибка загрузки</div>';
   }
 }
 
-var _BIO_READY = false;
-function _bioMgr() {
-  try {
-    var tg = window.Telegram && window.Telegram.WebApp;
-    return (tg && tg.BiometricManager) ? tg.BiometricManager : null;
-  } catch (e) { return null; }
-}
-var _BIO_OK = null;
-var _BIO_SAVED = false;
-function _bioEnsure(cb) {
-  if (_BIO_OK === true) { cb(true); return; }
-  var bm = _bioMgr();
-  if (!bm) { cb(false); return; }
-  try {
-    bm.init(function () {
-      _BIO_OK = !!bm.isBiometricAvailable;
-      _BIO_SAVED = !!bm.isBiometricTokenSaved;
-      cb(_BIO_OK);
-    });
-    setTimeout(function () {
-      if (_BIO_OK === null && bm.isBiometricAvailable) {
-        _BIO_OK = true; _BIO_SAVED = !!bm.isBiometricTokenSaved; cb(true);
-      }
-    }, 600);
-  } catch (e) { cb(false); }
-}
-function _bioInit(cb) {
-  var bm = _bioMgr();
-  if (!bm) { cb(null); return; }
-  if (bm.isInited) { _BIO_READY = true; cb(bm); return; }
-  try { bm.init(function () { _BIO_READY = true; cb(bm); }); }
-  catch (e) { cb(null); }
-}
-// В биометрию кладётся DEK, НЕ мастер-пароль.
-async function vaultBioBind() {
-  try {
-    if (!_vaultKey) { toast('Сначала разблокируй'); return; }
-    var raw = await crypto.subtle.exportKey('raw', _vaultKey);
-    var b64 = _bytesToB64(raw);
-    _bioInit(function (bm) {
-      if (!bm || !bm.isBiometricAvailable) { toast('Биометрия недоступна'); return; }
-      function _save() {
-        try {
-          bm.updateBiometricToken(b64, function (okSave) {
-            toast(okSave ? 'Отпечаток привязан' : 'Не удалось сохранить');
-            if (okSave) _BIO_SAVED = true;
-            if (okSave) renderVault();
-          });
-        } catch (e) { toast('Ошибка: ' + (e && e.message)); }
-      }
-      if (bm.isAccessGranted) { _save(); return; }
-      try {
-        bm.requestAccess({ reason: 'Вход в хранилище паролей' }, function (granted) {
-          if (granted) _save(); else toast('Доступ не выдан');
-        });
-      } catch (e) { toast('Ошибка доступа'); }
-    });
-  } catch (e) { toast('Ошибка привязки'); }
-}
-function vaultBioUnlock() {
-  _bioInit(function (bm) {
-    if (!bm || !bm.isBiometricAvailable) { toast('Биометрия недоступна'); return; }
-    try {
-      bm.authenticate({ reason: 'Открыть хранилище' }, async function (ok, token) {
-        if (!ok || !token) { return; }
-        try {
-          _vaultKey = await crypto.subtle.importKey(
-            'raw', _b64ToBytes(token), { name: 'AES-GCM' }, true, ['encrypt', 'decrypt']);
-          await _vaultSaveSession(_vaultKey);
-          await vaultReload();
-        } catch (e) { renderVaultLock('Биометрия: ключ неверен'); }
-      });
-    } catch (e) { toast('Ошибка входа'); }
-  });
-}
-// Кнопка входа дорисовывается ПОСЛЕ рендера замка —
-// чтобы исключение не сломало шаблон renderVaultLock.
-function _bioDecorateLock() {
-  _bioEnsure(function (ok) {
-    if (!ok || !_BIO_SAVED) return;
-    var host = document.getElementById('bio-lock-slot');
-    if (!host) return;
-    host.innerHTML = '<button class="btn-primary" style="width:100%;max-width:320px;'
-      + 'padding:11px;border-radius:9px;cursor:pointer;margin-top:8px;" '
-      + 'onclick="vaultBioUnlock()">Войти по отпечатку</button>';
-  });
-}
-function _bioOfferBind() {
-  var n = 0;
-  (function _tick() {
-    n++;
-    var box = document.getElementById('vault-list');
-    if (box) {
-      var slot = document.getElementById('bio-bind-slot');
-      if (!slot) {
-        slot = document.createElement('div');
-        slot.id = 'bio-bind-slot';
-        slot.style.cssText = 'text-align:center;margin:6px 0;font-size:12px;opacity:.85;';
-        box.insertBefore(slot, box.firstChild);
-      }
-      var bm = _bioMgr();
-      if (bm && bm.isBiometricAvailable && !bm.isBiometricTokenSaved) {
-        slot.innerHTML = '<button class="sys-btn" onclick="vaultBioBind()">Привязать отпечаток</button>';
-      } else if (bm) {
-        slot.textContent = 'BIO t' + n + ': avail=' + bm.isBiometricAvailable
-          + ' saved=' + bm.isBiometricTokenSaved + ' inited=' + bm.isInited;
-      } else { slot.textContent = 'BIO: менеджера нет'; }
-    }
-    if (n < 15) setTimeout(_tick, 700);
-  })();
-  try { var b = _bioMgr(); if (b) b.init(function(){}); } catch (e) {}
-}
 function renderVaultLock(errMsg) {
   const el = document.getElementById('vault-list');
   const hint = (_vaultMeta && _vaultMeta.hint)
@@ -2735,7 +2650,6 @@ function renderVaultLock(errMsg) {
     + 'onkeydown="if(event.key===\'Enter\')vaultUnlock()">'
     + '<button class="btn-primary" style="width:100%;max-width:320px;padding:11px;'
     + 'border-radius:9px;cursor:pointer;" onclick="vaultUnlock()">Открыть</button>'
-    + '<div id="bio-lock-slot"></div>'
     + (errMsg ? '<div style="color:#e74c3c;font-size:13px;margin-top:10px;">'
         + escHtml(errMsg) + '</div>' : '')
     + ((_vaultMeta && _vaultMeta.dek_recovery)
@@ -2814,12 +2728,10 @@ async function vaultUnlock() {
     _vaultKey = (_vaultMeta.fmt === 2 && _vaultMeta.dek_master)
       ? await _unwrapDek(key, _vaultMeta.dek_master)
       : key;
-    await _vaultSaveSession(_vaultKey);
+    await _vaultSaveSession(key);
     await vaultReload();
-    _bioOfferBind();
   } catch (e) {
     renderVaultLock('Неверный мастер-пароль');
-    _bioDecorateLock();
   }
 }
 
@@ -3585,10 +3497,6 @@ async function vaultDel(id) {
 
 try { _cachePurge(); } catch (e) {}
 
-async function clearSysErrors() {
-  try { await fetch('/api/system/errors_clear', { method: 'POST' }); } catch (e) {}
-  loadSystem();
-}
 async function loadSystem() {
   var box = document.getElementById('system-list');
   if (!box) return;
@@ -3669,7 +3577,7 @@ function _renderSystem(d) {
 
   // Ошибки
   if (errs.length) {
-    html += '<div class="sys-sec"><div class="sys-hd">⚠️ Последние ошибки (' + errs.length + ') <button class="sys-btn" style="float:right" onclick="clearSysErrors()">🧹 Очистить</button></div>';
+    html += '<div class="sys-sec"><div class="sys-hd">⚠️ Последние ошибки (' + errs.length + ')</div>';
     html += errs.slice(0, 8).map(function (e) {
       var txt = (typeof e === 'string') ? e : (e.text || e.message || JSON.stringify(e));
       return '<div class="sys-err">' + escHtml(String(txt).slice(0, 160)) + '</div>';
