@@ -2682,22 +2682,29 @@ function _bioDecorateLock() {
   } catch (e) {}
 }
 function _bioOfferBind() {
-  try {
-    _bioInit(function (bm) {
-      if (!bm || !bm.isBiometricAvailable || bm.isBiometricTokenSaved) return;
+  var tries = 0;
+  function _place() {
+    try {
+      var bm = _bioMgr();
+      if (!bm) { toast('BIO: нет менеджера'); return; }
+      if (!bm.isInited) { toast('BIO: не инициализирован'); return; }
+      if (!bm.isBiometricAvailable) { toast('BIO: недоступна'); return; }
+      if (bm.isBiometricTokenSaved) { toast('BIO: токен уже сохранён'); return; }
       var box = document.getElementById('vault-list');
-      if (!box) return;
-      var host = document.getElementById('bio-bind-slot');
-      if (!host) {
-        host = document.createElement('div');
+      if (!box) { toast('BIO: нет контейнера'); return; }
+      if (!document.getElementById('bio-bind-slot')) {
+        var host = document.createElement('div');
         host.id = 'bio-bind-slot';
         host.style.textAlign = 'center';
+        host.innerHTML = '<button class="sys-btn" style="margin:8px 0;" '
+          + 'onclick="vaultBioBind()">Привязать отпечаток</button>';
         box.insertBefore(host, box.firstChild);
       }
-      host.innerHTML = '<button class="sys-btn" style="margin:8px 0;" '
-        + 'onclick="vaultBioBind()">Привязать отпечаток</button>';
-    });
-  } catch (e) {}
+      tries++;
+      if (tries < 6) setTimeout(_place, 400);
+    } catch (e) { toast('BIO err: ' + (e && e.message)); }
+  }
+  try { _bioInit(function () { _place(); }); } catch (e) { toast('BIO init fail'); }
 }
 function renderVaultLock(errMsg) {
   const el = document.getElementById('vault-list');
