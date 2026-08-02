@@ -2552,34 +2552,6 @@ async function vaultImportFile(file) {
 }
 
 
-async function _bioProbe() {
-  const out = [];
-  out.push('secure context: ' + (window.isSecureContext ? 'да' : 'НЕТ'));
-  out.push('PublicKeyCredential: ' + (window.PublicKeyCredential ? 'есть' : 'НЕТ'));
-  if (window.PublicKeyCredential) {
-    try {
-      const av = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
-      out.push('биометрия доступна: ' + (av ? 'да' : 'нет'));
-    } catch (e) {
-      out.push('проверка биометрии: ошибка ' + e.name);
-    }
-    try {
-      const prf = PublicKeyCredential.getClientCapabilities
-        ? await PublicKeyCredential.getClientCapabilities()
-        : null;
-      out.push('capabilities: ' + (prf ? JSON.stringify(prf) : 'нет API'));
-    } catch (e) {
-      out.push('capabilities: ошибка');
-    }
-  }
-  out.push('crypto.subtle: ' + (window.crypto && crypto.subtle ? 'есть' : 'НЕТ'));
-  out.push('UA: ' + navigator.userAgent.slice(0, 90));
-  alert(out.join('\n'));
-}
-
-const _VAULT_SESS_KEY = 'vault_sess_v1';
-const _VAULT_SESS_TTL = 7200000;   // 2 часа
-
 async function _vaultSaveSession(rawKey) {
   // Храним производный ключ, а не мастер-пароль. Живёт 2 часа
   // или до ручной блокировки. Очищается при закрытии приложения,
@@ -2728,7 +2700,7 @@ async function vaultUnlock() {
     _vaultKey = (_vaultMeta.fmt === 2 && _vaultMeta.dek_master)
       ? await _unwrapDek(key, _vaultMeta.dek_master)
       : key;
-    await _vaultSaveSession(key);
+    await _vaultSaveSession(_vaultKey);
     await vaultReload();
   } catch (e) {
     renderVaultLock('Неверный мастер-пароль');
