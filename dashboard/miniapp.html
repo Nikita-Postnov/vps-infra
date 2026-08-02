@@ -3497,6 +3497,10 @@ async function vaultDel(id) {
 
 try { _cachePurge(); } catch (e) {}
 
+async function clearSysErrors() {
+  try { await fetch('/api/system/errors_clear', { method: 'POST' }); } catch (e) {}
+  loadSystem();
+}
 async function loadSystem() {
   var box = document.getElementById('system-list');
   if (!box) return;
@@ -3577,7 +3581,7 @@ function _renderSystem(d) {
 
   // Ошибки
   if (errs.length) {
-    html += '<div class="sys-sec"><div class="sys-hd">⚠️ Последние ошибки (' + errs.length + ')</div>';
+    html += '<div class="sys-sec"><div class="sys-hd">⚠️ Последние ошибки (' + errs.length + ') <button class="sys-btn" style="float:right" onclick="clearSysErrors()">🧹 Очистить</button></div>';
     html += errs.slice(0, 8).map(function (e) {
       var txt = (typeof e === 'string') ? e : (e.text || e.message || JSON.stringify(e));
       return '<div class="sys-err">' + escHtml(String(txt).slice(0, 160)) + '</div>';

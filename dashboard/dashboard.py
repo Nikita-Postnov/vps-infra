@@ -298,6 +298,26 @@ def _is_noise_error(line: str) -> bool:
     return any(p in line for p in _ERROR_NOISE)
 
 
+_ERR_ACK_PATH = "/root/telegram_bot/Data/errors_ack.txt"
+
+def _err_ack_dt():
+    from datetime import datetime as _dt
+    try:
+        with open(_ERR_ACK_PATH, encoding="utf-8") as _f:
+            return _dt.strptime(_f.read().strip()[:19], "%Y-%m-%d %H:%M:%S")
+    except Exception:
+        return None
+
+def _err_ack_set() -> None:
+    import os as _os, tempfile as _tf
+    _dir = _os.path.dirname(_ERR_ACK_PATH)
+    _os.makedirs(_dir, exist_ok=True)
+    _fd, _tmp = _tf.mkstemp(dir=_dir)
+    with _os.fdopen(_fd, "w", encoding="utf-8") as _f:
+        _f.write(datetime.now(MSK).strftime("%Y-%m-%d %H:%M:%S"))
+    _os.replace(_tmp, _ERR_ACK_PATH)
+
+
 def _is_fresh_error(line: str, hours: int = 3) -> bool:
     """True, \u0435\u0441\u043b\u0438 \u0441\u0442\u0440\u043e\u043a\u0430 \u043b\u043e\u0433\u0430 \u0441\u0432\u0435\u0436\u0435\u0435 N \u0447\u0430\u0441\u043e\u0432.
 
@@ -309,7 +329,12 @@ def _is_fresh_error(line: str, hours: int = 3) -> bool:
     from datetime import datetime as _dt, timedelta as _td
     try:
         ts = _dt.strptime(line[:19], "%Y-%m-%d %H:%M:%S")
-        return ts >= _dt.now() - _td(hours=hours)
+        if ts < _dt.now() - _td(hours=hours):
+            return False
+        _ack = _err_ack_dt()
+        if _ack is not None and ts <= _ack:
+            return False
+        return True
     except Exception:
         pass
     # \u0431\u0435\u0437 \u0434\u0430\u0442\u044b: \u043e\u0442\u0441\u0435\u0438\u0432\u0430\u0435\u043c traceback-\u043f\u0440\u043e\u0434\u043e\u043b\u0436\u0435\u043d\u0438\u044f
@@ -3191,6 +3216,16 @@ async def restart_service(service: str):
     except Exception as e:
         return {"ok": False, "error": str(e)[:200]}
     return {"ok": True, "service": service}
+
+@app.post("/api/system/errors_clear")
+async def api_errors_clear():
+    """Пометить текущий момент как «ошибки просмотрены»."""
+    try:
+        _err_ack_set()
+        return {"ok": True}
+    except Exception as _e:
+        return {"ok": False, "error": str(_e)}
+
 
 @app.get("/api/system")
 async def api_system():
