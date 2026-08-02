@@ -3778,6 +3778,7 @@ function loadMap() {
 function _mapInit() {
   if (_map) { setTimeout(function () { _map.invalidateSize(); }, 100); return; }
   _map = L.map('map-canvas').setView([55.85, 38.44], 11);
+  _map.attributionControl.setPrefix('Leaflet');
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
     { maxZoom: 19, detectRetina: true, attribution: '\u00a9 OSM' }).addTo(_map);
   _map.on('click', function (e) { _mapAdd(e.latlng.lat, e.latlng.lng, 'Точка на карте'); });
