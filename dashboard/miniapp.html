@@ -3931,6 +3931,38 @@ window.mapClear = function () {
   document.getElementById('map-info').textContent = '';
 };
 
+function _navUrls() {
+  if (_mapPts.length < 2) return null;
+  var a = _mapPts[0], b = _mapPts[_mapPts.length - 1];
+  var p = (document.getElementById('map-prof') || {}).value || 'driving-car';
+  var rtt = p === 'foot-walking' ? 'pd' : 'auto';
+  var rs  = p === 'foot-walking' ? 'pedestrian' : (p === 'cycling-regular' ? 'bicycle' : 'car');
+  var pa = a.lat + ',' + a.lon, pb = b.lat + ',' + b.lon;
+  return {
+    ya: 'https://yandex.ru/maps/?rtext=' + pa + '~' + pb + '&rtt=' + rtt,
+    gis: 'https://2gis.ru/routeSearch/rsType/' + rs + '/from/' + a.lon + ',' + a.lat + '/to/' + b.lon + ',' + b.lat
+  };
+}
+window.mapOpenNav = function (which) {
+  var u = _navUrls();
+  if (!u) return;
+  var url = which === 'gis' ? u.gis : u.ya;
+  try {
+    if (window.Telegram && Telegram.WebApp && Telegram.WebApp.openLink) Telegram.WebApp.openLink(url);
+    else window.open(url, '_blank');
+  } catch (e) { window.open(url, '_blank'); }
+};
+window.mapTogglePanel = function (force) {
+  var p = document.getElementById('map-panel');
+  var c = document.getElementById('map-canvas');
+  var b = document.getElementById('map-panel-toggle');
+  if (!p || !c) return;
+  var hide = (force === undefined) ? (p.style.display !== 'none') : !!force;
+  p.style.display = hide ? 'none' : '';
+  c.style.height = hide ? '76vh' : '52vh';
+  if (b) b.textContent = hide ? '\u2304 \u041f\u0430\u043d\u0435\u043b\u044c' : '\u2303 \u0421\u0432\u0435\u0440\u043d\u0443\u0442\u044c';
+  setTimeout(function () { if (_map) _map.invalidateSize(); }, 60);
+};
 window.mapRoute = async function () {
   if (_mapPts.length < 2) {
     document.getElementById('map-info').textContent = 'Нужно минимум 2 точки';
@@ -3951,7 +3983,18 @@ window.mapRoute = async function () {
     _map.fitBounds(_mapLine.getBounds(), { padding: [20, 20] });
     var km = (d.distance || 0) / 1000, mins = Math.round((d.duration || 0) / 60);
     var hh = Math.floor(mins / 60), mm = mins % 60;
-    info.textContent = km.toFixed(1) + ' км \u00b7 ' + (hh ? hh + ' ч ' : '') + mm + ' мин';
+    var eta = new Date(Date.now() + (d.duration || 0) * 1000);
+    var etaS = ('0' + eta.getHours()).slice(-2) + ':' + ('0' + eta.getMinutes()).slice(-2);
+    info.innerHTML = '<div style="font-size:15px;font-weight:600">' + km.toFixed(1) + ' \u043a\u043c \u00b7 '
+      + (hh ? hh + ' \u0447 ' : '') + mm + ' \u043c\u0438\u043d</div>'
+      + '<div style="margin-top:2px">\u043f\u0440\u0438\u0431\u044b\u0442\u0438\u0435 ~' + etaS
+      + ' <span style="opacity:.6">(\u0431\u0435\u0437 \u043f\u0440\u043e\u0431\u043e\u043a)</span></div>'
+      + '<div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">'
+      + '<button onclick="mapOpenNav(\'ya\')" style="flex:1;min-width:120px;padding:9px;border:none;border-radius:8px;background:var(--btn);color:var(--btn-text);cursor:pointer">\u042f\u043d\u0434\u0435\u043a\u0441.\u041a\u0430\u0440\u0442\u044b</button>'
+      + '<button onclick="mapOpenNav(\'gis\')" style="flex:1;min-width:120px;padding:9px;border:none;border-radius:8px;background:var(--btn);color:var(--btn-text);cursor:pointer">2\u0413\u0418\u0421</button>'
+      + '<button id="map-panel-toggle" onclick="mapTogglePanel()" style="padding:9px 12px;border-radius:8px;border:1px solid #3a3a3a;background:transparent;color:var(--hint);cursor:pointer">\u2303 \u0421\u0432\u0435\u0440\u043d\u0443\u0442\u044c</button>'
+      + '</div>';
+    mapTogglePanel(true);
   } catch (e) { info.textContent = 'Ошибка построения'; }
 };
 
