@@ -5293,9 +5293,7 @@ async function loadReminders() {
     // ДР вынесены в отдельную вкладку 🎂 — здесь их не показываем
     items = items.filter(r => !isBirthdayReminder(r.text));
     // asc — ближайшие сверху (по времени срабатывания), desc — дальние сверху
-    var _isTplR = function (r) {
-      return String(r.text || '').trim().indexOf('⭐') === 0;
-    };
+    var _isTplR = function (r) { return !!r.tpl; };
     items.sort(function (a, b) {
       // Шаблоны всегда сверху, вне зависимости от направления сортировки.
       var pa = _isTplR(a) ? 0 : 1, pb = _isTplR(b) ? 0 : 1;
@@ -5321,7 +5319,7 @@ async function loadReminders() {
         day: '2-digit', month: '2-digit', year: 'numeric',
         hour: '2-digit', minute: '2-digit',
       });
-      const _isTpl = String(r.text || '').trim().indexOf('\u2b50') === 0;
+      const _isTpl = !!r.tpl;
       const statusLabel = _isTpl ? 'шаблон'
         : r.status === 'active' ? 'активно'
         : r.status === 'paused' ? 'на паузе' : '';
@@ -5558,14 +5556,11 @@ async function saveReminder() {
 async function toggleRemTemplate(id) {
   var r = (window._remsCache || []).filter(function (x) { return x.id === id; })[0];
   if (!r) { if (typeof toast === 'function') toast('\u041d\u0435\u0442 \u0434\u0430\u043d\u043d\u044b\u0445'); return; }
-  var cur = String(r.text || '');
-  var isTpl = cur.trim().indexOf('\u2b50') === 0;
-  var next = isTpl ? cur.replace(/^\s*\u2b50\s*/, '') : ('\u2b50 ' + cur);
-  if (!next.trim()) return;
+  var isTpl = !!r.tpl;
   try {
-    var resp = await fetch('/api/reminders/' + id, {
-      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: next })
+    var resp = await fetch('/api/template/toggle', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 'rem', key: id })
     });
     var d = await resp.json();
     if (d && d.ok === false) { if (typeof toast === 'function') toast('\u041e\u0448\u0438\u0431\u043a\u0430'); return; }
@@ -5584,14 +5579,12 @@ function openRemTemplatePicker() {
   var box = document.getElementById('tpl-list');
   var ov = document.getElementById('tpl-overlay');
   if (!box || !ov) return;
-  var tpls = (window._remsCache || []).filter(function (r) {
-    return String(r.text || '').trim().indexOf('\u2b50') === 0;
-  });
+  var tpls = (window._remsCache || []).filter(function (r) { return !!r.tpl; });
   if (!tpls.length) {
     box.innerHTML = '<div style="opacity:.6;font-size:13px;padding:8px 0;">\u041d\u0435\u0442 \u0448\u0430\u0431\u043b\u043e\u043d\u043e\u0432. \u041f\u043e\u043c\u0435\u0442\u044c \u043d\u0430\u043f\u043e\u043c\u0438\u043d\u0430\u043d\u0438\u0435 \u0437\u0432\u0451\u0437\u0434\u043e\u0447\u043a\u043e\u0439</div>';
   } else {
     box.innerHTML = tpls.map(function (r) {
-      var clean = String(r.text || '').replace(/^\s*\u2b50\s*/, '');
+      var clean = String(r.text || '');
       return '<div data-t="' + escHtml(clean) + '" onclick="useRemTemplate(this.dataset.t)" style="padding:10px;border-radius:9px;background:var(--bg);margin-bottom:7px;cursor:pointer;font-size:14px;">' +
         escHtml(clean) + '</div>';
     }).join('');
