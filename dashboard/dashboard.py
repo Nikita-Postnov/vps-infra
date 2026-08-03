@@ -2574,6 +2574,35 @@ async def api_search(q: str = ""):
     return res
 
 
+@app.post("/api/checks/copy")
+async def api_checks_copy(body: dict):
+    """Глубокая копия чек-листа: сохраняет подпункты (s), все отметки сбрасывает.
+    Раньше копирование собиралось во фронте через /add и теряло подпункты."""
+    src = (body.get("from") or "").strip()
+    dst = (body.get("to") or "").strip()
+    if not src or not dst:
+        return {"ok": False, "error": "empty"}
+    d, u = _read_checks()
+    items = u.get(src)
+    if not isinstance(items, list):
+        return {"ok": False, "error": "not found"}
+    if dst in u:
+        return {"ok": False, "error": "exists"}
+    new_items = []
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        ni = {"t": it.get("t", ""), "d": False}
+        subs = it.get("s")
+        if isinstance(subs, list) and subs:
+            ni["s"] = [{"t": sb.get("t", ""), "d": False}
+                       for sb in subs if isinstance(sb, dict)]
+        new_items.append(ni)
+    u[dst] = new_items
+    _write_checks(d, u)
+    return {"ok": True, "count": len(new_items)}
+
+
 @app.post("/api/checks/create")
 async def api_checks_create(body: dict):
     name = (body.get("name") or "").strip()
