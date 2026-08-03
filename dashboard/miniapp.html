@@ -1079,14 +1079,11 @@ const listLabel = (name) => (name || 'default') === 'default' ? 'Обычный'
 async function toggleCheckTemplate(li) {
   var cl = (window._checksCache || [])[li];
   if (!cl) return;
-  var cur = String(cl.name || '');
-  var isTpl = cur.trim().indexOf('\u2b50') === 0;
-  var next = isTpl ? cur.replace(/^\s*\u2b50\s*/, '') : ('\u2b50 ' + cur);
-  if (!next.trim()) return;
+  var isTpl = !!cl.tpl;
   try {
-    var r = await fetch('/api/checks/rename', {
+    var r = await fetch('/api/template/toggle', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ old: cur, new: next })
+      body: JSON.stringify({ type: 'check', key: cl.name })
     });
     var d = await r.json();
     if (d && d.ok === false) {
@@ -1106,10 +1103,10 @@ function openCheckTemplatePicker() {
   var all = window._checksCache || [];
   var tpls = [];
   for (var i = 0; i < all.length; i++) {
-    if (String(all[i].name || '').trim().indexOf('\u2b50') === 0) tpls.push({ i: i, name: all[i].name, n: (all[i].items || []).length });
+    if (all[i].tpl) tpls.push({ i: i, name: all[i].name, n: (all[i].items || []).length });
   }
   if (!tpls.length) {
-    box.innerHTML = '<div style="opacity:.6;font-size:13px;padding:8px 0;">\u041d\u0435\u0442 \u0448\u0430\u0431\u043b\u043e\u043d\u043e\u0432. \u041d\u0430\u0437\u043e\u0432\u0438 \u0447\u0435\u043a-\u043b\u0438\u0441\u0442, \u043d\u0430\u0447\u0430\u0432 \u0438\u043c\u044f \u0441 \u2b50</div>';
+    box.innerHTML = '<div style="opacity:.6;font-size:13px;padding:8px 0;">\u041d\u0435\u0442 \u0448\u0430\u0431\u043b\u043e\u043d\u043e\u0432. \u041f\u043e\u043c\u0435\u0442\u044c \u0447\u0435\u043a-\u043b\u0438\u0441\u0442 \u0437\u0432\u0451\u0437\u0434\u043e\u0447\u043a\u043e\u0439</div>';
   } else {
     box.innerHTML = tpls.map(function (t) {
       return '<div onclick="useCheckTemplate(' + t.i + ')" style="padding:10px;border-radius:9px;background:var(--bg);margin-bottom:7px;cursor:pointer;font-size:14px;">' +
@@ -1126,7 +1123,7 @@ async function dupCheck(li) {
   var cl = (window._checksCache || [])[li];
   if (!cl) return;
   var _fromTpl = (arguments.length > 1 && arguments[1] === true);
-  var _clean = String(cl.name || '').replace(/^\u2b50\s*/, '');
+  var _clean = String(cl.name || '');
   var base = _fromTpl ? _clean : (String(cl.name || '') + ' (\u043a\u043e\u043f\u0438\u044f)');
   var name = base;
   var existing = (window._checksCache || []).map(function (c) { return c.name; });
@@ -1279,7 +1276,7 @@ async function loadChecks() {
         + '<div class="actions">'
         + '<button class="icon-btn" title="Переименовать" onclick="renameCheck(' + li + ')">' + _icon('edit') + '</button>'
         + '<button class="icon-btn" title="Напомнить" onclick="remindCheck(' + li + ')">' + _icon('clock') + '</button>'
-        + '<button class="icon-btn" title="Пометить как шаблон" onclick="toggleCheckTemplate(' + li + ')" style="' + (String(cl.name || '').trim().indexOf('\u2b50') === 0 ? '' : 'opacity:.45;') + '">\u2b50</button>'
+        + '<button class="icon-btn" title="Пометить как шаблон" onclick="toggleCheckTemplate(' + li + ')" style="' + (cl.tpl ? '' : 'opacity:.45;') + '">\u2b50</button>'
         + '<button class="icon-btn" title="Дублировать" onclick="dupCheck(' + li + ')">\u29c9</button>'
         + '<button class="icon-btn del" title="Удалить" onclick="dropCheck(' + li + ')">' + _icon('trash') + '</button>'
         + '</div>'
