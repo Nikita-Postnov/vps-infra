@@ -5000,6 +5000,21 @@ function toast(msg) {
 }
 
 // ─────── REMINDERS ───────
+async function loadCounts() {
+  // Заполняет бейджи вкладок ДО первого открытия каждой вкладки.
+  try {
+    const r = await fetch('/api/counts');
+    const d = await r.json();
+    const map = {reminders: 'reminders-count', notes: 'notes-count',
+                 todos: 'todos-count', checks: 'checks-count',
+                 birthdays: 'birthdays-count', shop: 'shop-count'};
+    Object.keys(map).forEach(function (k) {
+      const el = document.getElementById(map[k]);
+      if (el && !el.textContent) el.textContent = d[k] ? d[k] : '';
+    });
+  } catch (e) {}
+}
+document.addEventListener('DOMContentLoaded', function () { loadCounts(); });
 function isBirthdayReminder(text) {
   if (!text) return false;
   // Looking for cake emoji 🎂 (U+1F382) in first 120 chars
