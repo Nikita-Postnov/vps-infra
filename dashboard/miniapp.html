@@ -1133,21 +1133,15 @@ async function dupCheck(li) {
   var n = 2;
   while (existing.indexOf(name) !== -1) { name = base + ' ' + n; n++; }
   try {
-    var r = await fetch('/api/checks/create', {
+    // Один серверный запрос: глубокая копия с подпунктами, отметки сброшены.
+    var r = await fetch('/api/checks/copy', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: name })
+      body: JSON.stringify({ from: cl.name, to: name })
     });
     var d = await r.json();
     if (d && d.ok === false) {
       if (typeof toast === 'function') toast('\u041e\u0448\u0438\u0431\u043a\u0430: ' + (d.error || '?'));
       return;
-    }
-    var items = cl.items || [];
-    for (var i = 0; i < items.length; i++) {
-      await fetch('/api/checks/add', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: name, text: items[i].t || '' })
-      });
     }
     if (typeof toast === 'function') toast('\u29c9 \u041a\u043e\u043f\u0438\u044f: ' + name);
     if (typeof loadChecks === 'function') await loadChecks();
