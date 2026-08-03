@@ -2491,12 +2491,14 @@ def _chk_sync_parent(it):
 @app.get("/api/checks")
 async def api_checks():
     _, u = _read_checks()
+    _chk_tpls = _tpl_ids("check")
     result = []
     for name, items in u.items():
         if not isinstance(items, list):
             continue
         done, total = _chk_counts(items)
-        result.append({"name": name, "items": items, "done": done, "total": total})
+        result.append({"name": name, "items": items, "done": done,
+                       "total": total, "tpl": name in _chk_tpls})
     return result
 
 
