@@ -1257,7 +1257,7 @@ async function loadChecks() {
       const rows = items.map((it, ii) => {
         const subs = Array.isArray(it.s) ? it.s : [];
         const subRows = subs.map((sb, si) =>
-          '<div class="todo-item ' + (sb.d ? 'done' : '') + '" style="display:flex;align-items:center;gap:8px;padding:2px 0 2px 26px;">'
+          '<div class="todo-item ' + (sb.d ? 'done' : '') + '" id="sub-' + li + '-' + ii + '-' + si + '" style="display:flex;align-items:center;gap:8px;padding:2px 0 2px 26px;">'
           + '<div class="check ' + (sb.d ? 'done' : '') + '" onclick="toggleSubCheck(' + li + ',' + ii + ',' + si + ')"></div>'
           + '<div class="text" style="flex:1;font-size:13px;">' + escHtml(sb.t || '') + '</div>'
           + '<button class="icon-btn del" title="Удалить" onclick="delSubCheck(' + li + ',' + ii + ',' + si + ')">' + _icon('trash') + '</button>'
@@ -1265,7 +1265,7 @@ async function loadChecks() {
         const subAdd = '</div><div style="display:flex;gap:6px;margin:2px 0 6px 26px;">'
           + '<input id="add-sub-' + li + '-' + ii + '" placeholder="Подпункт..." style="flex:1;padding:4px 6px;font-size:12px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);">'
           + '<button onclick="addSubCheck(' + li + ',' + ii + ')" style="background:rgba(98,163,255,0.12);color:var(--link);border:none;padding:4px 10px;border-radius:6px;cursor:pointer;">＋</button></div>';
-        return '<div class="todo-item ' + (it.d ? 'done' : '') + '" style="display:flex;align-items:center;gap:8px;padding:4px 0;">'
+        return '<div class="todo-item ' + (it.d ? 'done' : '') + '" id="itm-' + li + '-' + ii + '" style="display:flex;align-items:center;gap:8px;padding:4px 0;">'
         + '<div class="check ' + (it.d ? 'done' : '') + '" onclick="toggleCheck(' + li + ',' + ii + ')"></div>'
         + '<div class="text" style="flex:1">' + escHtml(it.t || '') + (subs.length ? ' <span class="meta" id="cnt-' + li + '-' + ii + '">' + subs.filter(x => x.d).length + '/' + subs.length + '</span>' : '') + '</div>'
         + '<button class="icon-btn" title="Изменить" onclick="editCheckItem(' + li + ',' + ii + ')">' + _icon('edit') + '</button>'
@@ -1291,11 +1291,33 @@ async function loadChecks() {
     }).join('');
   } catch (e) { el.innerHTML = '<div class="empty">Ошибка загрузки</div>'; }
 }
+function _chkMark(id, done){
+  var el = document.getElementById(id);
+  if (!el) return false;
+  el.classList.toggle('done', !!done);
+  var box = el.querySelector('.check');
+  if (box) box.classList.toggle('done', !!done);
+  return true;
+}
 async function toggleSubCheck(li, ii, si){
   const cl = window._checksCache[li]; if (!cl) return;
-  await fetch('/api/checks/sub_toggle', {method:'POST', headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({name: cl.name, idx: ii, sidx: si})});
-  loadChecks();
+  const it = (cl.items || [])[ii];
+  const sb = it && Array.isArray(it.s) ? it.s[si] : null;
+  if (!sb) { loadChecks(); return; }
+  const val = !sb.d;
+  // Рисуем сразу, не дожидаясь ответа — иначе экран «моргает».
+  sb.d = val;
+  _chkMark('sub-' + li + '-' + ii + '-' + si, val);
+  const allDone = it.s.every(x => x.d);
+  it.d = allDone;
+  _chkMark('itm-' + li + '-' + ii, allDone);
+  _chkRefreshCounts(li, ii);
+  try {
+    const r = await fetch('/api/checks/sub_toggle', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({name: cl.name, idx: ii, sidx: si})});
+    const j = await r.json();
+    if (j && j.ok === false) loadChecks();
+  } catch (e) { loadChecks(); }
 }
 async function addSubCheck(li, ii){
   const cl = window._checksCache[li]; if (!cl) return;
@@ -1395,8 +1417,24 @@ async function addCheckItem(li) {
 }
 async function toggleCheck(li, ii) {
   const cl = window._checksCache[li]; if (!cl) return;
-  await fetch('/api/checks/toggle', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name: cl.name, idx: ii})});
-  loadChecks();
+  const it = (cl.items || [])[ii];
+  if (!it) { loadChecks(); return; }
+  const val = !it.d;
+  it.d = val;
+  _chkMark('itm-' + li + '-' + ii, val);
+  // У родителя с подпунктами клик проставляет их все.
+  if (Array.isArray(it.s)) {
+    it.s.forEach(function (sb, si) {
+      sb.d = val;
+      _chkMark('sub-' + li + '-' + ii + '-' + si, val);
+    });
+  }
+  _chkRefreshCounts(li, ii);
+  try {
+    const r = await fetch('/api/checks/toggle', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name: cl.name, idx: ii})});
+    const j = await r.json();
+    if (j && j.ok === false) loadChecks();
+  } catch (e) { loadChecks(); }
 }
 async function delCheckItem(li, ii) {
   const cl = window._checksCache[li]; if (!cl) return;
