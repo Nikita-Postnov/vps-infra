@@ -2041,6 +2041,64 @@ def _shop_next_id(items) -> int:
     return max((i.get("id", 0) for i in items if isinstance(i, dict)), default=0) + 1
 
 
+@app.get("/api/counts")
+async def api_counts():
+    """Сводка для бейджей вкладок — один лёгкий запрос при старте Mini App.
+    Считает ТО ЖЕ, что вкладки, иначе цифры прыгнут при открытии."""
+    res = {"reminders": 0, "notes": 0, "todos": 0,
+           "checks": 0, "birthdays": 0, "shop": 0}
+    # Напоминания: как на вкладке — БЕЗ дней рождения (торт 🎂 в тексте).
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            "SELECT text FROM reminders WHERE user_id = ? AND enabled IN (?, ?)",
+            (ADMIN_USER_ID_FOR_REMINDERS, ENABLED_ACTIVE, ENABLED_PAUSED),
+        ).fetchall()
+        conn.close()
+        res["reminders"] = sum(1 for r in rows
+                               if "\U0001f382" not in (r["text"] or ""))
+    except Exception:
+        pass
+    try:
+        notes = _read_json(_NOTES_PATH)
+        if isinstance(notes, list):
+            res["notes"] = len(notes)
+    except Exception:
+        pass
+    try:
+        todos = _read_json(_TODOS_PATH)
+        if isinstance(todos, dict):
+            owner = todos.get(str(ADMIN_USER_ID_FOR_REMINDERS))
+            lists = owner if isinstance(owner, dict) else todos
+            n = 0
+            for v in lists.values():
+                if isinstance(v, list):
+                    n += len(v)
+            res["todos"] = n
+    except Exception:
+        pass
+    try:
+        _, u = _read_checks()
+        res["checks"] = sum(1 for v in u.values() if isinstance(v, list))
+    except Exception:
+        pass
+    # birthdays.json общий с гостями — считаем ТОЛЬКО владельца.
+    try:
+        b = _read_json("/root/telegram_bot/Data/birthdays.json")
+        if isinstance(b, list):
+            res["birthdays"] = sum(
+                1 for x in b if isinstance(x, dict)
+                and x.get("user_id") == ADMIN_USER_ID_FOR_REMINDERS)
+    except Exception:
+        pass
+    try:
+        res["shop"] = sum(1 for i in _shop_load() if not i.get("done"))
+    except Exception:
+        pass
+    return res
+
+
 @app.get("/api/shop")
 async def api_shop_list():
     """Список покупок: сначала некупленные, потом купленные."""
