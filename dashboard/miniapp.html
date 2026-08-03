@@ -1263,13 +1263,24 @@ async function loadChecks() {
     if (!window._checksCache.length) { el.innerHTML = bar + '<div class="empty">Чек-листов нет</div>'; return; }
     el.innerHTML = bar + window._checksCache.map((cl, li) => {
       const items = cl.items || [];
-      const rows = items.map((it, ii) =>
-        '<div class="todo-item ' + (it.d ? 'done' : '') + '" style="display:flex;align-items:center;gap:8px;padding:4px 0;">'
+      const rows = items.map((it, ii) => {
+        const subs = Array.isArray(it.s) ? it.s : [];
+        const subRows = subs.map((sb, si) =>
+          '<div class="todo-item ' + (sb.d ? 'done' : '') + '" style="display:flex;align-items:center;gap:8px;padding:2px 0 2px 26px;">'
+          + '<div class="check ' + (sb.d ? 'done' : '') + '" onclick="toggleSubCheck(' + li + ',' + ii + ',' + si + ')"></div>'
+          + '<div class="text" style="flex:1;font-size:13px;">' + escHtml(sb.t || '') + '</div>'
+          + '<button class="icon-btn del" title="Удалить" onclick="delSubCheck(' + li + ',' + ii + ',' + si + ')">' + _icon('trash') + '</button>'
+          + '</div>').join('');
+        const subAdd = '<div style="display:flex;gap:6px;margin:2px 0 6px 26px;">'
+          + '<input id="add-sub-' + li + '-' + ii + '" placeholder="Подпункт..." style="flex:1;padding:4px 6px;font-size:12px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);">'
+          + '<button onclick="addSubCheck(' + li + ',' + ii + ')" style="background:rgba(98,163,255,0.12);color:var(--link);border:none;padding:4px 10px;border-radius:6px;cursor:pointer;">＋</button></div>';
+        return '<div class="todo-item ' + (it.d ? 'done' : '') + '" style="display:flex;align-items:center;gap:8px;padding:4px 0;">'
         + '<div class="check ' + (it.d ? 'done' : '') + '" onclick="toggleCheck(' + li + ',' + ii + ')"></div>'
-        + '<div class="text" style="flex:1">' + escHtml(it.t || '') + '</div>'
+        + '<div class="text" style="flex:1">' + escHtml(it.t || '') + (subs.length ? ' <span class="meta">' + subs.filter(x => x.d).length + '/' + subs.length + '</span>' : '') + '</div>'
         + '<button class="icon-btn" title="Изменить" onclick="editCheckItem(' + li + ',' + ii + ')">' + _icon('edit') + '</button>'
         + '<button class="icon-btn del" title="Удалить" onclick="delCheckItem(' + li + ',' + ii + ')">' + _icon('trash') + '</button>'
-        + '</div>').join('');
+        + '</div>' + subRows + subAdd;
+      }).join('');
       return '<div class="card" id="check-card-' + li + '">'
         + '<div class="actions">'
         + '<button class="icon-btn" title="Переименовать" onclick="renameCheck(' + li + ')">' + _icon('edit') + '</button>'
@@ -1288,6 +1299,27 @@ async function loadChecks() {
         + '</div>';
     }).join('');
   } catch (e) { el.innerHTML = '<div class="empty">Ошибка загрузки</div>'; }
+}
+async function toggleSubCheck(li, ii, si){
+  const cl = window._checksCache[li]; if (!cl) return;
+  await fetch('/api/checks/sub_toggle', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({name: cl.name, idx: ii, sidx: si})});
+  loadChecks();
+}
+async function addSubCheck(li, ii){
+  const cl = window._checksCache[li]; if (!cl) return;
+  const inp = document.getElementById('add-sub-' + li + '-' + ii);
+  const v = (inp && inp.value || '').trim(); if (!v) return;
+  await fetch('/api/checks/sub_add', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({name: cl.name, idx: ii, text: v})});
+  if (inp) inp.value = '';
+  loadChecks();
+}
+async function delSubCheck(li, ii, si){
+  const cl = window._checksCache[li]; if (!cl) return;
+  await fetch('/api/checks/sub_delete', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({name: cl.name, idx: ii, sidx: si})});
+  loadChecks();
 }
 function renameCheck(li){
   const cl = window._checksCache[li]; if (!cl) return;
