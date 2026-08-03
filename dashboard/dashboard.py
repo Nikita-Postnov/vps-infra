@@ -4274,6 +4274,36 @@ def _ors_key() -> str:
         return ""
 
 
+def _normalize_address(s: str) -> str:
+    """Чистит адрес для геокодера: убирает «г./ул./д./пр-т» и пр. сокращения.
+    В OSM улицы записаны без них, и «ул. X д. 9» уводит Photon на чужой дом.
+    Логика скопирована из route_addon._normalize_address (бот и дашборд —
+    разные процессы, общий импорт невозможен)."""
+    import re as _re
+    if not s:
+        return ""
+    s = _re.sub(r"\bг\.\s*", "", s, flags=_re.IGNORECASE)
+    s = _re.sub(r"\bул\.\s*", "", s, flags=_re.IGNORECASE)
+    s = _re.sub(r"\bпр-?т\.?\s*", "", s, flags=_re.IGNORECASE)
+    s = _re.sub(r"\bпр-?кт\.?\s*", "", s, flags=_re.IGNORECASE)
+    s = _re.sub(r"\bпер\.\s*", "", s, flags=_re.IGNORECASE)
+    s = _re.sub(r"\bш\.\s*", "", s, flags=_re.IGNORECASE)
+    s = _re.sub(r"\bнаб\.\s*", "", s, flags=_re.IGNORECASE)
+    s = _re.sub(r"\bпл\.\s*", "", s, flags=_re.IGNORECASE)
+    s = _re.sub(r"\bб-р\s*", "", s, flags=_re.IGNORECASE)
+    s = _re.sub(r"\bбул\.\s*", "", s, flags=_re.IGNORECASE)
+    s = _re.sub(r"\bмкр\.?\s*", "", s, flags=_re.IGNORECASE)
+    s = _re.sub(r"\bд\.\s*(\d)", r"\1", s, flags=_re.IGNORECASE)
+    s = _re.sub(r"\bдом\s+(\d)", r"\1", s, flags=_re.IGNORECASE)
+    s = _re.sub(r"\bкорп\.?\s*", "к", s, flags=_re.IGNORECASE)
+    s = _re.sub(r"\bкорпус\s*", "к", s, flags=_re.IGNORECASE)
+    s = _re.sub(r"\bстр\.?\s*", "с", s, flags=_re.IGNORECASE)
+    s = _re.sub(r"\bкв\.?\s*\d+", "", s, flags=_re.IGNORECASE)
+    s = _re.sub(r"[,;]+", " ", s)
+    s = _re.sub(r"\s+", " ", s).strip()
+    return s
+
+
 def _map_geocode(q: str):
     """Photon (как в боте) — без ключа, терпим к опечаткам."""
     import httpx
@@ -4282,7 +4312,7 @@ def _map_geocode(q: str):
         with httpx.Client(timeout=15, headers={
                 "User-Agent": "NPostnovBot/1.0 (npostnov@ya.ru)"}) as c:
             r = c.get("https://photon.komoot.io/api",
-                      params={"q": q, "limit": 5})
+                      params={"q": _normalize_address(q) or q, "limit": 5})
             js = r.json()
     except Exception as e:
         import logging as _lg
