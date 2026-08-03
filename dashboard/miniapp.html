@@ -1271,15 +1271,15 @@ async function loadChecks() {
           + '<div class="text" style="flex:1;font-size:13px;">' + escHtml(sb.t || '') + '</div>'
           + '<button class="icon-btn del" title="Удалить" onclick="delSubCheck(' + li + ',' + ii + ',' + si + ')">' + _icon('trash') + '</button>'
           + '</div>').join('');
-        const subAdd = '<div style="display:flex;gap:6px;margin:2px 0 6px 26px;">'
+        const subAdd = '</div><div style="display:flex;gap:6px;margin:2px 0 6px 26px;">'
           + '<input id="add-sub-' + li + '-' + ii + '" placeholder="Подпункт..." style="flex:1;padding:4px 6px;font-size:12px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);">'
           + '<button onclick="addSubCheck(' + li + ',' + ii + ')" style="background:rgba(98,163,255,0.12);color:var(--link);border:none;padding:4px 10px;border-radius:6px;cursor:pointer;">＋</button></div>';
         return '<div class="todo-item ' + (it.d ? 'done' : '') + '" style="display:flex;align-items:center;gap:8px;padding:4px 0;">'
         + '<div class="check ' + (it.d ? 'done' : '') + '" onclick="toggleCheck(' + li + ',' + ii + ')"></div>'
-        + '<div class="text" style="flex:1">' + escHtml(it.t || '') + (subs.length ? ' <span class="meta">' + subs.filter(x => x.d).length + '/' + subs.length + '</span>' : '') + '</div>'
+        + '<div class="text" style="flex:1">' + escHtml(it.t || '') + (subs.length ? ' <span class="meta" id="cnt-' + li + '-' + ii + '">' + subs.filter(x => x.d).length + '/' + subs.length + '</span>' : '') + '</div>'
         + '<button class="icon-btn" title="Изменить" onclick="editCheckItem(' + li + ',' + ii + ')">' + _icon('edit') + '</button>'
         + '<button class="icon-btn del" title="Удалить" onclick="delCheckItem(' + li + ',' + ii + ')">' + _icon('trash') + '</button>'
-        + '</div>' + subRows + subAdd;
+        + '</div>' + '<div id="subs-' + li + '-' + ii + '">' + subRows + subAdd;
       }).join('');
       return '<div class="card" id="check-card-' + li + '">'
         + '<div class="actions">'
@@ -1291,7 +1291,7 @@ async function loadChecks() {
         + '</div>'
         + '<div style="display:flex;align-items:center;margin-bottom:6px;padding-right:120px;">'
         + '<b>📋 ' + escHtml(cl.name) + '</b>'
-        + '<span class="meta" style="margin-left:8px;">' + cl.done + '/' + cl.total + '</span></div>'
+        + '<span class="meta" style="margin-left:8px;" id="cl-cnt-' + li + '">' + cl.done + '/' + cl.total + '</span></div>'
         + (rows || '<div class="empty" style="padding:4px 0;">Пусто</div>')
         + '<div style="display:flex;gap:6px;margin-top:8px;">'
         + '<input id="add-check-' + li + '" placeholder="Новый пункт..." style="flex:1;padding:6px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);">'
@@ -1310,10 +1310,54 @@ async function addSubCheck(li, ii){
   const cl = window._checksCache[li]; if (!cl) return;
   const inp = document.getElementById('add-sub-' + li + '-' + ii);
   const v = (inp && inp.value || '').trim(); if (!v) return;
-  await fetch('/api/checks/sub_add', {method:'POST', headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({name: cl.name, idx: ii, text: v})});
-  if (inp) inp.value = '';
-  loadChecks();
+  // Поддержка «15, 15, 15» — несколько подпунктов за раз.
+  const parts = v.split(',').map(x => x.trim()).filter(Boolean);
+  try {
+    for (const p of parts) {
+      await fetch('/api/checks/sub_add', {method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({name: cl.name, idx: ii, text: p})});
+    }
+  } catch (e) { loadChecks(); return; }
+  // Точечно дорисовываем строки — без полной перерисовки,
+  // иначе поле пересоздаётся и теряет фокус.
+  const it = (cl.items || [])[ii];
+  if (!it) { loadChecks(); return; }
+  if (!Array.isArray(it.s)) it.s = [];
+  const box = document.getElementById('subs-' + li + '-' + ii);
+  if (!box) { loadChecks(); return; }
+  for (const p of parts) {
+    const si = it.s.length;
+    it.s.push({t: p, d: false});
+    const row = document.createElement('div');
+    row.className = 'todo-item';
+    row.style.cssText = 'display:flex;align-items:center;gap:8px;padding:2px 0 2px 26px;';
+    row.innerHTML = '<div class="check" onclick="toggleSubCheck(' + li + ',' + ii + ',' + si + ')"></div>'
+      + '<div class="text" style="flex:1;font-size:13px;">' + escHtml(p) + '</div>'
+      + '<button class="icon-btn del" title="Удалить" onclick="delSubCheck(' + li + ',' + ii + ',' + si + ')">' + _icon('trash') + '</button>';
+    box.appendChild(row);
+  }
+  it.d = false;
+  _chkRefreshCounts(li, ii);
+  if (inp) { inp.value = ''; inp.focus(); }
+}
+function _chkRefreshCounts(li, ii){
+  try {
+    const cl = window._checksCache[li]; if (!cl) return;
+    const it = (cl.items || [])[ii];
+    if (it && Array.isArray(it.s)) {
+      const badge = document.getElementById('cnt-' + li + '-' + ii);
+      if (badge) badge.textContent = it.s.filter(x => x.d).length + '/' + it.s.length;
+    }
+    let done = 0, total = 0;
+    (cl.items || []).forEach(x => {
+      if (Array.isArray(x.s) && x.s.length) {
+        total += x.s.length; done += x.s.filter(y => y.d).length;
+      } else { total += 1; if (x.d) done += 1; }
+    });
+    cl.done = done; cl.total = total;
+    const hdr = document.getElementById('cl-cnt-' + li);
+    if (hdr) hdr.textContent = done + '/' + total;
+  } catch (e) {}
 }
 async function delSubCheck(li, ii, si){
   const cl = window._checksCache[li]; if (!cl) return;
