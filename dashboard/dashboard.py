@@ -3548,6 +3548,58 @@ async def api_rem_settings_set(body: dict):
     return {"ok": True, "escalate_every": ev}
 
 
+_TEMPLATES_PATH = "/root/telegram_bot/Data/templates.json"
+
+
+def _tpl_load() -> dict:
+    """Реестр шаблонов: {"rem": [id...], "check": ["Имя"...]}.
+    Признак шаблона хранится ЗДЕСЬ, а не в тексте записи."""
+    try:
+        with open(_TEMPLATES_PATH, "r", encoding="utf-8") as f:
+            d = _mjson.load(f)
+    except Exception:
+        d = {}
+    if not isinstance(d, dict):
+        d = {}
+    for k in ("rem", "check"):
+        if not isinstance(d.get(k), list):
+            d[k] = []
+    return d
+
+
+def _tpl_save(d: dict) -> None:
+    _write_json(_TEMPLATES_PATH, d)
+
+
+def _tpl_ids(kind: str) -> set:
+    return set(_tpl_load().get(kind) or [])
+
+
+@app.post("/api/template/toggle")
+async def api_template_toggle(body: dict):
+    """Пометить/снять пометку шаблона. type: rem | check, key: id | имя."""
+    kind = (body.get("type") or "").strip()
+    key = body.get("key")
+    if kind not in ("rem", "check") or key in (None, ""):
+        return {"ok": False, "error": "bad args"}
+    if kind == "rem":
+        try:
+            key = int(key)
+        except Exception:
+            return {"ok": False, "error": "bad key"}
+    d = _tpl_load()
+    lst = d.get(kind) or []
+    if key in lst:
+        lst = [x for x in lst if x != key]
+        state = False
+    else:
+        lst = lst + [key]
+        state = True
+    d[kind] = lst
+    _tpl_save(d)
+    return {"ok": True, "tpl": state}
+
+
 @app.get("/api/reminders")
 async def api_reminders_list():
     """List ALL reminders (active + paused + disabled) for the admin user.
@@ -3563,7 +3615,13 @@ async def api_reminders_list():
         ).fetchall()
     finally:
         conn.close()
-    return {"items": [_rem_row_to_dict(r) for r in rows]}
+    _tpls = _tpl_ids("rem")
+    _items = []
+    for r in rows:
+        _it = _rem_row_to_dict(r)
+        _it["tpl"] = _it.get("id") in _tpls
+        _items.append(_it)
+    return {"items": _items}
 
 
 @app.post("/api/reminders")
