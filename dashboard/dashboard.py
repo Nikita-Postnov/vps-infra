@@ -2460,6 +2460,34 @@ def _write_checks(d, u):
     _write_json(_CHECKS_PATH, d)
 
 
+def _chk_counts(items):
+    """Считает ЛИСТОВЫЕ пункты: у пункта с подпунктами (s) в зачёт идут
+    подпункты, у обычного — он сам. Пункты без 's' работают как раньше."""
+    done = total = 0
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        subs = it.get("s")
+        if isinstance(subs, list) and subs:
+            for sb in subs:
+                if isinstance(sb, dict):
+                    total += 1
+                    if sb.get("d"):
+                        done += 1
+        else:
+            total += 1
+            if it.get("d"):
+                done += 1
+    return done, total
+
+
+def _chk_sync_parent(it):
+    """Родитель выполнен, когда выполнены все подпункты."""
+    subs = it.get("s")
+    if isinstance(subs, list) and subs:
+        it["d"] = all(bool(sb.get("d")) for sb in subs if isinstance(sb, dict))
+
+
 @app.get("/api/checks")
 async def api_checks():
     _, u = _read_checks()
@@ -2467,8 +2495,8 @@ async def api_checks():
     for name, items in u.items():
         if not isinstance(items, list):
             continue
-        done = sum(1 for it in items if it.get("d"))
-        result.append({"name": name, "items": items, "done": done, "total": len(items)})
+        done, total = _chk_counts(items)
+        result.append({"name": name, "items": items, "done": done, "total": total})
     return result
 
 
@@ -2645,6 +2673,70 @@ async def api_checks_remind(body: dict):
     return {"ok": True, "id": new_id}
 
 
+@app.post("/api/checks/sub_add")
+async def api_checks_sub_add(body: dict):
+    """Добавить подпункт к пункту чек-листа."""
+    name = (body.get("name") or "").strip()
+    idx = body.get("idx")
+    text = (body.get("text") or "").strip()
+    if not name or not text:
+        return {"ok": False, "error": "empty"}
+    d, u = _read_checks()
+    items = u.get(name)
+    if isinstance(items, list) and isinstance(idx, int) and 0 <= idx < len(items):
+        it = items[idx]
+        subs = it.get("s")
+        if not isinstance(subs, list):
+            subs = []
+            it["s"] = subs
+        subs.append({"t": text, "d": False})
+        _chk_sync_parent(it)
+        _write_checks(d, u)
+        return {"ok": True}
+    return {"ok": False, "error": "not found"}
+
+
+@app.post("/api/checks/sub_toggle")
+async def api_checks_sub_toggle(body: dict):
+    """Переключить подпункт; родитель пересчитывается автоматически."""
+    name = (body.get("name") or "").strip()
+    idx = body.get("idx")
+    sidx = body.get("sidx")
+    d, u = _read_checks()
+    items = u.get(name)
+    if isinstance(items, list) and isinstance(idx, int) and 0 <= idx < len(items):
+        it = items[idx]
+        subs = it.get("s")
+        if isinstance(subs, list) and isinstance(sidx, int) and 0 <= sidx < len(subs):
+            subs[sidx]["d"] = not subs[sidx].get("d", False)
+            _chk_sync_parent(it)
+            _write_checks(d, u)
+            return {"ok": True}
+    return {"ok": False, "error": "not found"}
+
+
+@app.post("/api/checks/sub_delete")
+async def api_checks_sub_delete(body: dict):
+    """Удалить подпункт."""
+    name = (body.get("name") or "").strip()
+    idx = body.get("idx")
+    sidx = body.get("sidx")
+    d, u = _read_checks()
+    items = u.get(name)
+    if isinstance(items, list) and isinstance(idx, int) and 0 <= idx < len(items):
+        it = items[idx]
+        subs = it.get("s")
+        if isinstance(subs, list) and isinstance(sidx, int) and 0 <= sidx < len(subs):
+            subs.pop(sidx)
+            if not subs:
+                it.pop("s", None)
+            else:
+                _chk_sync_parent(it)
+            _write_checks(d, u)
+            return {"ok": True}
+    return {"ok": False, "error": "not found"}
+
+
 @app.post("/api/checks/add")
 async def api_checks_add(body: dict):
     name = (body.get("name") or "").strip()
@@ -2652,7 +2744,19 @@ async def api_checks_add(body: dict):
     if not name or not text:
         return {"ok": False, "error": "empty"}
     d, u = _read_checks()
-    u.setdefault(name, []).append({"t": text, "d": False})
+    # Синтаксис «Отжимания: 15, 15, 15» → пункт с подпунктами.
+    subs = []
+    if ":" in text:
+        head, _, tail = text.partition(":")
+        head = head.strip()
+        parts = [p.strip() for p in tail.split(",") if p.strip()]
+        if head and len(parts) >= 2:
+            text = head
+            subs = [{"t": p, "d": False} for p in parts]
+    item = {"t": text, "d": False}
+    if subs:
+        item["s"] = subs
+    u.setdefault(name, []).append(item)
     _write_checks(d, u)
     return {"ok": True}
 
@@ -2716,7 +2820,14 @@ async def api_checks_toggle(body: dict):
     d, u = _read_checks()
     items = u.get(name)
     if isinstance(items, list) and isinstance(idx, int) and 0 <= idx < len(items):
-        items[idx]["d"] = not items[idx].get("d", False)
+        _it = items[idx]
+        _new = not _it.get("d", False)
+        _it["d"] = _new
+        _subs = _it.get("s")
+        if isinstance(_subs, list):
+            for _sb in _subs:
+                if isinstance(_sb, dict):
+                    _sb["d"] = _new
         _write_checks(d, u)
         return {"ok": True}
     return {"ok": False, "error": "not found"}
