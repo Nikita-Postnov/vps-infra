@@ -4020,11 +4020,17 @@ window.mapHere = function () {
   if (!navigator.geolocation) { info.textContent = 'Геолокация недоступна'; return; }
   info.textContent = 'Определяю местоположение\u2026';
   navigator.geolocation.getCurrentPosition(function (pos) {
-    info.textContent = '';
-    _mapAdd(pos.coords.latitude, pos.coords.longitude, 'Моё местоположение');
+    var acc = Math.round(pos.coords.accuracy || 0);
+    // Точность подписываем: по сети/Wi-Fi телефон легко врёт на сотни метров.
+    var label = 'Моё местоположение (\u00b1' + acc + ' \u043c)';
+    info.textContent = acc > 100
+      ? '\u2757 \u0413\u0440\u0443\u0431\u0430\u044f \u0442\u043e\u0447\u043a\u0430: \u00b1' + acc
+        + ' \u043c. \u0412\u043a\u043b\u044e\u0447\u0438 GPS \u0438 \u043f\u043e\u0432\u0442\u043e\u0440\u0438 \u043d\u0430 \u0443\u043b\u0438\u0446\u0435.'
+      : '\u0422\u043e\u0447\u043d\u043e\u0441\u0442\u044c: \u00b1' + acc + ' \u043c';
+    _mapAdd(pos.coords.latitude, pos.coords.longitude, label);
   }, function (err) {
     info.textContent = 'Не удалось определить: ' + (err.message || '');
-  }, { enableHighAccuracy: true, timeout: 10000 });
+  }, { enableHighAccuracy: true, timeout: 25000, maximumAge: 0 });
 };
 
 window.mapClear = function () {
