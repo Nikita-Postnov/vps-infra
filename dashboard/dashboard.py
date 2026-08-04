@@ -4562,6 +4562,27 @@ def _normalize_address(s: str) -> str:
     return s
 
 
+def _geo_bias():
+    """Центр поиска — сохранённое место «Дом», иначе первое из map_places.
+    Не хардкодим координаты: место и так лежит в Data/map_places.json."""
+    try:
+        places = _places_load()
+        if not places:
+            return None
+        home = None
+        for p in places:
+            if str(p.get("name", "")).strip().lower() in ("дом", "home"):
+                home = p
+                break
+        home = home or places[0]
+        lat, lon = home.get("lat"), home.get("lon")
+        if isinstance(lat, (int, float)) and isinstance(lon, (int, float)):
+            return lat, lon
+    except Exception:
+        pass
+    return None
+
+
 def _map_geocode(q: str):
     """Photon (как в боте) — без ключа, терпим к опечаткам."""
     import httpx
@@ -4569,8 +4590,13 @@ def _map_geocode(q: str):
         # Photon отдаёт 403 через datacenter-прокси — ходим напрямую.
         with httpx.Client(timeout=15, headers={
                 "User-Agent": "NPostnovBot/1.0 (npostnov@ya.ru)"}) as c:
-            r = c.get("https://photon.komoot.io/api",
-                      params={"q": _normalize_address(q) or q, "limit": 5})
+            # lat/lon — приоритет ближним результатам. Без них Photon на
+            # «Ленина 1» отдаёт Сочи и Йошкар-Олу вместо Подмосковья.
+            _bias = _geo_bias()
+            _params = {"q": _normalize_address(q) or q, "limit": 8}
+            if _bias:
+                _params["lat"], _params["lon"] = _bias
+            r = c.get("https://photon.komoot.io/api", params=_params)
             js = r.json()
     except Exception as e:
         import logging as _lg
@@ -4585,7 +4611,10 @@ def _map_geocode(q: str):
         street = p.get("street") or ""
         if p.get("housenumber"):
             street = (street + " " + p["housenumber"]).strip()
-        parts = [p.get("name"), street, p.get("city"),
+        # У сёл и СНТ city бывает пустым — берём ближайшее осмысленное.
+        locality = (p.get("city") or p.get("town") or p.get("village")
+                    or p.get("county") or p.get("district") or "")
+        parts = [p.get("name"), street, locality,
                  p.get("state"), p.get("country")]
         lbl = ", ".join([x for x in parts if x])
         out.append({"lat": c0[1], "lon": c0[0], "label": lbl})
