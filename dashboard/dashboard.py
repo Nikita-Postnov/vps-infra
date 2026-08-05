@@ -2041,6 +2041,98 @@ def _shop_next_id(items) -> int:
     return max((i.get("id", 0) for i in items if isinstance(i, dict)), default=0) + 1
 
 
+_BDAY_GUESTS_PATH = "/root/telegram_bot/Data/bday_guests.txt"
+
+# Тот же набор, что ставит бот в cmd_add_guest.
+_GUEST_MENU = [
+    {"command": "birthdays", "description": "Дни рождения"},
+    {"command": "id", "description": "Мой Telegram ID"},
+    {"command": "help", "description": "Помощь"},
+]
+
+
+def _guests_read() -> list:
+    """id по строке, '#' — комментарий. Сбой чтения = пустой список."""
+    try:
+        out = []
+        with open(_BDAY_GUESTS_PATH, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if line and not line.startswith("#"):
+                    try:
+                        out.append(int(line))
+                    except ValueError:
+                        pass
+        return sorted(set(out))
+    except Exception:
+        return []
+
+
+def _guests_write(ids) -> None:
+    """Формат обязан совпадать с birthday_addon._bday_guests_write."""
+    lines = ["# гости с доступом к дням рождения (один user_id на строку)"]
+    lines += [str(i) for i in sorted(set(ids))]
+    with open(_BDAY_GUESTS_PATH, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+
+
+def _guest_menu_apply(gid: int, add: bool) -> bool:
+    """Ставит/снимает персональное меню гостя. Ошибка НЕ блокирует
+    изменение файла — как в боте, где вызов обёрнут в try/except."""
+    token = _bot_token()
+    if not token:
+        return False
+    base = "https://api.telegram.org/bot%s/" % token
+    scope = {"type": "chat", "chat_id": gid}
+    try:
+        with httpx.Client(proxy=_groq_proxy_url(), timeout=15) as c:
+            if add:
+                r = c.post(base + "setMyCommands",
+                           json={"commands": _GUEST_MENU, "scope": scope})
+            else:
+                r = c.post(base + "deleteMyCommands", json={"scope": scope})
+        if r.status_code != 200:
+            log.warning("guest menu %s for %s -> %s %s",
+                        "set" if add else "del", gid, r.status_code, r.text[:200])
+            return False
+        return True
+    except Exception as e:
+        log.warning("guest menu %s for %s failed: %r", "set" if add else "del", gid, e)
+        return False
+
+
+@app.get("/api/guests")
+async def api_guests_list():
+    return {"ok": True, "items": _guests_read()}
+
+
+@app.post("/api/guests")
+async def api_guests_add(body: dict):
+    raw = str(body.get("id") or "").strip()
+    try:
+        gid = int(raw)
+    except ValueError:
+        return {"ok": False, "error": "id должен быть числом"}
+    ids = _guests_read()
+    if gid in ids:
+        return {"ok": False, "error": "уже в списке"}
+    ids.append(gid)
+    _guests_write(ids)
+    menu = _guest_menu_apply(gid, True)
+    return {"ok": True, "items": _guests_read(), "menu": menu}
+
+
+@app.delete("/api/guests/{gid}")
+async def api_guests_del(gid: int):
+    ids = _guests_read()
+    if gid not in ids:
+        return {"ok": False, "error": "не найден"}
+    ids = [i for i in ids if i != gid]
+    _guests_write(ids)
+    menu = _guest_menu_apply(gid, False)
+    return {"ok": True, "items": _guests_read(), "menu": menu}
+
+
 @app.get("/api/counts")
 async def api_counts():
     """Сводка для бейджей вкладок — один лёгкий запрос при старте Mini App.

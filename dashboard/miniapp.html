@@ -3617,6 +3617,59 @@ async function vaultDel(id) {
 
 try { _cachePurge(); } catch (e) {}
 
+async function loadGuests() {
+  var host = document.getElementById('system-list');
+  if (!host) return;
+  var box = document.getElementById('guests-box');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'guests-box';
+    box.className = 'sys-sec';
+    host.appendChild(box);
+  }
+  try {
+    var d = await (await fetch('/api/guests')).json();
+    var items = (d && d.items) || [];
+    var h = '<div class="sys-title">\u{1F465} \u0413\u043e\u0441\u0442\u0438 \u0434\u043d\u0435\u0439 \u0440\u043e\u0436\u0434\u0435\u043d\u0438\u044f</div>';
+    h += items.length
+      ? items.map(function (g) {
+          return '<div class="sys-row"><span>' + g + '</span>'
+            + '<button class="icon-btn del" onclick="delGuest(' + g + ')">' + _icon('trash') + '</button></div>';
+        }).join('')
+      : '<div class="sys-row" style="opacity:.6">\u0413\u043e\u0441\u0442\u0435\u0439 \u043d\u0435\u0442</div>';
+    h += '<div class="sys-row" style="gap:6px;">'
+      + '<input id="guest-id" inputmode="numeric" placeholder="Telegram ID" '
+      + 'style="flex:1;padding:7px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);">'
+      + '<button class="sys-btn" onclick="addGuest()">\u0414\u043e\u0431\u0430\u0432\u0438\u0442\u044c</button></div>';
+    h += '<div style="font-size:11px;opacity:.55;margin-top:4px;">'
+      + '\u0413\u043e\u0441\u0442\u044e \u0434\u043e\u0441\u0442\u0443\u043f\u043d\u044b \u0422\u041e\u041b\u042c\u041a\u041e \u0435\u0433\u043e \u0441\u043e\u0431\u0441\u0442\u0432\u0435\u043d\u043d\u044b\u0435 \u0414\u0420. \u0421\u0432\u043e\u0439 ID \u043e\u043d \u0443\u0437\u043d\u0430\u0435\u0442 \u043a\u043e\u043c\u0430\u043d\u0434\u043e\u0439 /id</div>';
+    box.innerHTML = h;
+  } catch (e) { box.innerHTML = '<div class="sys-row">\u041e\u0448\u0438\u0431\u043a\u0430 \u0437\u0430\u0433\u0440\u0443\u0437\u043a\u0438</div>'; }
+}
+window.addGuest = async function () {
+  var inp = document.getElementById('guest-id');
+  var v = (inp && inp.value || '').trim();
+  if (!v) { if (inp) inp.focus(); return; }
+  try {
+    var r = await fetch('/api/guests', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: v })
+    });
+    var j = await r.json();
+    if (!j.ok) { toast('\u041e\u0448\u0438\u0431\u043a\u0430: ' + (j.error || '')); return; }
+    if (inp) inp.value = '';
+    toast(j.menu ? '\u0413\u043e\u0441\u0442\u044c \u0434\u043e\u0431\u0430\u0432\u043b\u0435\u043d'
+                 : '\u0414\u043e\u0431\u0430\u0432\u043b\u0435\u043d (\u043c\u0435\u043d\u044e \u043f\u043e\u0441\u0442\u0430\u0432\u0438\u0442\u0441\u044f \u043f\u043e\u0437\u0436\u0435)');
+    loadGuests();
+  } catch (e) { toast('\u0421\u0431\u043e\u0439 \u0441\u0435\u0442\u0438'); }
+};
+window.delGuest = async function (gid) {
+  if (!confirm('\u0423\u0431\u0440\u0430\u0442\u044c \u0433\u043e\u0441\u0442\u044f ' + gid + '?')) return;
+  try {
+    await fetch('/api/guests/' + gid, { method: 'DELETE' });
+    loadGuests();
+  } catch (e) { toast('\u0421\u0431\u043e\u0439 \u0441\u0435\u0442\u0438'); }
+};
 async function loadSystem() {
   var box = document.getElementById('system-list');
   if (!box) return;
@@ -3625,6 +3678,7 @@ async function loadSystem() {
     var r = await fetch('/api/system');
     var d = await r.json();
     box.innerHTML = _renderSystem(d);
+    loadGuests();   // секция гостей: loadSystem перерисовывает контейнер целиком
   } catch (e) {
     box.innerHTML = '<div class="empty">Ошибка загрузки</div>';
   }
