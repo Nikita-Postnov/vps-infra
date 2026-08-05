@@ -7644,7 +7644,13 @@ function closeRecurringModalToOnce() {
   function upd() {
     var y = window.scrollY || document.documentElement.scrollTop || 0;
     var _noTop = ['gpt', 'qa'];
-    btn.style.display = (y > 300 && (typeof currentTab === 'undefined' || _noTop.indexOf(currentTab) === -1)) ? 'block' : 'none';
+    // У самого низа кнопка не нужна и перекрывает контент (например
+    // «Очистить» в Системе) — прячем, когда до конца осталось меньше 140px.
+    var _doc = document.documentElement;
+    var _h = Math.max(document.body.scrollHeight, _doc.scrollHeight);
+    var _atBottom = (window.innerHeight + y) >= (_h - 140);
+    var _tabOk = (typeof currentTab === 'undefined' || _noTop.indexOf(currentTab) === -1);
+    btn.style.display = (y > 300 && _tabOk && !_atBottom) ? 'block' : 'none';
   }
   window.addEventListener('scroll', upd, { passive: true });
   upd();
