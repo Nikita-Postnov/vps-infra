@@ -6194,10 +6194,20 @@ function _noteFiltered() {
   return arr;
 }
 
+function _tsToIso(ts) {
+  try {
+    const d = new Date(ts * 1000);
+    const p = n => (n < 10 ? '0' + n : '' + n);
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate())
+      + 'T' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+  } catch (e) { return ''; }
+}
 function _noteSorted(arr) {
   _restoreNotesSort();
   const a = arr.slice();
-  const dt = n => n.created_at || '';
+  // Заметки из VK пишут ts (unix) вместо created_at (ISO). Без фолбэка
+  // они получали пустой ключ и уезжали в конец списка.
+  const dt = n => n.created_at || (n.ts ? _tsToIso(n.ts) : '');
   if (_noteSort === 'new') a.sort((x, y) => dt(y).localeCompare(dt(x)));
   else if (_noteSort === 'old') a.sort((x, y) => dt(x).localeCompare(dt(y)));
   else if (_noteSort === 'pin') a.sort((x, y) => (y.pinned ? 1 : 0) - (x.pinned ? 1 : 0) || dt(y).localeCompare(dt(x)));
@@ -6240,7 +6250,8 @@ function _noteAttachPreview(n, apiBase) {
 
 function _noteCard(n) {
   const tags = (n.tags || []).map(t => '<span class="tag">#' + escHtml(t) + '</span>').join('');
-  const date = n.created_at ? n.created_at.replace('T', ' ').slice(0, 16) : '';
+  const _cr = n.created_at || (n.ts ? _tsToIso(n.ts) : '');
+  const date = _cr ? _cr.replace('T', ' ').slice(0, 16) : '';
   const src = n.source || 'tg';
   const ed = n.edited_at ? ' \u00b7 \u270f\ufe0f ' + n.edited_at.replace('T', ' ').slice(0, 16) : '';
   const actions = '<div class="actions">' +
