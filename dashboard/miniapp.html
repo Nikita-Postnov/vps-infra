@@ -279,6 +279,17 @@ body {
 .tm-run { display: flex; align-items: center; gap: 8px; }
 .tm-run input { flex: 1; min-width: 0; padding: 8px 10px; border-radius: 8px; border: 1px solid #3a3a3a; background: #1e1e1e; color: #eee; font-size: 14px; font-family: inherit; }
 .tm-clock { font-size: 20px; font-variant-numeric: tabular-nums; }
+.tm-modes { display: flex; gap: 6px; margin-bottom: 6px; }
+.tm-mode { flex: 1; padding: 6px 8px; border-radius: 8px; font-size: 13px; cursor: pointer;
+  background: var(--secondary); color: var(--hint); border: 1px solid rgba(255,255,255,0.16); }
+.tm-mode.on { background: var(--btn); color: var(--btn-text); border-color: rgba(255,255,255,0.38); }
+.tm-min { width: 64px; text-align: center; }
+.tm-quick { display: flex; gap: 6px; margin-top: 6px; }
+.tm-q { flex: 1; padding: 5px 0; border-radius: 8px; font-size: 12px; cursor: pointer;
+  background: var(--secondary); color: var(--hint); border: 1px solid rgba(255,255,255,0.12); }
+.tm-timer .tm-clock { color: #ffb74d; }
+.tm-ring { animation: tmring 0.7s ease-in-out 6; }
+@keyframes tmring { 0%,100% { opacity: 1 } 50% { opacity: 0.35 } }
 .tm-name { flex: 1; min-width: 0; font-size: 13px; color: var(--hint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tm-btn { border: none; border-radius: 8px; background: var(--btn); color: var(--btn-text); font-size: 16px; padding: 8px 14px; cursor: pointer; }
 .tm-btn.stop { background: #b3453d; color: #fff; }
@@ -3793,19 +3804,109 @@ async function _tmLoad() {
   _tmPaint();
 }
 
+var _tmMode = 'watch';
+var _tmMin = 25;
+var _tmTimer = null;   // {label, end, remId}
+var _tmDone = false;
+window.tmSetMode = function (m) { _tmMode = m; _tmPaint(); };
+window.tmQuick = function (m) {
+  _tmMin = m;
+  var f = document.getElementById('tm-min');
+  if (f) f.value = m;
+  tmTimerStart();
+};
+function _tmLocalStr(ts) {
+  var d = new Date(ts * 1000);
+  var p = function (n) { return n < 10 ? '0' + n : '' + n; };
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate())
+    + 'T' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+window.tmTimerStart = async function () {
+  var el = document.getElementById('tm-label');
+  var mf = document.getElementById('tm-min');
+  var label = (el && el.value || '').trim() || 'Таймер';
+  var mins = parseInt((mf && mf.value) || _tmMin, 10);
+  if (!mins || mins < 1) { if (mf) mf.focus(); return; }
+  _tmMin = mins;
+  _tmDone = false;
+  var end = _tmNow() + mins * 60;
+  _tmTimer = { label: label, end: end, remId: null };
+  if (el) el.value = '';
+  _tmPaint();
+  // Напоминание — чтобы сработало даже при закрытом Mini App.
+  try {
+    var r = await fetch('/api/reminders', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: '\u23f3 ' + label, datetime: _tmLocalStr(end) })
+    });
+    var j = await r.json();
+    if (j && j.id) _tmTimer.remId = j.id;
+    else if (j && j.ok === false) toast('Таймер идёт, но напоминание не создано');
+  } catch (e) { toast('Таймер идёт локально (нет связи)'); }
+};
+window.tmTimerCancel = async function () {
+  var t = _tmTimer;
+  _tmTimer = null;
+  _tmPaint();
+  if (t && t.remId) {
+    try { await fetch('/api/reminders/' + t.remId, { method: 'DELETE' }); } catch (e) {}
+    if (typeof loadReminders === 'function') loadReminders();
+  }
+};
+function _tmBeep() {
+  try {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    var ac = new AC();
+    [0, 0.28, 0.56].forEach(function (off) {
+      var o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'sine';
+      o.frequency.value = 880;
+      g.gain.setValueAtTime(0.0001, ac.currentTime + off);
+      g.gain.exponentialRampToValueAtTime(0.25, ac.currentTime + off + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + off + 0.22);
+      o.connect(g); g.connect(ac.destination);
+      o.start(ac.currentTime + off); o.stop(ac.currentTime + off + 0.24);
+    });
+  } catch (e) {}
+  try {
+    if (window.Telegram && Telegram.WebApp && Telegram.WebApp.HapticFeedback)
+      Telegram.WebApp.HapticFeedback.notificationOccurred('success');
+    else if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+  } catch (e) {}
+}
 function _tmPaint() {
   var box = document.getElementById('tm-box');
   if (!box || !_tmState) return;
   var d = _tmState, h = '', act = d.active;
+  if (_tmTimer) {
+    var left = Math.max(0, _tmTimer.end - _tmNow());
+    h += '<div class="tm-run tm-timer"><span class="tm-clock">' + _tmFmt(left) + '</span>'
+      + '<span class="tm-name">\u23f3 ' + escHtml(_tmTimer.label || '') + '</span>'
+      + '<button class="tm-btn stop" onclick="tmTimerCancel()">\u2715</button></div>';
+  }
   if (act) {
     var el = _tmNow() - (act.start || 0);
     h += '<div class="tm-run"><span class="tm-clock">' + _tmFmt(el) + '</span>' +
       '<span class="tm-name">' + escHtml(act.label || '') + '</span>' +
       '<button class="tm-btn stop" onclick="tmStop()">\u23f9</button></div>';
   } else {
-    h += '<div class="tm-run"><input id="tm-label" placeholder="Что делаем?" ' + 'autocomplete="off" autocorrect="off" spellcheck="false" ' +  +
-      'onkeydown="if(event.key===\'Enter\')tmStart()">' +
-      '<button class="tm-btn" onclick="tmStart()">\u25b6</button></div>';
+    var isT = (_tmMode === 'timer');
+    h += '<div class="tm-modes">'
+      + '<button class="tm-mode' + (isT ? '' : ' on') + '" onclick="tmSetMode(\'watch\')">\u23f1 \u0421\u0435\u043a\u0443\u043d\u0434\u043e\u043c\u0435\u0440</button>'
+      + '<button class="tm-mode' + (isT ? ' on' : '') + '" onclick="tmSetMode(\'timer\')">\u23f3 \u0422\u0430\u0439\u043c\u0435\u0440</button></div>';
+    h += '<div class="tm-run"><input id="tm-label" placeholder="' + (isT ? '\u0422\u0430\u0439\u043c\u0435\u0440' : '\u0421\u0435\u043a\u0443\u043d\u0434\u043e\u043c\u0435\u0440') + '" '
+      + 'autocomplete="off" autocorrect="off" spellcheck="false" '
+      + 'onkeydown="if(event.key===\'Enter\')' + (isT ? 'tmTimerStart()' : 'tmStart()') + '">'
+      + (isT ? '<input id="tm-min" type="number" min="1" max="600" value="' + _tmMin + '" class="tm-min">' : '')
+      + '<button class="tm-btn" onclick="' + (isT ? 'tmTimerStart()' : 'tmStart()') + '">\u25b6</button></div>';
+    if (isT) {
+      h += '<div class="tm-quick">'
+        + [5, 10, 15, 25, 60].map(function (m) {
+            return '<button class="tm-q" onclick="tmQuick(' + m + ')">' + m + '\u043c</button>';
+          }).join('')
+        + '</div>';
+    }
   }
   if (d.today_total) {
     h += '<div class="tm-total">Сегодня: ' + _tmFmt(d.today_total) + '</div>';
@@ -3842,8 +3943,21 @@ setInterval(_tmTick, 1000);
 // Отдельный тик: обновляем только цифры, не трогая разметку.
 // Перерисовка «Сегодня» пересоздаёт блок, поэтому опираемся на DOM.
 setInterval(function () {
+  if (_tmTimer) {
+    var left = Math.max(0, _tmTimer.end - _tmNow());
+    var tc = document.querySelector('.tm-timer .tm-clock');
+    if (tc) tc.textContent = _tmFmt(left);
+    if (left <= 0 && !_tmDone) {
+      _tmDone = true;
+      _tmBeep();
+      var row = document.querySelector('.tm-timer');
+      if (row) row.classList.add('tm-ring');
+      toast('\u23f0 \u0412\u0440\u0435\u043c\u044f \u0432\u044b\u0448\u043b\u043e: ' + (_tmTimer.label || ''));
+      setTimeout(function () { _tmTimer = null; _tmPaint(); }, 8000);
+    }
+  }
   if (!_tmState || !_tmState.active) return;
-  var c = document.querySelector('.tm-clock');
+  var c = document.querySelector('.tm-run:not(.tm-timer) .tm-clock');
   if (!c) return;
   c.textContent = _tmFmt(_tmNow() - (_tmState.active.start || 0));
 }, 1000);
