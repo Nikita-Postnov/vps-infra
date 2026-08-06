@@ -3563,46 +3563,6 @@ async function vaultAddPrompt() {
 }
 
 
-async function vaultForm(id) {
-  if (!_vaultKey) { toast('Сначала разблокируй'); return; }
-  const it = _vaultItems.find(function (x) { return x.id === id; });
-  if (!it) return;
-
-  let current = '';
-  try {
-    current = await _vaultDecrypt(_vaultKey, _b64ToBytes(it.nonce), _b64ToBytes(it.blob));
-  } catch (e) {
-    toast('Не удалось расшифровать');
-    return;
-  }
-  const parts = current.split('|').map(function (x) { return x.trim(); });
-
-  const title = prompt('Название', it.title);
-  if (title === null || !title.trim()) return;
-  const login = prompt('Логин', parts.length >= 2 ? parts[0] : '');
-  if (login === null) return;
-  const pass = prompt('Пароль', parts.length >= 2 ? parts[1] : parts[0]);
-  if (pass === null || !pass) return;
-  const extra = parts.slice(2).join(' | ');
-
-  const payload = [login.trim(), pass].filter(Boolean).join(' | ')
-    + (extra ? ' | ' + extra : '');
-
-  try {
-    const enc = await _vaultEncrypt(_vaultKey, payload);
-    const r = await fetch('/api/vault/item/' + id, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title: title.trim(), nonce: enc.nonce, blob: enc.blob })
-    });
-    const d = await r.json();
-    if (d.ok) { toast('Сохранено'); await vaultReload(); }
-    else toast('Ошибка сохранения');
-  } catch (e) {
-    toast('Ошибка шифрования');
-  }
-}
-
 async function vaultDel(id) {
   if (!confirm('Удалить запись?')) return;
   try {
