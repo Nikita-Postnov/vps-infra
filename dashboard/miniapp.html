@@ -3427,13 +3427,15 @@ function _vfSplit(val) {
   }
   return { k: '', v: s.trim() };
 }
-function _vfRow(val, keyName) {
+function _vfRow(val, keyHint) {
   _vfExtra++;
   const id = 'vf-x' + _vfExtra;
   const pair = _vfSplit(val);
-  const k = keyName !== undefined ? keyName : pair.k;
+  // keyHint — именно ПОДСКАЗКА: поле остаётся пустым, иначе текст
+  // подставлялся в значение и пользователь дописывал поверх него.
+  const ph = keyHint || 'Название';
   return '<div class="vf-row" id="' + id + '-row" style="display:flex;gap:6px;margin-bottom:8px;">'
-    + '<input id="' + id + '-k" placeholder="Название" value="' + escHtml(k || '') + '" style="flex:0 0 34%;">'
+    + '<input id="' + id + '-k" placeholder="' + escHtml(ph) + '" value="' + escHtml(pair.k || '') + '" style="flex:0 0 34%;">'
     + '<input id="' + id + '" placeholder="Значение" value="' + escHtml(pair.v || '') + '" style="flex:1;">'
     + '<button class="icon-btn" style="flex:0 0 auto;padding:0 12px;" '
     + 'onclick="vfGenInto(\'' + id + '\')" title="Сгенерировать">🎲</button>'
