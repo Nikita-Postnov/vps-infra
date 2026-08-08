@@ -3503,7 +3503,7 @@ function vaultForm(id) {
   }
   setTimeout(function () {
     const t = document.getElementById('vf-title');
-    if (t && !id) t.focus();
+    if (t) t.focus();
   }, 100);
 }
 
@@ -5578,6 +5578,7 @@ function openCreateModal() {
   document.getElementById('rem-text').value = '';
   document.getElementById('rem-datetime').value = _localNowDatetime();
   document.getElementById('modal-overlay').classList.add('show');
+  _focusField('rem-text');
 }
 
 function openEditModal(r) {
@@ -5589,8 +5590,23 @@ function openEditModal(r) {
   var _rasec = document.getElementById('rem-attach-sec');
   if (_rasec) { _rasec.style.display = ''; remRenderAttach(); }
   document.getElementById('modal-overlay').classList.add('show');
+  _focusField('rem-text');
 }
 
+function _focusField(id, delay) {
+  // WebView не отдаёт фокус сразу после показа модалки — нужен тик.
+  setTimeout(function () {
+    var el = document.getElementById(id);
+    if (!el) return;
+    try {
+      el.focus();
+      if (el.setSelectionRange && typeof el.value === 'string') {
+        var n = el.value.length;
+        el.setSelectionRange(n, n);
+      }
+    } catch (e) {}
+  }, delay || 120);
+}
 function _remCur() {
   var rems = window._remsCache || [];
   return rems.find(function(x) { return x.id === editingRemId; });
@@ -6349,6 +6365,7 @@ async function editTodo(id) {
     sel.selectedIndex = 0;
   }
   document.getElementById('qc-overlay').classList.add('show');
+  _focusField('qc-text');
 
 }
 window.editTodo = editTodo;
@@ -6976,6 +6993,10 @@ function escCal(s) {
   window.qcOpen = qcOpen;
   window.qcClose = function() {
     document.getElementById('qc-overlay').classList.remove('show');
+    // Без сброса повторное редактирование той же записи не открывалось.
+    window._qcEditTodoId = null;
+    window._qcEditNoteId = null;
+    window._qcMode = null;
   };
   window._attachIcon = function(mime, name) {
     mime = (mime || '').toLowerCase();
