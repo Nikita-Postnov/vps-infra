@@ -3414,15 +3414,38 @@ async function vaultShow(id) {
 let _vfExtra = 0;
 let _vaultScrollY = 0;
 
-function _vfRow(val) {
+function _vfSplit(val) {
+  // «Название: значение» → пара. Разделитель — двоеточие С ПРОБЕЛОМ и без
+  // слэша в названии, иначе ломались бы URL (https://site.ru → k='https').
+  const s = String(val || '');
+  const i = s.indexOf(': ');
+  if (i > 0 && i < 40) {
+    const k = s.slice(0, i);
+    if (k.indexOf('/') < 0) {
+      return { k: k.trim(), v: s.slice(i + 2).trim() };
+    }
+  }
+  return { k: '', v: s.trim() };
+}
+function _vfRow(val, keyName) {
   _vfExtra++;
   const id = 'vf-x' + _vfExtra;
+  const pair = _vfSplit(val);
+  const k = keyName !== undefined ? keyName : pair.k;
   return '<div class="vf-row" id="' + id + '-row" style="display:flex;gap:6px;margin-bottom:8px;">'
-    + '<input id="' + id + '" placeholder="Доп. поле" value="' + escHtml(val || '') + '" style="flex:1;">'
+    + '<input id="' + id + '-k" placeholder="Название" value="' + escHtml(k || '') + '" style="flex:0 0 34%;">'
+    + '<input id="' + id + '" placeholder="Значение" value="' + escHtml(pair.v || '') + '" style="flex:1;">'
     + '<button class="icon-btn" style="flex:0 0 auto;padding:0 12px;" '
     + 'onclick="vfGenInto(\'' + id + '\')" title="Сгенерировать">🎲</button>'
     + '<button class="icon-btn del" style="flex:0 0 auto;" '
     + 'onclick="document.getElementById(\'' + id + '-row\').remove()">×</button></div>';
+}
+function vfAddAccount() {
+  // Быстрая вставка пары «Логин + Пароль» для второго аккаунта сервиса.
+  const box = document.getElementById('vf-extra');
+  if (!box) return;
+  box.insertAdjacentHTML('beforeend', _vfRow('', 'Логин'));
+  box.insertAdjacentHTML('beforeend', _vfRow('', 'Пароль'));
 }
 
 // Генератор: 20 символов из букв обоих регистров, цифр и спецсимволов.
@@ -3481,6 +3504,9 @@ function vaultForm(id) {
     + '<button class="icon-btn" style="width:100%;padding:9px;margin-bottom:10px;'
     + 'border-radius:8px;background:var(--secondary);cursor:pointer;" '
     + 'onclick="vfAddField()">+ поле</button>'
+    + '<button class="icon-btn" style="width:100%;padding:9px;margin-bottom:10px;'
+    + 'border-radius:8px;background:var(--secondary);cursor:pointer;" '
+    + 'onclick="vfAddAccount()">+ аккаунт (логин и пароль)</button>'
     + '<button class="btn-primary" style="width:100%;padding:11px;border-radius:9px;'
     + 'cursor:pointer;margin-bottom:8px;" onclick="vfSave(' + (id || 0) + ')">Сохранить</button>'
     + '<button class="icon-btn" style="width:100%;padding:11px;border-radius:9px;'
@@ -3516,9 +3542,13 @@ async function vfSave(id) {
   const extra = [];
   const box = document.getElementById('vf-extra');
   if (box) {
-    box.querySelectorAll('input').forEach(function (i) {
-      const v = (i.value || '').trim();
-      if (v) extra.push(v);
+    box.querySelectorAll('.vf-row').forEach(function (row) {
+      const vi = row.querySelector('input:not([id$="-k"])');
+      const ki = row.querySelector('input[id$="-k"]');
+      const v = (vi && vi.value || '').trim();
+      const k = (ki && ki.value || '').trim();
+      if (!v) return;
+      extra.push(k ? (k + ': ' + v) : v);
     });
   }
   const payload = [login.trim(), pass].concat(extra).join(' | ');
