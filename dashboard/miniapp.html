@@ -3442,12 +3442,21 @@ function _vfRow(val, keyHint) {
     + '<button class="icon-btn del" style="flex:0 0 auto;" '
     + 'onclick="document.getElementById(\'' + id + '-row\').remove()">×</button></div>';
 }
+function _vfAccRow(lg, pw) {
+  // Одна строка = логин слева + пароль справа (второй аккаунт сервиса).
+  _vfExtra++;
+  const id = 'vf-a' + _vfExtra;
+  return '<div class="vf-acc" id="' + id + '-row" style="display:flex;gap:6px;margin-bottom:8px;">'
+    + '<input id="' + id + '-l" placeholder="Логин" value="' + escHtml(lg || '') + '" style="flex:1;">'
+    + '<input id="' + id + '-p" placeholder="Пароль" value="' + escHtml(pw || '') + '" style="flex:1;">'
+    + '<button class="icon-btn" style="flex:0 0 auto;padding:0 12px;" '
+    + 'onclick="vfGenInto(\'' + id + '-p\')" title="Сгенерировать">🎲</button>'
+    + '<button class="icon-btn del" style="flex:0 0 auto;" '
+    + 'onclick="document.getElementById(\'' + id + '-row\').remove()">×</button></div>';
+}
 function vfAddAccount() {
-  // Быстрая вставка пары «Логин + Пароль» для второго аккаунта сервиса.
   const box = document.getElementById('vf-extra');
-  if (!box) return;
-  box.insertAdjacentHTML('beforeend', _vfRow('', 'Логин'));
-  box.insertAdjacentHTML('beforeend', _vfRow('', 'Пароль'));
+  if (box) box.insertAdjacentHTML('beforeend', _vfAccRow('', ''));
 }
 
 // Генератор: 20 символов из букв обоих регистров, цифр и спецсимволов.
@@ -3523,9 +3532,18 @@ function vaultForm(id) {
         if (p.length >= 2) { lg.value = p[0]; pw.value = p[1]; }
         else { pw.value = p[0] || ''; }
         const box = document.getElementById('vf-extra');
-        p.slice(2).forEach(function (v) {
-          if (box) box.insertAdjacentHTML('beforeend', _vfRow(v));
-        });
+        const rest = p.slice(2);
+        for (let i = 0; i < rest.length; i++) {
+          const a = _vfSplit(rest[i]);
+          const b = (i + 1 < rest.length) ? _vfSplit(rest[i + 1]) : null;
+          // Пара «Логин: …» + «Пароль: …» рисуется одной строкой.
+          if (a.k === 'Логин' && b && b.k === 'Пароль') {
+            if (box) box.insertAdjacentHTML('beforeend', _vfAccRow(a.v, b.v));
+            i++;
+            continue;
+          }
+          if (box) box.insertAdjacentHTML('beforeend', _vfRow(rest[i]));
+        }
       })
       .catch(function () { toast('Не удалось расшифровать'); renderVault(); });
   }
@@ -3544,6 +3562,14 @@ async function vfSave(id) {
   const extra = [];
   const box = document.getElementById('vf-extra');
   if (box) {
+    box.querySelectorAll('.vf-acc').forEach(function (row) {
+      const li = row.querySelector('input[id$="-l"]');
+      const pi = row.querySelector('input[id$="-p"]');
+      const lv = (li && li.value || '').trim();
+      const pv = (pi && pi.value || '').trim();
+      if (lv) extra.push('Логин: ' + lv);
+      if (pv) extra.push('Пароль: ' + pv);
+    });
     box.querySelectorAll('.vf-row').forEach(function (row) {
       const vi = row.querySelector('input:not([id$="-k"])');
       const ki = row.querySelector('input[id$="-k"]');
