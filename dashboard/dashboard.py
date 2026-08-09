@@ -4878,7 +4878,10 @@ async def api_map_route(body: dict):
                 "https://api.openrouteservice.org/v2/directions/%s/geojson" % prof,
                 headers={"Authorization": key,
                          "Content-Type": "application/json"},
-                json={"coordinates": coords})
+                json={"coordinates": coords,
+                      "instructions": True,
+                      "language": "ru",
+                      "units": "m"})
             return r.status_code, r.json()
 
     try:
@@ -4891,9 +4894,24 @@ async def api_map_route(body: dict):
     if not feats:
         return {"ok": False, "error": "no route"}
     f0 = feats[0]
-    summ = ((f0.get("properties") or {}).get("summary") or {})
+    props = f0.get("properties") or {}
+    summ = props.get("summary") or {}
     line = [[c[1], c[0]] for c in ((f0.get("geometry") or {}).get("coordinates") or [])]
-    return {"ok": True, "line": line,
+    # Шаги манёвров: собираем из всех сегментов подряд.
+    steps = []
+    for seg in (props.get("segments") or []):
+        for st in (seg.get("steps") or []):
+            wp = st.get("way_points") or [0, 0]
+            steps.append({
+                "text": st.get("instruction") or "",
+                "name": st.get("name") or "",
+                "distance": st.get("distance"),
+                "duration": st.get("duration"),
+                "type": st.get("type"),
+                "from": wp[0] if len(wp) > 0 else 0,
+                "to": wp[1] if len(wp) > 1 else 0,
+            })
+    return {"ok": True, "line": line, "steps": steps,
             "distance": summ.get("distance"), "duration": summ.get("duration")}
 
 
