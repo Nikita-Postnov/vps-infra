@@ -702,10 +702,10 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
     <div id="qc-list-wrap" style="display:none">
       <label for="qc-list">Список</label>
       <select id="qc-list">
+        <!-- Опции заполняет loadTodoListsIntoSelect из /api/todos/lists.
+             Статических пунктов быть НЕ должно: раньше здесь висела
+             «работа» — список, которого в данных давно нет. -->
         <option value="default">Обычный</option>
-        <option value="главный">главный</option>
-        <option value="работа">работа</option>
-        <option value="__custom">Свой…</option>
       </select>
       <input id="qc-list-custom" type="text" placeholder="Имя нового списка" style="display:none; margin-top:6px; width:100%;">
     </div>
@@ -7128,6 +7128,25 @@ function escCal(s) {
       sel.value = 'default';
     } catch (e) {
       if (typeof _dbg === 'function') _dbg('lists load error: ' + e);
+      // Сеть не ответила — собираем имена из уже загруженных задач,
+      // иначе в select остаются устаревшие статические пункты.
+      try {
+        const names = [];
+        (window._todosCache || []).forEach(function (t) {
+          const n = t.list || 'default';
+          if (names.indexOf(n) < 0) names.push(n);
+        });
+        if (names.indexOf('default') < 0) names.unshift('default');
+        sel.innerHTML = '';
+        names.forEach(function (n) {
+          const o = document.createElement('option');
+          o.value = n; o.textContent = listLabel(n);
+          sel.appendChild(o);
+        });
+        const c2 = document.createElement('option');
+        c2.value = '__custom'; c2.textContent = 'Свой…';
+        sel.appendChild(c2);
+      } catch (e2) {}
     }
   }
   async function qcOpen(mode) {
