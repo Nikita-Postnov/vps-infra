@@ -2994,6 +2994,30 @@ async def api_checks_edit(body: dict):
     return {"ok": False, "error": "not found"}
 
 
+@app.post("/api/checks/reset")
+async def api_checks_reset(body: dict):
+    """Снять или проставить отметки у всех пунктов и подпунктов листа."""
+    name = (body.get("name") or "").strip()
+    done = bool(body.get("done"))
+    if not name:
+        return {"ok": False, "error": "empty name"}
+    d, u = _read_checks()
+    items = u.get(name)
+    if not isinstance(items, list):
+        return {"ok": False, "error": "not found"}
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        it["d"] = done
+        subs = it.get("s")
+        if isinstance(subs, list):
+            for sb in subs:
+                if isinstance(sb, dict):
+                    sb["d"] = done
+    _write_checks(d, u)
+    return {"ok": True}
+
+
 @app.post("/api/checks/toggle")
 async def api_checks_toggle(body: dict):
     name = (body.get("name") or "").strip()

@@ -1353,6 +1353,7 @@ async function loadChecks() {
         + '<button class="icon-btn" title="Переименовать" onclick="renameCheck(' + li + ')">' + _icon('edit') + '</button>'
         + '<button class="icon-btn" title="Напомнить" onclick="remindCheck(' + li + ')">' + _icon('clock') + '</button>'
         + '<button class="icon-btn" title="Пометить как шаблон" onclick="toggleCheckTemplate(' + li + ')" style="' + (cl.tpl ? '' : 'opacity:.45;') + '">\u2b50</button>'
+        + '<button class="icon-btn" title="Снять/отметить всё" onclick="resetCheck(' + li + ')">\u21ba</button>'
         + '<button class="icon-btn" title="Дублировать" onclick="dupCheck(' + li + ')">\u29c9</button>'
         + '<button class="icon-btn del" title="Удалить" onclick="dropCheck(' + li + ')">' + _icon('trash') + '</button>'
         + '</div>'
@@ -1452,6 +1453,22 @@ async function delSubCheck(li, ii, si){
   const cl = window._checksCache[li]; if (!cl) return;
   await fetch('/api/checks/sub_delete', {method:'POST', headers:{'Content-Type':'application/json'},
     body: JSON.stringify({name: cl.name, idx: ii, sidx: si})});
+  loadChecks();
+}
+async function resetCheck(li) {
+  const cl = (window._checksCache || [])[li];
+  if (!cl) return;
+  // Если отмечено хоть что-то — снимаем всё; если пусто — отмечаем всё.
+  const done = (cl.done || 0) === 0;
+  if (done && !confirm('Отметить все пункты списка «' + cl.name + '»?')) return;
+  try {
+    const r = await fetch('/api/checks/reset', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: cl.name, done: done })
+    });
+    const j = await r.json();
+    if (j && j.ok === false) { toast('Ошибка: ' + (j.error || '')); return; }
+  } catch (e) { toast('Сбой сети'); }
   loadChecks();
 }
 function renameCheck(li){
