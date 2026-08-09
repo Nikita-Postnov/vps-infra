@@ -7040,6 +7040,12 @@ function escCal(s) {
     window._qcEditTodoId = null;
     document.getElementById('qc-text').value = '';
     document.getElementById('qc-tags').value = '';
+    // Секция вложений принадлежит РЕДАКТИРУЕМОЙ записи: при создании
+    // новой её нужно спрятать и очистить, иначе показываются чужие файлы.
+    var _asecNew = document.getElementById('qc-attach-sec');
+    if (_asecNew) _asecNew.style.display = 'none';
+    var _alistNew = document.getElementById('qc-attach-list');
+    if (_alistNew) _alistNew.innerHTML = '';
     document.getElementById('qc-title').textContent =
       mode === 'note' ? 'Новая заметка' : 'Новая задача';
     document.getElementById('qc-tags-wrap').style.display = mode === 'note' ? '' : 'none';
