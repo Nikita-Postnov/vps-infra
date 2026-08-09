@@ -3900,14 +3900,17 @@ function _tmFmt(sec) {
   return (h ? h + ':' : '') + p(m) + ':' + p(q);
 }
 
+function _tmAutoName(idx) {
+  // Номер = позиция в текущем списке, поэтому после удаления записи
+  // нумерация пересчитывается сама.
+  return '\u0421\u0435\u043a\u0443\u043d\u0434\u043e\u043c\u0435\u0440 ' + (idx + 1);
+}
 window.tmStart = async function () {
   var el = document.getElementById('tm-label');
   var v = (el && el.value || '').trim();
-  if (!v) { if (el) el.focus(); return; }
-  // Рисуем сразу, не дожидаясь ответа сервера.
+  // Пустое имя разрешено — покажется как «Секундомер N».
   _tmState = _tmState || { items: [], today_total: 0 };
-  _tmState.active = { label: v || 'Без названия',
-                      start: _tmNow() };
+  _tmState.active = { label: v, start: _tmNow() };
   _tmPaint();
   try {
     await fetch('/api/time/start', {
@@ -3978,7 +3981,8 @@ function _tmLocalStr(ts) {
 window.tmTimerStart = async function () {
   var el = document.getElementById('tm-label');
   var mf = document.getElementById('tm-min');
-  var label = (el && el.value || '').trim() || 'Таймер';
+  var label = (el && el.value || '').trim()
+    || ('\u0422\u0430\u0439\u043c\u0435\u0440 ' + (((_tmState && _tmState.items) || []).length + 1));
   var mins = parseInt((mf && mf.value) || _tmMin, 10);
   if (!mins || mins < 1) { if (mf) mf.focus(); return; }
   _tmMin = mins;
@@ -4042,7 +4046,7 @@ function _tmPaint() {
   if (act) {
     var el = _tmNow() - (act.start || 0);
     h += '<div class="tm-run"><span class="tm-clock">' + _tmFmt(el) + '</span>' +
-      '<span class="tm-name">' + escHtml(act.label || '') + '</span>' +
+      '<span class="tm-name">' + escHtml(act.label || _tmAutoName(-1 + 1)) + '</span>' +
       '<button class="tm-btn stop" onclick="tmStop()">\u23f9</button></div>';
   } else {
     var isT = (_tmMode === 'timer');
@@ -4065,11 +4069,11 @@ function _tmPaint() {
   if (d.today_total) {
     h += '<div class="tm-total">Сегодня: ' + _tmFmt(d.today_total) + '</div>';
   }
-  (d.items || []).slice(0, 5).forEach(function (i) {
+  (d.items || []).slice(0, 5).forEach(function (i, _ix) {
     var t = new Date((i.end || 0) * 1000);
     var p = function (n) { return n < 10 ? '0' + n : '' + n; };
     h += '<div class="tm-item"><span class="tm-it-t">' + _tmFmt(i.sec || 0) + '</span>' +
-      '<span class="tm-it-l">' + escHtml(i.label || '') + '</span>' +
+      '<span class="tm-it-l">' + escHtml(i.label || _tmAutoName(_ix)) + '</span>' +
       '<span>' + p(t.getHours()) + ':' + p(t.getMinutes()) + '</span>' +
       '<button class="tm-x" onclick="tmDel(' + i.id + ')">\u2715</button></div>';
   });

@@ -4602,7 +4602,9 @@ async def api_time_start(body: dict):
     d = _time_load()
     if d.get("active"):
         return {"ok": False, "error": "already running"}
-    label = (body.get("label") or "").strip() or "Без названия"
+    # Пустое имя допустимо: фронт покажет «Секундомер N» по позиции
+    # в списке, поэтому текст не фиксируем в файле.
+    label = (body.get("label") or "").strip()
     d["active"] = {"label": label, "start": int(_t.time())}
     _time_save(d)
     return {"ok": True, "active": d["active"]}
