@@ -944,7 +944,7 @@ const tg = window.Telegram?.WebApp;
     img.style.cssText = 'max-width:100%;max-height:82vh;object-fit:contain;border-radius:8px;';
 
     var hint = document.createElement('div');
-    hint.textContent = '\u0417\u0430\u0436\u043c\u0438\u0442\u0435 \u043d\u0430 \u043a\u0430\u0440\u0442\u0438\u043d\u043a\u0443, \u0447\u0442\u043e\u0431\u044b \u0441\u043e\u0445\u0440\u0430\u043d\u0438\u0442\u044c';
+    hint.textContent = '\u041d\u0430 \u0442\u0435\u043b\u0435\u0444\u043e\u043d\u0435 \u043c\u043e\u0436\u043d\u043e \u0437\u0430\u0436\u0430\u0442\u044c \u043a\u0430\u0440\u0442\u0438\u043d\u043a\u0443';
     hint.style.cssText = 'color:rgba(255,255,255,0.55);font-size:12px;margin-top:10px;';
 
     var cl = document.createElement('button');
@@ -952,10 +952,71 @@ const tg = window.Telegram?.WebApp;
     cl.style.cssText = 'background:rgba(255,255,255,0.15);color:#fff;border:none;border-radius:10px;padding:10px 22px;font-size:14px;cursor:pointer;margin-top:12px;';
     cl.onclick = function () { ov.remove(); };
 
+    var bar = document.createElement('div');
+    bar.style.cssText = 'display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;justify-content:center;';
+    var mkBtn = function (label) {
+      var b = document.createElement('button');
+      b.textContent = label;
+      b.style.cssText = 'background:rgba(255,255,255,0.15);color:#fff;border:none;'
+        + 'border-radius:10px;padding:10px 18px;font-size:14px;cursor:pointer;';
+      return b;
+    };
+    var dl = mkBtn('\u2b07 \u0421\u043a\u0430\u0447\u0430\u0442\u044c');
+    dl.onclick = function () { window._attachSaveBlob(url, name); };
+    bar.appendChild(dl);
+    // Копирование в буфер поддерживается не везде — кнопку показываем
+    // только когда API реально доступен (на ПК есть, в WebView часто нет).
+    if (navigator.clipboard && window.ClipboardItem) {
+      var cp = mkBtn('\u29c9 \u041a\u043e\u043f\u0438\u0440\u043e\u0432\u0430\u0442\u044c');
+      cp.onclick = async function () {
+        try {
+          var r = await fetch(url);
+          var b = await r.blob();
+          // Safari/Chrome принимают только image/png в буфер.
+          if (b.type !== 'image/png') {
+            var bmp = await createImageBitmap(b);
+            var cv = document.createElement('canvas');
+            cv.width = bmp.width; cv.height = bmp.height;
+            cv.getContext('2d').drawImage(bmp, 0, 0);
+            b = await new Promise(function (res) { cv.toBlob(res, 'image/png'); });
+          }
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': b })]);
+          if (typeof toast === 'function') toast('\u0421\u043a\u043e\u043f\u0438\u0440\u043e\u0432\u0430\u043d\u043e');
+        } catch (e) {
+          if (typeof toast === 'function') toast('\u041d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c \u0441\u043a\u043e\u043f\u0438\u0440\u043e\u0432\u0430\u0442\u044c');
+        }
+      };
+      bar.appendChild(cp);
+    }
     ov.appendChild(img);
     ov.appendChild(hint);
+    ov.appendChild(bar);
     ov.appendChild(cl);
     document.body.appendChild(ov);
+  };
+  // Общее сохранение файла: blob → ссылка, с фолбэками Telegram.
+  window._attachSaveBlob = function (url, name) {
+    var absUrl = url.charAt(0) === '/' ? (location.origin + url) : url;
+    (async function () {
+      try {
+        var r = await fetch(url);
+        if (!r.ok) throw new Error('http ' + r.status);
+        var blob = await r.blob();
+        var burl = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = burl; a.download = name || 'file';
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        setTimeout(function () { URL.revokeObjectURL(burl); }, 1000);
+      } catch (e) {
+        if (tg && typeof tg.downloadFile === 'function') {
+          try { tg.downloadFile({ url: absUrl, file_name: name || 'file' }); return; } catch (e2) {}
+        }
+        if (tg && typeof tg.openLink === 'function') {
+          try { tg.openLink(absUrl); return; } catch (e3) {}
+        }
+        if (typeof toast === 'function') toast('\u041e\u0448\u0438\u0431\u043a\u0430 \u0441\u043a\u0430\u0447\u0438\u0432\u0430\u043d\u0438\u044f');
+      }
+    })();
   };
 
   window.downloadAttach = function (apiBase, noteId, attId, name) {
