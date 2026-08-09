@@ -3544,12 +3544,16 @@ function vaultForm(id) {
           }
           if (box) box.insertAdjacentHTML('beforeend', _vfRow(rest[i]));
         }
+        // Фокус ЗДЕСЬ: выше insertAdjacentHTML дорисовывает поля и
+        // сбивает фокус, поставленный по таймеру при редактировании.
+        const _t = document.getElementById('vf-title');
+        if (_t) { try { _t.focus(); } catch (e) {} }
       })
       .catch(function () { toast('Не удалось расшифровать'); renderVault(); });
   }
   setTimeout(function () {
     const t = document.getElementById('vf-title');
-    if (t) t.focus();
+    if (t && !id) t.focus();
   }, 100);
 }
 
