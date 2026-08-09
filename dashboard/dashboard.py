@@ -23,7 +23,8 @@ async def _admin_gate(request, call_next):
     from fastapi.responses import JSONResponse
     path = request.url.path
     # Открытые пути (игра NP Runner и т.п. — им initData взять неоткуда):
-    _OPEN_PREFIXES = ("/api/achievements", "/api/leaderboard", "/api/health")
+    _OPEN_PREFIXES = ("/api/achievements", "/api/leaderboard", "/api/health",
+                      "/api/nprunner/")
     needs_auth = (
         path.startswith("/api/") or path.startswith("/restart/")
     ) and not path.startswith(_OPEN_PREFIXES)
