@@ -7108,6 +7108,7 @@ function escCal(s) {
 
 // === FAB context-aware click + quick-create modal ===
 (function() {
+  window.loadTodoListsIntoSelect = loadTodoListsIntoSelect;
   async function loadTodoListsIntoSelect() {
     const sel = document.getElementById('qc-list');
     if (!sel) return;
