@@ -3411,6 +3411,67 @@ import time as _time2
 
 _ACHIEVEMENTS_PATH = "/root/telegram_bot/Data/nprunner_achievements.json"
 
+_NPR_STATE_PATH = "/root/telegram_bot/Data/nprunner_state.json"
+
+
+def _npr_merge(old: dict, new: dict) -> dict:
+    """Числа — максимум, наборы — объединение. Так прогресс не теряется
+    ни при игре оффлайн, ни при игре с двух устройств."""
+    out = dict(old or {})
+    for k in ("best", "wallet"):
+        out[k] = max(int(out.get(k) or 0), int(new.get(k) or 0))
+    # owned: {id: true}
+    owned = dict(out.get("owned") or {})
+    owned.update({k: v for k, v in (new.get("owned") or {}).items() if v})
+    out["owned"] = owned
+    # upgrades/consumables: {id: level} — берём больший уровень
+    for key in ("upgrades", "consumables"):
+        cur = dict(out.get(key) or {})
+        for k, v in (new.get(key) or {}).items():
+            try:
+                cur[k] = max(int(cur.get(k) or 0), int(v or 0))
+            except Exception:
+                cur[k] = v
+        out[key] = cur
+    # modeRecords: {mode: score}
+    mr = dict(out.get("modeRecords") or {})
+    for k, v in (new.get("modeRecords") or {}).items():
+        try:
+            mr[k] = max(int(mr.get(k) or 0), int(v or 0))
+        except Exception:
+            pass
+    out["modeRecords"] = mr
+    ach = dict(out.get("achievements") or {})
+    for k, v in (new.get("achievements") or {}).items():
+        if v:
+            ach[k] = True
+    out["achievements"] = ach
+    for k in ("selected", "selectedMode"):
+        if new.get(k):
+            out[k] = new[k]
+    out["updated"] = int(time.time())
+    return out
+
+
+@app.get("/api/nprunner/state/{player_id}")
+async def npr_state_get(player_id: str):
+    data = _read_json(_NPR_STATE_PATH)
+    if not isinstance(data, dict):
+        data = {}
+    return data.get(player_id, {})
+
+
+@app.post("/api/nprunner/state/{player_id}")
+async def npr_state_post(player_id: str, request: Request):
+    incoming = await request.json()
+    data = _read_json(_NPR_STATE_PATH)
+    if not isinstance(data, dict):
+        data = {}
+    data[player_id] = _npr_merge(data.get(player_id) or {}, incoming or {})
+    _write_json(_NPR_STATE_PATH, data)
+    return {"ok": True, "state": data[player_id]}
+
+
 @app.get("/api/achievements/{player_id}")
 async def get_achievements(player_id: str):
     data = _read_json(_ACHIEVEMENTS_PATH)
