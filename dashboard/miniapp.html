@@ -3960,13 +3960,17 @@ async function _tmLoad() {
 
 var _tmMode = 'watch';
 var _tmMin = 25;
+var _tmSec = 0;
 var _tmTimer = null;   // {label, end, remId}
 var _tmDone = false;
 window.tmSetMode = function (m) { _tmMode = m; _tmPaint(); };
 window.tmQuick = function (m) {
   _tmMin = m;
+  _tmSec = 0;
   var f = document.getElementById('tm-min');
   if (f) f.value = m;
+  var fs = document.getElementById('tm-sec');
+  if (fs) fs.value = 0;
   tmTimerStart();
 };
 function _tmLocalStr(ts) {
@@ -3980,15 +3984,27 @@ window.tmTimerStart = async function () {
   var mf = document.getElementById('tm-min');
   var label = (el && el.value || '').trim()
     || ('\u0422\u0430\u0439\u043c\u0435\u0440 ' + (((_tmState && _tmState.items) || []).length + 1));
-  var mins = parseInt((mf && mf.value) || _tmMin, 10);
-  if (!mins || mins < 1) { if (mf) mf.focus(); return; }
+  var sf = document.getElementById('tm-sec');
+  var mins = parseInt((mf && mf.value) || 0, 10) || 0;
+  var secs = parseInt((sf && sf.value) || 0, 10) || 0;
+  if (secs < 0) secs = 0;
+  if (secs > 59) secs = 59;
+  var total = mins * 60 + secs;
+  if (total < 1) { if (mf) mf.focus(); return; }
   _tmMin = mins;
+  _tmSec = secs;
   _tmDone = false;
-  var end = _tmNow() + mins * 60;
+  var end = _tmNow() + total;
   _tmTimer = { label: label, end: end, remId: null };
   if (el) el.value = '';
   _tmPaint();
-  // Напоминание — чтобы сработало даже при закрытом Mini App.
+  // Напоминание в TG умеет только МИНУТНУЮ точность (формат
+  // 'YYYY-MM-DDTHH:MM'). Поэтому для секундных таймеров его не создаём —
+  // иначе уведомление придёт не в тот момент. Отсчёт идёт локально.
+  if (secs !== 0 || total < 60) {
+    toast('\u0422\u0430\u0439\u043c\u0435\u0440 \u0438\u0434\u0451\u0442 \u0432 \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0438');
+    return;
+  }
   try {
     var r = await fetch('/api/reminders', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -4053,7 +4069,8 @@ function _tmPaint() {
     h += '<div class="tm-run"><input id="tm-label" placeholder="' + (isT ? '\u0422\u0430\u0439\u043c\u0435\u0440' : '\u0421\u0435\u043a\u0443\u043d\u0434\u043e\u043c\u0435\u0440') + '" '
       + 'autocomplete="off" autocorrect="off" spellcheck="false" '
       + 'onkeydown="if(event.key===\'Enter\')' + (isT ? 'tmTimerStart()' : 'tmStart()') + '">'
-      + (isT ? '<input id="tm-min" type="number" min="1" max="600" value="' + _tmMin + '" class="tm-min">' : '')
+      + (isT ? '<input id="tm-min" type="number" min="0" max="600" value="' + _tmMin + '" class="tm-min" placeholder="\u043c\u0438\u043d" title="\u041c\u0438\u043d\u0443\u0442\u044b">'
+             + '<input id="tm-sec" type="number" min="0" max="59" value="' + _tmSec + '" class="tm-min" placeholder="\u0441\u0435\u043a" title="\u0421\u0435\u043a\u0443\u043d\u0434\u044b">' : '')
       + '<button class="tm-btn" onclick="' + (isT ? 'tmTimerStart()' : 'tmStart()') + '">\u25b6</button></div>';
     if (isT) {
       h += '<div class="tm-quick">'
