@@ -611,7 +611,7 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
 <div id="qa-list" style="display:none"></div>
 <div id="system-list" style="display:none"><div class="loading">Загрузка...</div></div>
 
-<div id="map-list" style="display:none;padding-bottom:88px;"><div id="map-panel"></div><div id="map-canvas" style="height:52vh;border-radius:12px;overflow:hidden;margin-top:8px"></div><div id="map-info" style="font-size:13px;color:var(--hint);margin-top:8px"></div></div>
+<div id="map-list" style="display:none;padding-bottom:88px;"><div id="map-panel"></div><div id="map-canvas" style="height:52vh;border-radius:12px;overflow:hidden;margin-top:8px"></div><div id="nav-panel" style="display:none;margin-top:8px;padding:12px;border-radius:12px;background:var(--secondary);border:1px solid rgba(255,255,255,0.16)"><div id="nav-main" style="font-size:17px;font-weight:600;line-height:1.25"></div><div id="nav-sub" style="font-size:14px;color:var(--link);margin-top:2px"></div><div style="display:flex;align-items:center;gap:8px;margin-top:8px"><div id="nav-rest" style="flex:1;font-size:13px;color:var(--hint)"></div><button onclick="mapNavStop()" style="padding:7px 14px;border-radius:8px;border:none;background:#c0392b;color:#fff;cursor:pointer">⏹ Стоп</button></div><div style="font-size:11px;opacity:.55;margin-top:6px">Без пробок. Работает, пока экран открыт.</div></div><div id="map-info" style="font-size:13px;color:var(--hint);margin-top:8px"></div></div>
 <div id="shop-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
 <div id="vault-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
 <div id="gpt-list" style="display:none;padding-bottom:12px;">
@@ -4364,6 +4364,83 @@ window.mapTogglePanel = function (force) {
   if (b) b.textContent = hide ? '\u2304 \u041f\u0430\u043d\u0435\u043b\u044c' : '\u2303 \u0421\u0432\u0435\u0440\u043d\u0443\u0442\u044c';
   setTimeout(function () { if (_map) _map.invalidateSize(); }, 60);
 };
+var _navSteps = [], _navLine = [], _navWatch = null, _navMk = null, _navPrevIdx = -1;
+function _navDist(a, b) {
+  // Расстояние между точками [lat,lon] в метрах (плоская аппроксимация:
+  // на масштабах маршрута погрешность пренебрежимо мала).
+  var dy = (b[0] - a[0]) * 111320;
+  var dx = (b[1] - a[1]) * 111320 * Math.cos(a[0] * Math.PI / 180);
+  return Math.sqrt(dx * dx + dy * dy);
+}
+function _navNearestIdx(pt) {
+  var best = -1, bd = Infinity;
+  for (var i = 0; i < _navLine.length; i++) {
+    var d = _navDist(pt, _navLine[i]);
+    if (d < bd) { bd = d; best = i; }
+  }
+  return { idx: best, dist: bd };
+}
+function _navRestMeters(fromIdx) {
+  var m = 0;
+  for (var i = fromIdx; i < _navLine.length - 1; i++) m += _navDist(_navLine[i], _navLine[i + 1]);
+  return m;
+}
+function _navFmt(m) {
+  return m >= 1000 ? (m / 1000).toFixed(1) + ' км' : Math.round(m / 10) * 10 + ' м';
+}
+window.mapNavStop = function () {
+  if (_navWatch !== null) { try { navigator.geolocation.clearWatch(_navWatch); } catch (e) {} }
+  _navWatch = null;
+  if (_navMk) { try { _map.removeLayer(_navMk); } catch (e) {} _navMk = null; }
+  var p = document.getElementById('nav-panel');
+  if (p) p.style.display = 'none';
+};
+window.mapNavStart = function () {
+  if (!navigator.geolocation) { toast('Геолокация недоступна'); return; }
+  if (!_navLine.length) { toast('Сначала построй маршрут'); return; }
+  mapTogglePanel(true);
+  var p = document.getElementById('nav-panel');
+  if (p) p.style.display = 'block';
+  _navPrevIdx = -1;
+  _navWatch = navigator.geolocation.watchPosition(function (pos) {
+    var here = [pos.coords.latitude, pos.coords.longitude];
+    if (!_navMk) {
+      _navMk = L.circleMarker(here, { radius: 8, color: '#fff', weight: 2,
+                                      fillColor: '#00e5ff', fillOpacity: 1 }).addTo(_map);
+    } else { _navMk.setLatLng(here); }
+    _map.panTo(here, { animate: true, duration: 0.5 });
+    var near = _navNearestIdx(here);
+    // Текущий шаг — тот, чей отрезок [from..to] содержит ближайшую точку.
+    var cur = null, nextTurnAt = 0;
+    for (var i = 0; i < _navSteps.length; i++) {
+      if (near.idx >= _navSteps[i].from && near.idx <= _navSteps[i].to) { cur = i; break; }
+    }
+    var txt = 'Следуйте по маршруту', sub = '';
+    if (cur !== null) {
+      var st = _navSteps[cur];
+      var nx = _navSteps[cur + 1];
+      // До конца текущего шага = до точки манёвра.
+      var toEnd = 0;
+      for (var j = near.idx; j < st.to && j < _navLine.length - 1; j++) {
+        toEnd += _navDist(_navLine[j], _navLine[j + 1]);
+      }
+      if (nx) { txt = nx.text || st.text || txt; sub = 'через ' + _navFmt(toEnd); }
+      else { txt = 'Прибытие'; sub = 'осталось ' + _navFmt(toEnd); }
+    }
+    var rest = _navRestMeters(near.idx);
+    var el = document.getElementById('nav-main');
+    if (el) el.textContent = txt;
+    var el2 = document.getElementById('nav-sub');
+    if (el2) el2.textContent = sub;
+    var el3 = document.getElementById('nav-rest');
+    if (el3) {
+      el3.textContent = _navFmt(rest)
+        + (near.dist > 50 ? ' \u00b7 \u0432\u043d\u0435 \u043c\u0430\u0440\u0448\u0440\u0443\u0442\u0430' : '');
+    }
+  }, function (err) {
+    toast('GPS: ' + (err.message || 'ошибка'));
+  }, { enableHighAccuracy: true, timeout: 25000, maximumAge: 1000 });
+};
 window.mapRoute = async function () {
   if (_mapPts.length < 2) {
     document.getElementById('map-info').textContent = 'Нужно минимум 2 точки';
@@ -4381,6 +4458,8 @@ window.mapRoute = async function () {
     if (!d.ok) { info.textContent = 'Ошибка: ' + (d.error || ''); return; }
     if (_mapLine) _map.removeLayer(_mapLine);
     _mapLine = L.polyline(d.line, { color: '#5b8cff', weight: 5 }).addTo(_map);
+    _navLine = d.line || [];
+    _navSteps = d.steps || [];
     _map.fitBounds(_mapLine.getBounds(), { padding: [20, 20] });
     var km = (d.distance || 0) / 1000, mins = Math.round((d.duration || 0) / 60);
     var hh = Math.floor(mins / 60), mm = mins % 60;
@@ -4393,6 +4472,7 @@ window.mapRoute = async function () {
       + '<div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">'
       + '<button onclick="mapOpenNav(\'ya\')" style="flex:1;min-width:120px;padding:9px;border:none;border-radius:8px;background:var(--btn);color:var(--btn-text);cursor:pointer">\u042f\u043d\u0434\u0435\u043a\u0441.\u041a\u0430\u0440\u0442\u044b</button>'
       + '<button onclick="mapOpenNav(\'gis\')" style="flex:1;min-width:120px;padding:9px;border:none;border-radius:8px;background:var(--btn);color:var(--btn-text);cursor:pointer">Google Maps</button>'
+      + '<button onclick="mapNavStart()" style="flex:1;min-width:120px;padding:9px;border:none;border-radius:8px;background:#00a86b;color:#fff;cursor:pointer">\u25b6 \u0412\u0435\u0441\u0442\u0438</button>'
       + '<button id="map-panel-toggle" onclick="mapTogglePanel()" style="padding:9px 12px;border-radius:8px;border:1px solid #3a3a3a;background:transparent;color:var(--hint);cursor:pointer">\u2303 \u0421\u0432\u0435\u0440\u043d\u0443\u0442\u044c</button>'
       + '</div>';
     mapTogglePanel(true);
