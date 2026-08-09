@@ -169,7 +169,7 @@ body {
 }
 .modal textarea { min-height: 180px; line-height: 1.4; }
 .modal-overlay.kb-open textarea, #rec-overlay.kb-open textarea {
-  min-height: 72px !important; max-height: 22vh !important; }
+  min-height: 96px !important; max-height: 38vh !important; }
 .modal input:focus, .modal textarea:focus {
   outline: none; border-color: var(--btn);
 }
@@ -840,10 +840,10 @@ const tg = window.Telegram?.WebApp;
   // при фокусе textarea физически уменьшаем высоту (rows не перебивается CSS),
   // чтобы поле + заголовок влезли над клавиатурой; при расфокусе возвращаем
   function _shrinkField(t) {
+    // Раньше здесь стоял rows = 3: поле схлопывалось и текст уходил из
+    // обзора. Высоту не трогаем — за компактность отвечает CSS kb-open.
     if (t.tagName !== 'TEXTAREA') return;
     if (t.dataset.savedRows == null) t.dataset.savedRows = t.rows || 8;
-    t.rows = 3;
-    t.style.height = 'auto';
   }
   function _restoreField(t) {
     if (t.tagName !== 'TEXTAREA') return;
@@ -859,12 +859,9 @@ const tg = window.Telegram?.WebApp;
     window.visualViewport.addEventListener('resize', function () {
       var h = window.visualViewport.height;
       var kbOpen = (_vvBase - h) > 120;
-      setKb(kbOpen);
-      var act = document.activeElement;
-      if (act && act.tagName === 'TEXTAREA') {
-        if (kbOpen) _shrinkField(act);
-        else _restoreField(act);
-      }
+      // Только ДОБАВЛЯЕМ: снятие класса — забота focusout, иначе три
+      // источника спорят и модалка прыгает.
+      if (kbOpen) setKb(true);
       if (kbOpen === false) _vvBase = Math.max(_vvBase, h);
     });
   }
@@ -873,13 +870,13 @@ const tg = window.Telegram?.WebApp;
     var t = e.target;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) {
       setKb(true);
-      _shrinkField(t);
       setTimeout(function () {
         try {
-          var modal = t.closest('.modal') || t.closest('#rec-overlay > div');
-          if (modal) modal.scrollIntoView({ block: 'start', behavior: 'smooth' });
+          // Скроллим САМО поле по центру: раньше уезжала вся модалка
+          // (block:'start') и поле пряталось под клавиатурой.
+          t.scrollIntoView({ block: 'center', behavior: 'smooth' });
         } catch (err) {}
-      }, 200);
+      }, 250);
     }
   });
   document.addEventListener('focusout', function (e) {
