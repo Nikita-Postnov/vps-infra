@@ -4161,15 +4161,32 @@ function _tmPaint() {
   box.innerHTML = h;
 }
 
+// Вкладки, где показываем секундомер/таймер.
+var _TM_HOSTS = ['today-list', 'checks-list'];
+function _tmHost() {
+  for (var i = 0; i < _TM_HOSTS.length; i++) {
+    var el = document.getElementById(_TM_HOSTS[i]);
+    if (el && el.offsetParent !== null) return el;
+  }
+  return null;
+}
 function _tmTick() {
-  var list = document.getElementById('today-list');
-  if (!list || list.offsetParent === null) return;
-  if (!document.getElementById('tm-box')) {
+  var list = _tmHost();
+  if (!list) return;
+  var box = document.getElementById('tm-box');
+  // Блок мог остаться в другой вкладке — переносим в видимую.
+  if (box && box.parentElement !== list) {
+    box.parentElement.removeChild(box);
+    list.insertBefore(box, list.firstChild);
+    if (_tmState) _tmPaint();
+    return;
+  }
+  if (!box) {
     var d = document.createElement('div');
     d.id = 'tm-box';
     d.className = 'tm-box';
     list.insertBefore(d, list.firstChild);
-    // Блок пересоздаётся при каждой перерисовке «Сегодня» — если состояние
+    // Блок пересоздаётся при каждой перерисовке вкладки — если состояние
     // уже известно, рисуем из него, иначе счётчик прыгает на 0.
     if (_tmState) _tmPaint(); else _tmLoad();
   } else if (_tmState && _tmState.active) {
