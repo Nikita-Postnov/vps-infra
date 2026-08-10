@@ -4266,7 +4266,47 @@ function loadMap() {
 
 function _mapInit() {
   if (_map) { setTimeout(function () { _map.invalidateSize(); }, 100); return; }
-  _map = L.map('map-canvas', { scrollWheelZoom: false }).setView([55.85, 38.44], 11);
+  // Тач: одним пальцем листается СТРАНИЦА, карта двигается двумя.
+  // dragging включаем только когда на экране 2+ пальца (см. ниже).
+  var _isTouch = false;
+  try { _isTouch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0; } catch (e) {}
+  _map = L.map('map-canvas', {
+    scrollWheelZoom: false,
+    dragging: !_isTouch,
+    tap: false
+  }).setView([55.85, 38.44], 11);
+  if (_isTouch) {
+    (function () {
+      var cv = document.getElementById('map-canvas');
+      if (!cv) return;
+      var hintTs = 0;
+      cv.addEventListener('touchstart', function (e) {
+        if (e.touches.length >= 2) {
+          _map.dragging.enable();
+        } else {
+          _map.dragging.disable();
+          // Подсказываем, что карта двигается двумя пальцами.
+          var now = Date.now();
+          if (now - hintTs > 4000) {
+            hintTs = now;
+            var info = document.getElementById('map-info');
+            if (info && !info.dataset.panHint) {
+              info.dataset.panHint = '1';
+              var prev = info.innerHTML;
+              info.textContent = '\u0414\u0432\u0430 \u043f\u0430\u043b\u044c\u0446\u0430 \u2014 \u0434\u0432\u0438\u0433\u0430\u0442\u044c \u043a\u0430\u0440\u0442\u0443';
+              setTimeout(function () {
+                info.innerHTML = prev;
+                delete info.dataset.panHint;
+              }, 1800);
+            }
+          }
+        }
+      }, { passive: true });
+      cv.addEventListener('touchend', function (e) {
+        if (e.touches.length < 2) _map.dragging.disable();
+      }, { passive: true });
+    })();
+  }
   // Колесо: без Ctrl — отдаём событие странице, с Ctrl — масштабируем.
   (function () {
     var cv = document.getElementById('map-canvas');
