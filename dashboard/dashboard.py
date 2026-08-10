@@ -4568,25 +4568,30 @@ _RATES_CACHE = {"ts": 0, "data": None}
 
 
 def _fetch_rates():
-    """Курсы валют к рублю. Берём готовую функцию бота
-    (info_addon._get_rates) — вторая реализация со временем разъедется.
+    """Курсы валют к рублю. Запрос ПРЯМОЙ: импортировать info_addon из
+    бота нельзя — он тянет PTB из venv бота, которого у дашборда нет.
     Кэш 1 час: курс меняется редко."""
     import time as _t
     if _RATES_CACHE["data"] and (_t.time() - _RATES_CACHE["ts"]) < 3600:
         return _RATES_CACHE["data"]
     try:
-        import sys as _sys
-        if "/root/telegram_bot" not in _sys.path:
-            _sys.path.insert(0, "/root/telegram_bot")
-        from info_addon import _get_rates
-        raw = _get_rates()
-        if not raw:
-            return _RATES_CACHE["data"]
+        import httpx
+        url = "https://api.exchangerate-api.com/v4/latest/RUB"
+        try:
+            with httpx.Client(timeout=20) as c:
+                r = c.get(url, headers={"User-Agent": "curl/7.68.0"})
+                js = r.json()
+        except Exception:
+            # Прямой доступ режется всё чаще — пробуем через прокси.
+            with httpx.Client(proxy=_groq_proxy_url(), timeout=25) as c:
+                r = c.get(url, headers={"User-Agent": "curl/7.68.0"})
+                js = r.json()
+        raw = js.get("rates") or {}
         out = {}
         for code in ("USD", "EUR", "CNY"):
             v = raw.get(code)
             if v:
-                out[code] = round(float(v), 2)
+                out[code] = round(1.0 / float(v), 2)
         if not out:
             return _RATES_CACHE["data"]
         _RATES_CACHE["data"] = out
