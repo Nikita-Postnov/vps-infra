@@ -558,6 +558,10 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
 </head>
 <body>
 
+<button id="fs-btn" onclick="_fsToggle()" title="Полный экран"
+  style="display:none;position:fixed;top:0;right:4px;z-index:999;width:34px;height:26px;
+  border:none;border-radius:7px;background:rgba(255,255,255,0.10);color:#cfd8e3;
+  font-size:13px;line-height:1;cursor:pointer;">\u26f6</button>
 <div id="conn-badge" onclick="_connTogglePop()"><span id="conn-dot"></span><span id="conn-label"></span></div>
 <div id="conn-pop"></div>
 <div class="tabs">
@@ -1103,6 +1107,37 @@ const tg = window.Telegram?.WebApp;
   };
 })();
 if (tg) { tg.ready(); tg.expand(); }
+// Полноэкранный режим: Bot API 8.0+. Кнопку показываем только если
+// клиент реально умеет — иначе она бы висела мёртвой.
+window._fsToggle = function () {
+  try {
+    if (!tg) return;
+    if (tg.isFullscreen) {
+      if (typeof tg.exitFullscreen === 'function') tg.exitFullscreen();
+    } else if (typeof tg.requestFullscreen === 'function') {
+      tg.requestFullscreen();
+    }
+  } catch (e) {
+    if (typeof toast === 'function') toast('Полный экран недоступен');
+  }
+};
+function _fsSyncBtn() {
+  var b = document.getElementById('fs-btn');
+  if (!b || !tg) return;
+  var ok = typeof tg.requestFullscreen === 'function';
+  b.style.display = ok ? 'block' : 'none';
+  if (ok) b.textContent = tg.isFullscreen ? '\u2715' : '\u26f6';
+}
+try {
+  if (tg && typeof tg.onEvent === 'function') {
+    tg.onEvent('fullscreenChanged', _fsSyncBtn);
+    tg.onEvent('fullscreenFailed', function () {
+      if (typeof toast === 'function') toast('Полный экран недоступен');
+      _fsSyncBtn();
+    });
+  }
+} catch (e) {}
+setTimeout(_fsSyncBtn, 300);
 
 let currentTab = 'reminders';
 let editingRemId = null;
