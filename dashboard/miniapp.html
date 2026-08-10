@@ -961,9 +961,27 @@ const tg = window.Telegram?.WebApp;
     var dl = mkBtn('\u2b07 \u0421\u043a\u0430\u0447\u0430\u0442\u044c');
     dl.onclick = function () { window._attachSaveBlob(url, name); };
     bar.appendChild(dl);
-    // Копирование в буфер поддерживается не везде — кнопку показываем
-    // только когда API реально доступен (на ПК есть, в WebView часто нет).
-    if (navigator.clipboard && window.ClipboardItem) {
+    // На мобильном Telegram картинку в буфер положить нельзя
+    // (ClipboardItem объявлен, но write для image запрещён) — копируем
+    // ССЫЛКУ и честно пишем об этом в toast.
+    var _isMob = false;
+    try {
+      var _p = (tg && tg.platform) ? String(tg.platform).toLowerCase() : '';
+      _isMob = (_p === 'android' || _p === 'ios');
+    } catch (e) {}
+    if (_isMob) {
+      var cpl = mkBtn('\u29c9 \u0421\u0441\u044b\u043b\u043a\u0430');
+      cpl.onclick = async function () {
+        var abs = url.charAt(0) === '/' ? (location.origin + url) : url;
+        try {
+          await navigator.clipboard.writeText(abs);
+          if (typeof toast === 'function') toast('\u0421\u0441\u044b\u043b\u043a\u0430 \u0441\u043a\u043e\u043f\u0438\u0440\u043e\u0432\u0430\u043d\u0430');
+        } catch (e) {
+          if (typeof toast === 'function') toast('\u041d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c \u0441\u043a\u043e\u043f\u0438\u0440\u043e\u0432\u0430\u0442\u044c');
+        }
+      };
+      bar.appendChild(cpl);
+    } else if (navigator.clipboard && window.ClipboardItem) {
       var cp = mkBtn('\u29c9 \u041a\u043e\u043f\u0438\u0440\u043e\u0432\u0430\u0442\u044c');
       cp.onclick = async function () {
         try {
@@ -994,6 +1012,20 @@ const tg = window.Telegram?.WebApp;
   // Общее сохранение файла: blob → ссылка, с фолбэками Telegram.
   window._attachSaveBlob = function (url, name) {
     var absUrl = url.charAt(0) === '/' ? (location.origin + url) : url;
+    // В мобильном WebView клик по <a download> проходит БЕЗ ошибки и без
+    // результата — значит catch не наступает и фолбэки ниже не срабатывают.
+    // Поэтому на телефоне идём через Telegram API сразу.
+    try {
+      var _pl = (tg && tg.platform) ? String(tg.platform).toLowerCase() : '';
+      if (_pl === 'android' || _pl === 'ios') {
+        if (tg && typeof tg.downloadFile === 'function') {
+          try { tg.downloadFile({ url: absUrl, file_name: name || 'file' }); return; } catch (e0) {}
+        }
+        if (tg && typeof tg.openLink === 'function') {
+          try { tg.openLink(absUrl); return; } catch (e1) {}
+        }
+      }
+    } catch (e) {}
     (async function () {
       try {
         var r = await fetch(url);
