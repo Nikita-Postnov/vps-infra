@@ -1126,7 +1126,7 @@ function _fsSyncBtn() {
   if (!b || !tg) return;
   var ok = typeof tg.requestFullscreen === 'function';
   b.style.display = ok ? 'block' : 'none';
-  if (ok) b.textContent = tg.isFullscreen ? '\u2715' : '\u26f6';
+  if (ok) b.textContent = tg.isFullscreen ? '\u2922' : '\u26f6';
 }
 try {
   if (tg && typeof tg.onEvent === 'function') {
