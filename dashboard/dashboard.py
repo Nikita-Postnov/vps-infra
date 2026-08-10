@@ -3293,11 +3293,34 @@ def _cleanup_orphan_attachments() -> int:
                 if note.get("id") is not None:
                     pending = str(note["id"])
 
+        # Каталоги задач и напоминаний тоже живые — раньше их не было
+        # в alive, и уборщик сносил их при удалении ЛЮБОЙ заметки.
+        try:
+            _td = _read_json(_TODOS_PATH)
+            for _lst in (_todos_container(_td) or {}).values():
+                if isinstance(_lst, list):
+                    for _t in _lst:
+                        if isinstance(_t, dict) and _t.get("id") is not None:
+                            alive.add("todo_" + str(_t["id"]))
+        except Exception:
+            # Не смогли прочитать задачи — БЕЗОПАСНЕЕ ничего не удалять,
+            # чем снести вложения из-за сбоя чтения.
+            return 0
+        try:
+            _conn = sqlite3.connect(DB_PATH)
+            for (_rid,) in _conn.execute("SELECT id FROM reminders"):
+                alive.add("rem_" + str(_rid))
+            _conn.close()
+        except Exception:
+            return 0
         for name in os.listdir(_ATTACH_DIR):
             path = os.path.join(_ATTACH_DIR, name)
             if not os.path.isdir(path):
                 continue
             if name in alive or name == pending:
+                continue
+            # Незнакомый формат имени — не наше дело, оставляем.
+            if not (name.isdigit() or name.startswith("todo_") or name.startswith("rem_")):
                 continue
             _shutil.rmtree(path, ignore_errors=True)
             removed += 1
