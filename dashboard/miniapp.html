@@ -4241,7 +4241,37 @@ function loadMap() {
 
 function _mapInit() {
   if (_map) { setTimeout(function () { _map.invalidateSize(); }, 100); return; }
-  _map = L.map('map-canvas').setView([55.85, 38.44], 11);
+  _map = L.map('map-canvas', { scrollWheelZoom: false }).setView([55.85, 38.44], 11);
+  // Колесо: без Ctrl — отдаём событие странице, с Ctrl — масштабируем.
+  (function () {
+    var cv = document.getElementById('map-canvas');
+    if (!cv) return;
+    var hintTs = 0;
+    cv.addEventListener('wheel', function (e) {
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        var d = e.deltaY < 0 ? 1 : -1;
+        _map.setZoom(_map.getZoom() + d, { animate: true });
+        return;
+      }
+      // Без Ctrl не мешаем прокрутке, но подсказываем — иначе непонятно,
+      // почему карта не реагирует на колесо.
+      var now = Date.now();
+      if (now - hintTs > 3000) {
+        hintTs = now;
+        var info = document.getElementById('map-info');
+        if (info && !info.dataset.zoomHint) {
+          info.dataset.zoomHint = '1';
+          var prev = info.innerHTML;
+          info.textContent = 'Ctrl + колесо — масштаб карты';
+          setTimeout(function () {
+            info.innerHTML = prev;
+            delete info.dataset.zoomHint;
+          }, 1800);
+        }
+      }
+    }, { passive: false });
+  })();
   _map.attributionControl.setPrefix('Leaflet');
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
     { maxZoom: 19, detectRetina: true, attribution: '\u00a9 OSM' }).addTo(_map);
