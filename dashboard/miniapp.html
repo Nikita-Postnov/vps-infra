@@ -4245,6 +4245,14 @@ window.mapSave = async function (i) {
   var _in = document.getElementById('map-q');
   var name = (_in && _in.value || '').trim();
   if (!name) {
+    // Поле поиска очищается автокомплитом при выборе подсказки —
+    // тогда берём подпись самой точки (адрес от геокодера).
+    name = String(p.label || '').trim();
+    // «Точка на карте» — заглушка для клика по карте, не имя места.
+    if (name === 'Точка на карте') name = '';
+    if (name.length > 60) name = name.slice(0, 60).trim();
+  }
+  if (!name) {
     document.getElementById('map-info').textContent =
       'Впишите название в поле поиска и нажмите \u2b50';
     return;
