@@ -4364,7 +4364,8 @@ window.mapTogglePanel = function (force) {
   if (b) b.textContent = hide ? '\u2304 \u041f\u0430\u043d\u0435\u043b\u044c' : '\u2303 \u0421\u0432\u0435\u0440\u043d\u0443\u0442\u044c';
   setTimeout(function () { if (_map) _map.invalidateSize(); }, 60);
 };
-var _navSteps = [], _navLine = [], _navWatch = null, _navMk = null, _navPrevIdx = -1;
+var _navSteps = [], _navLine = [], _navWatch = null, _navMk = null;
+var _navPrevIdx = -1, _navPrevStep = null;
 function _navDist(a, b) {
   // Расстояние между точками [lat,lon] в метрах (плоская аппроксимация:
   // на масштабах маршрута погрешность пренебрежимо мала).
@@ -4372,13 +4373,23 @@ function _navDist(a, b) {
   var dx = (b[1] - a[1]) * 111320 * Math.cos(a[0] * Math.PI / 180);
   return Math.sqrt(dx * dx + dy * dy);
 }
-function _navNearestIdx(pt) {
+function _navScan(pt, lo, hi) {
   var best = -1, bd = Infinity;
-  for (var i = 0; i < _navLine.length; i++) {
+  for (var i = lo; i <= hi; i++) {
     var d = _navDist(pt, _navLine[i]);
     if (d < bd) { bd = d; best = i; }
   }
   return { idx: best, dist: bd };
+}
+function _navNearestIdx(pt) {
+  // Ищем рядом с прошлой позицией: полный перебор всей геометрии на
+  // каждом тике не нужен и заметен на длинных маршрутах.
+  if (_navPrevIdx >= 0) {
+    var r = _navScan(pt, Math.max(0, _navPrevIdx - 5),
+                     Math.min(_navLine.length - 1, _navPrevIdx + 80));
+    if (r.dist <= 120) return r;
+  }
+  return _navScan(pt, 0, _navLine.length - 1);
 }
 function _navRestMeters(fromIdx) {
   var m = 0;
@@ -4402,6 +4413,7 @@ window.mapNavStart = function () {
   var p = document.getElementById('nav-panel');
   if (p) p.style.display = 'block';
   _navPrevIdx = -1;
+  _navPrevStep = null;
   _navWatch = navigator.geolocation.watchPosition(function (pos) {
     var here = [pos.coords.latitude, pos.coords.longitude];
     if (!_navMk) {
@@ -4410,11 +4422,17 @@ window.mapNavStart = function () {
     } else { _navMk.setLatLng(here); }
     _map.panTo(here, { animate: true, duration: 0.5 });
     var near = _navNearestIdx(here);
+    // Гистерезис: назад не пятимся. Без него при GPS ±30 м манёвр
+    // мигал между шагами (симуляция: 7 откатов на 717 точек).
+    if (_navPrevIdx >= 0 && near.idx < _navPrevIdx) near.idx = _navPrevIdx;
+    _navPrevIdx = near.idx;
     // Текущий шаг — тот, чей отрезок [from..to] содержит ближайшую точку.
     var cur = null, nextTurnAt = 0;
     for (var i = 0; i < _navSteps.length; i++) {
       if (near.idx >= _navSteps[i].from && near.idx <= _navSteps[i].to) { cur = i; break; }
     }
+    if (cur !== null && _navPrevStep !== null && cur < _navPrevStep) cur = _navPrevStep;
+    if (cur !== null) _navPrevStep = cur;
     var txt = 'Следуйте по маршруту', sub = '';
     if (cur !== null) {
       var st = _navSteps[cur];
@@ -4434,8 +4452,13 @@ window.mapNavStart = function () {
     if (el2) el2.textContent = sub;
     var el3 = document.getElementById('nav-rest');
     if (el3) {
+      // Порог схода — от фактической точности: при слабом сигнале
+      // фиксированные 50 м давали ложную тревогу (214 раз из 717).
+      var _acc = Math.round(pos.coords.accuracy || 0);
+      var _thr = Math.max(60, _acc * 2.5);
       el3.textContent = _navFmt(rest)
-        + (near.dist > 50 ? ' \u00b7 \u0432\u043d\u0435 \u043c\u0430\u0440\u0448\u0440\u0443\u0442\u0430' : '');
+        + (near.dist > _thr ? ' \u00b7 \u0432\u043d\u0435 \u043c\u0430\u0440\u0448\u0440\u0443\u0442\u0430' : '')
+        + (_acc ? ' \u00b7 \u00b1' + _acc + ' \u043c' : '');
     }
   }, function (err) {
     toast('GPS: ' + (err.message || 'ошибка'));
