@@ -4564,6 +4564,39 @@ def _validate_bday(name, day, month, birth_year):
     return {"name": name, "day": day, "month": month, "birth_year": by}, None
 
 
+_RATES_CACHE = {"ts": 0, "data": None}
+
+
+def _fetch_rates():
+    """Курсы валют к рублю. Берём готовую функцию бота
+    (info_addon._get_rates) — вторая реализация со временем разъедется.
+    Кэш 1 час: курс меняется редко."""
+    import time as _t
+    if _RATES_CACHE["data"] and (_t.time() - _RATES_CACHE["ts"]) < 3600:
+        return _RATES_CACHE["data"]
+    try:
+        import sys as _sys
+        if "/root/telegram_bot" not in _sys.path:
+            _sys.path.insert(0, "/root/telegram_bot")
+        from info_addon import _get_rates
+        raw = _get_rates()
+        if not raw:
+            return _RATES_CACHE["data"]
+        out = {}
+        for code in ("USD", "EUR", "CNY"):
+            v = raw.get(code)
+            if v:
+                out[code] = round(float(v), 2)
+        if not out:
+            return _RATES_CACHE["data"]
+        _RATES_CACHE["data"] = out
+        _RATES_CACHE["ts"] = int(_t.time())
+        return out
+    except Exception as e:
+        log.warning("rates fetch failed: %r", e)
+        return _RATES_CACHE["data"]
+
+
 _WEATHER_CACHE = {"ts": 0, "data": None}
 
 
@@ -4953,6 +4986,10 @@ async def api_today():
         res["weather"] = _fetch_weather()
     except Exception:
         res["weather"] = None
+    try:
+        res["rates"] = _fetch_rates()
+    except Exception:
+        res["rates"] = None
 
     # 1) Напоминания: срабатывают сегодня (активные)
     try:
