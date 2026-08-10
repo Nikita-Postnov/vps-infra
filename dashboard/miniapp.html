@@ -4062,16 +4062,18 @@ window.tmTimerStart = async function () {
   _tmSec = secs;
   _tmDone = false;
   var end = _tmNow() + total;
-  _tmTimer = { label: label, end: end, remId: null };
+  // Напоминание создаётся только при нулевых секундах и длительности
+  // от минуты — иначе таймер живёт локально (флаг local).
+  _tmTimer = { label: label, end: end, remId: null,
+               local: (secs !== 0 || total < 60) };
   if (el) el.value = '';
   _tmPaint();
   // Напоминание в TG умеет только МИНУТНУЮ точность (формат
   // 'YYYY-MM-DDTHH:MM'). Поэтому для секундных таймеров его не создаём —
   // иначе уведомление придёт не в тот момент. Отсчёт идёт локально.
-  if (secs !== 0 || total < 60) {
-    toast('\u0422\u0430\u0439\u043c\u0435\u0440 \u0438\u0434\u0451\u0442 \u0432 \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0438');
-    return;
-  }
+  // Пометка «только в приложении» рисуется в строке таймера,
+  // отдельный toast не нужен — он мелькал и терялся.
+  if (_tmTimer.local) return;
   try {
     var r = await fetch('/api/reminders', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -4119,8 +4121,14 @@ function _tmPaint() {
   var d = _tmState, h = '', act = d.active;
   if (_tmTimer) {
     var left = Math.max(0, _tmTimer.end - _tmNow());
+    // local === true → напоминание не создавалось, уведомления не будет.
+    var _lo = _tmTimer.local
+      ? '<span style="font-size:11px;opacity:.6;white-space:nowrap;">'
+        + '\u0442\u043e\u043b\u044c\u043a\u043e \u0432 \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0438</span>'
+      : '';
     h += '<div class="tm-run tm-timer"><span class="tm-clock">' + _tmFmt(left) + '</span>'
       + '<span class="tm-name">\u23f3 ' + escHtml(_tmTimer.label || '') + '</span>'
+      + _lo
       + '<button class="tm-btn stop" onclick="tmTimerCancel()">\u2715</button></div>';
   }
   if (act) {
