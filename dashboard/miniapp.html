@@ -5839,6 +5839,7 @@ function openCreateModal() {
   document.getElementById('rem-text').value = '';
   document.getElementById('rem-datetime').value = _localNowDatetime();
   document.getElementById('modal-overlay').classList.add('show');
+  _kbReset();
   _focusField('rem-text');
 }
 
@@ -5851,6 +5852,7 @@ function openEditModal(r) {
   var _rasec = document.getElementById('rem-attach-sec');
   if (_rasec) { _rasec.style.display = ''; remRenderAttach(); }
   document.getElementById('modal-overlay').classList.add('show');
+  _kbReset();
   _focusField('rem-text');
 }
 
@@ -5867,6 +5869,17 @@ function _focusField(id, delay) {
       }
     } catch (e) {}
   }, delay || 120);
+}
+function _kbReset() {
+  // Снимаем kb-open принудительно: focusout мог не сработать, если
+  // модалку закрыли при активной клавиатуре.
+  try {
+    document.querySelectorAll('.modal-overlay').forEach(function (m) {
+      m.classList.remove('kb-open');
+    });
+    var r = document.getElementById('rec-overlay');
+    if (r) r.classList.remove('kb-open');
+  } catch (e) {}
 }
 function _remCur() {
   var rems = window._remsCache || [];
@@ -5944,6 +5957,7 @@ window.remDeleteAttach = async function(attId) {
 
 function closeModal() {
   document.getElementById('modal-overlay').classList.remove('show');
+  _kbReset();
   editingRemId = null;
 }
 
@@ -6171,6 +6185,7 @@ function openBdayModal() {
   document.getElementById('bday-month').value = '1';
   document.getElementById('bday-year').value = '';
   document.getElementById('bday-overlay').classList.add('show');
+  _kbReset();
 }
 
 function editBirthday(idx) {
@@ -6183,10 +6198,12 @@ function editBirthday(idx) {
   document.getElementById('bday-month').value = String(b.month || 1);
   document.getElementById('bday-year').value = b.birth_year || '';
   document.getElementById('bday-overlay').classList.add('show');
+  _kbReset();
 }
 
 function closeBdayModal() {
   document.getElementById('bday-overlay').classList.remove('show');
+  _kbReset();
   _editingBdayIdx = null;
 }
 
@@ -6590,6 +6607,7 @@ function editNote(id) {
   var _asec = document.getElementById('qc-attach-sec');
   if (_asec) { _asec.style.display = ''; if (typeof renderAttachList === 'function') renderAttachList(); }
   document.getElementById('qc-overlay').classList.add('show');
+  _kbReset();
 
 }
 window.editNote = editNote;
@@ -6626,6 +6644,7 @@ async function editTodo(id) {
     sel.selectedIndex = 0;
   }
   document.getElementById('qc-overlay').classList.add('show');
+  _kbReset();
   _focusField('qc-text');
 
 }
@@ -6665,10 +6684,12 @@ async function openListsManager() {
       btn.onclick = () => deleteList(btn.dataset.name, parseInt(btn.dataset.count) || 0);
     });
     document.getElementById('lm-overlay').classList.add('show');
+    _kbReset();
   } catch (e) { toast('Ошибка: ' + e.message); }
 }
 function closeListsManager() {
   document.getElementById('lm-overlay').classList.remove('show');
+  _kbReset();
 }
 async function renameList(name) {
   const newName = prompt('Новое имя списка:', name);
@@ -7275,11 +7296,13 @@ function escCal(s) {
       await loadTodoListsIntoSelect();
     }
     document.getElementById('qc-overlay').classList.add('show');
+    _kbReset();
     setTimeout(() => document.getElementById('qc-text').focus(), 100);
   }
   window.qcOpen = qcOpen;
   window.qcClose = function() {
     document.getElementById('qc-overlay').classList.remove('show');
+    _kbReset();
     // Без сброса повторное редактирование той же записи не открывалось.
     window._qcEditTodoId = null;
     window._qcEditNoteId = null;
