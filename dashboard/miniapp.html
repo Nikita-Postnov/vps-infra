@@ -686,7 +686,7 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
   <div class="modal">
     <h3 id="qc-title">Новый элемент</h3>
     <label for="qc-text">Текст</label>
-    <textarea id="qc-text" rows="8" placeholder="Что записать?" spellcheck="true" lang="ru" autocorrect="on" autocapitalize="sentences"></textarea>
+    <div id="qc-fmt" style="display:flex;gap:6px;margin-bottom:6px;"><button type="button" onclick="mdWrap('**')" title="Жирный" style="padding:4px 12px;border-radius:7px;border:1px solid var(--border);background:var(--secondary);color:var(--text);font-weight:700;cursor:pointer;">Ж</button><button type="button" onclick="mdWrap('*')" title="Курсив" style="padding:4px 12px;border-radius:7px;border:1px solid var(--border);background:var(--secondary);color:var(--text);font-style:italic;cursor:pointer;">К</button><button type="button" onclick="mdWrap('`')" title="Моноширинный" style="padding:4px 12px;border-radius:7px;border:1px solid var(--border);background:var(--secondary);color:var(--text);font-family:monospace;cursor:pointer;">&lt;/&gt;</button></div><textarea id="qc-text" rows="8" placeholder="Что записать?" spellcheck="true" lang="ru" autocorrect="on" autocapitalize="sentences"></textarea>
     <div id="qc-tags-wrap" style="display:none">
       <label for="qc-tags">Теги (через запятую)</label>
       <input id="qc-tags" type="text" placeholder="пример: работа, важное">
@@ -1956,6 +1956,41 @@ async function loadQANotes() {
   renderQANotes();
 }
 
+window.mdWrap = function (mark) {
+  var ta = document.getElementById('qc-text');
+  if (!ta) return;
+  var a = ta.selectionStart, b = ta.selectionEnd, v = ta.value;
+  var sel = v.slice(a, b);
+  // Уже обёрнуто — снимаем разметку (повторное нажатие как тумблер).
+  var m = mark.length;
+  if (sel && v.slice(a - m, a) === mark && v.slice(b, b + m) === mark) {
+    ta.value = v.slice(0, a - m) + sel + v.slice(b + m);
+    ta.setSelectionRange(a - m, b - m);
+  } else {
+    ta.value = v.slice(0, a) + mark + sel + mark + v.slice(b);
+    ta.setSelectionRange(a + m, b + m);
+  }
+  ta.focus();
+};
+function _mdHtml(escaped) {
+  // ВНИМАНИЕ: на вход идёт УЖЕ экранированный текст (после escHtml).
+  // Порядок важен: сперва `код` (внутри него разметка не работает),
+  // потом ** жирный **, и только затем одиночный * курсив * —
+  // иначе жирный распался бы на два курсива.
+  var out = String(escaped || '');
+  var codes = [];
+  out = out.replace(/`([^`\n]+)`/g, function (_, t) {
+    codes.push(t);
+    return '\u0000C' + (codes.length - 1) + '\u0000';
+  });
+  out = out.replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>');
+  out = out.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<i>$2</i>');
+  out = out.replace(/\u0000C(\d+)\u0000/g, function (_, i) {
+    return '<code style="background:rgba(255,255,255,.08);padding:1px 4px;'
+      + 'border-radius:4px;font-size:.92em;">' + codes[Number(i)] + '</code>';
+  });
+  return out;
+}
 function _mdPlain(s) {
   // Заметки из конспектов содержат markdown — в списке он мешает.
   return String(s || '')
@@ -6817,7 +6852,7 @@ function _noteCard(n) {
     '<button class="icon-btn del" onclick="delNote(' + n.id + ')" title="\u0423\u0434\u0430\u043b\u0438\u0442\u044c">' + _icon('trash') + '</button>' +
     '</div>';
   return '<div class="card" id="note-' + n.id + '">' +
-    '<div class="text" style="cursor:pointer" onclick="editNote(' + n.id + ')">' + (n.pinned ? '\ud83d\udccc ' : '') + escHtml(n.text || '') + '</div>' +
+    '<div class="text" style="cursor:pointer" onclick="editNote(' + n.id + ')">' + (n.pinned ? '\ud83d\udccc ' : '') + _mdHtml(escHtml(n.text || '')) + '</div>' +
     (tags ? '<div class="tags">' + tags + '</div>' : '') +
     _noteAttachPreview(n) +
     '<div class="meta">' + escHtml(src) + ' \u00b7 #' + n.id + ' \u00b7 ' + escHtml(date) + ed + '</div>' +
