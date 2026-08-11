@@ -1380,6 +1380,7 @@ async function _cachedJson(url) {
   }
 }
 
+window.loadChecks = loadChecks;
 async function loadChecks() {
   const el = document.getElementById('checks-list');
   el.innerHTML = '<div class="loading">Загрузка...</div>';
@@ -2503,6 +2504,7 @@ window.doUndo = async function () {
   }
 };
 
+window.loadShop = loadShop;
 async function loadShop() {
   var box = document.getElementById('shop-list');
   if (!box) return;
@@ -3070,6 +3072,7 @@ async function vaultDelSelected() {
     : ('\u0423\u0434\u0430\u043b\u0435\u043d\u043e ' + done));
 }
 
+window._vaultDropSearchCache = _vaultDropSearchCache;
 function _vaultDropSearchCache() {
   _vaultSearchCache = null;
   _vaultQuery = '';
@@ -4329,6 +4332,7 @@ setInterval(function () {
 
 var _map = null, _mapPts = [], _mapLine = null, _mapMk = [];
 
+window.loadMap = loadMap;
 function loadMap() {
   var p = document.getElementById('map-panel');
   if (p && !p.dataset.built) {
@@ -4772,6 +4776,7 @@ window.mapRoute = async function () {
   } catch (e) { info.textContent = 'Ошибка построения'; }
 };
 
+window.loadToday = loadToday;
 async function loadToday() {
   var box = document.getElementById('today-list');
   if (!box) return;
@@ -4979,6 +4984,7 @@ function _scrollToCard(elId, attempt, scrolled, deadline) {
   }
   setTimeout(function () { _scrollToCard(elId, attempt + 1, scrolled, deadline); }, 100);
 }
+window.showTab = showTab;
 function showTab(tab, focusId) {
   _clearCardFocus();
   try { window.dispatchEvent(new Event('scroll')); } catch (e) {}
@@ -5662,6 +5668,7 @@ document.addEventListener('touchend', function (e) {
 
 let _toastTimer = null;
 let _toastDismiss = null;
+window.toast = toast;
 function toast(msg) {
   const el = document.getElementById('toast');
   el.textContent = msg;
@@ -6014,6 +6021,7 @@ function remsToggleSort() {
   loadReminders();
 }
 
+window.loadReminders = loadReminders;
 async function loadReminders() {
   if (window._remsSortDir == null) {
     window._remsSortDir = localStorage.getItem('rems_sort_v1') || 'asc';
@@ -6108,6 +6116,7 @@ function _localNowDatetime() {
   return parts;
 }
 
+window.dupReminder = dupReminder;
 function dupReminder(text) {
   try {
     openCreateModal();
@@ -6116,6 +6125,7 @@ function dupReminder(text) {
     if (typeof toast === 'function') toast('\u29c9 \u041a\u043e\u043f\u0438\u044f \u2014 \u0432\u044b\u0431\u0435\u0440\u0438 \u0432\u0440\u0435\u043c\u044f');
   } catch (e) {}
 }
+window.openCreateModal = openCreateModal;
 function openCreateModal() {
   editingRemId = null;
   var _ras = document.getElementById('rem-attach-sec');
@@ -6339,6 +6349,7 @@ async function toggleRemTemplate(id) {
     if (typeof toast === 'function') toast('\u041e\u0448\u0438\u0431\u043a\u0430');
   }
 }
+window.openRemTemplatePicker = openRemTemplatePicker;
 function openRemTemplatePicker() {
   var box = document.getElementById('tpl-list');
   var ov = document.getElementById('tpl-overlay');
@@ -6597,6 +6608,7 @@ function remindAbout(text) {
     if (typeof dupReminder === 'function') dupReminder(t);
   }, 150);
 }
+window.dupNote = dupNote;
 async function dupNote(id) {
   try {
     var r = await fetch('/api/notes/' + id + '/duplicate', { method: 'POST' });
@@ -6644,6 +6656,7 @@ function openTemplatePicker() {
   }
   ov.style.display = 'flex';
 }
+window.closeTemplatePicker = closeTemplatePicker;
 function closeTemplatePicker() {
   var ov = document.getElementById('tpl-overlay');
   if (ov) ov.style.display = 'none';
@@ -6652,6 +6665,7 @@ async function useTemplate(id) {
   closeTemplatePicker();
   if (typeof dupNote === 'function') await dupNote(id);
 }
+window.loadNotes = loadNotes;
 async function loadNotes() {
   const el = document.getElementById('notes-list');
   _keepScroll('notes-list');
@@ -7045,6 +7059,7 @@ function todosToggleSort() {
   loadTodos();
 }
 
+window.loadTodos = loadTodos;
 async function loadTodos() {
   const el = document.getElementById('todos-list');
   _keepScroll('todos-list');
