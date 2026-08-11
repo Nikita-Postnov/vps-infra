@@ -4203,6 +4203,106 @@ function _tmTick() {
 }
 
 setInterval(_tmTick, 1000);
+function _radioBox() {
+  var host = document.getElementById('checks-list');
+  if (!host) return null;
+  var box = document.getElementById('radio-box');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'radio-box';
+    box.className = 'tm-box';
+    var tm = document.getElementById('tm-box');
+    if (tm && tm.parentElement === host) host.insertBefore(box, tm.nextSibling);
+    else host.insertBefore(box, host.firstChild);
+  } else if (box.parentElement !== host) {
+    box.parentElement.removeChild(box);
+    host.insertBefore(box, host.firstChild);
+  }
+  return box;
+}
+var _radioAudio = null, _radioList = [], _radioIdx = 0, _radioGenre = 'workout';
+function _radioPaint(status) {
+  var box = document.getElementById('radio-box');
+  if (!box) return;
+  var cur = _radioList[_radioIdx];
+  var playing = _radioAudio && !_radioAudio.paused;
+  box.innerHTML =
+    '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">'
+    + '<select id="radio-genre" onchange="radioSetGenre(this.value)" '
+    + 'style="flex:0 0 auto;padding:6px 8px;border-radius:8px;border:1px solid var(--border);'
+    + 'background:var(--bg);color:var(--text);font-size:13px;">'
+    + ['workout','electronic','rock','dance','hiphop'].map(function (g) {
+        var lbl = { workout: 'Тренировка',
+                    electronic: 'Электроника',
+                    rock: 'Рок', dance: 'Танцевальная',
+                    hiphop: 'Хип-хоп' }[g];
+        return '<option value="' + g + '"' + (g === _radioGenre ? ' selected' : '') + '>' + lbl + '</option>';
+      }).join('')
+    + '</select>'
+    + '<button onclick="radioToggle()" style="flex:0 0 auto;padding:6px 14px;border:none;'
+    + 'border-radius:8px;background:var(--btn);color:var(--btn-text);cursor:pointer;">'
+    + (playing ? '⏸' : '▶') + '</button>'
+    + '<button onclick="radioNext()" title="Следующая" '
+    + 'style="flex:0 0 auto;padding:6px 12px;border-radius:8px;border:1px solid var(--border);'
+    + 'background:transparent;color:var(--hint);cursor:pointer;">⏭</button>'
+    + '<div style="flex:1;min-width:120px;font-size:12px;color:var(--hint);overflow:hidden;'
+    + 'text-overflow:ellipsis;white-space:nowrap;">'
+    + escHtml(status || (cur ? cur.name : 'Загрузка…')) + '</div>'
+    + '</div>'
+    + '<div style="font-size:11px;opacity:.5;margin-top:4px;">'
+    + 'Играет, пока приложение открыто</div>';
+}
+async function radioLoad(genre) {
+  _radioGenre = genre || _radioGenre;
+  _radioPaint('Загрузка…');
+  try {
+    var d = await (await fetch('/api/radio?genre=' + encodeURIComponent(_radioGenre))).json();
+    _radioList = (d && d.items) || [];
+    _radioIdx = 0;
+    _radioPaint(_radioList.length ? null : 'Станций нет');
+  } catch (e) {
+    _radioPaint('Ошибка загрузки');
+  }
+}
+window.radioSetGenre = function (g) {
+  if (_radioAudio) { _radioAudio.pause(); _radioAudio = null; }
+  radioLoad(g);
+};
+window.radioToggle = function () {
+  if (_radioAudio && !_radioAudio.paused) {
+    _radioAudio.pause();
+    _radioPaint();
+    return;
+  }
+  var cur = _radioList[_radioIdx];
+  if (!cur) { radioLoad(); return; }
+  if (!_radioAudio) {
+    _radioAudio = new Audio(cur.url);
+    _radioAudio.preload = 'none';
+    // Станция может отвалиться — переключаемся на следующую.
+    _radioAudio.onerror = function () { radioNext(); };
+  }
+  _radioAudio.play().then(function () { _radioPaint(); })
+    .catch(function () {
+      _radioPaint('Не воспроизводится');
+    });
+};
+window.radioNext = function () {
+  if (!_radioList.length) return;
+  _radioIdx = (_radioIdx + 1) % _radioList.length;
+  if (_radioAudio) { _radioAudio.pause(); _radioAudio = null; }
+  radioToggle();
+};
+function _radioTick() {
+  var host = document.getElementById('checks-list');
+  if (!host || host.offsetParent === null) return;
+  if (!document.getElementById('radio-box')) {
+    _radioBox();
+    if (_radioList.length) _radioPaint(); else radioLoad();
+  }
+}
+setInterval(_radioTick, 1000);
+
 
 // Отдельный тик: обновляем только цифры, не трогая разметку.
 // Перерисовка «Сегодня» пересоздаёт блок, поэтому опираемся на DOM.
