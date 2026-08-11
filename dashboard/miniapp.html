@@ -7925,8 +7925,11 @@ function escCal(s) {
       const data = await r.json();
       if (data.ok) {
         if (typeof toast === 'function') toast('Создано');
+        // Режим запоминаем ДО qcClose(): он обнуляет _qcMode, и проверка
+        // ниже уходила в else — после создания заметки грузились задачи.
+        var _wasNote = (window._qcMode === 'note');
         qcClose();
-        if (window._qcMode === 'note') { if (typeof loadNotes === 'function') loadNotes(); }
+        if (_wasNote) { if (typeof loadNotes === 'function') loadNotes(); }
         else { if (typeof loadTodos === 'function') loadTodos(); }
       } else {
         if (typeof toast === 'function') toast('Ошибка: ' + (data.error || '?'));
