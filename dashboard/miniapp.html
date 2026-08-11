@@ -4220,7 +4220,7 @@ function _radioBox() {
   }
   return box;
 }
-var _radioAudio = null, _radioList = [], _radioIdx = 0, _radioGenre = 'workout';
+var _radioAudio = null, _radioList = [], _radioIdx = 0, _radioGenre = 'metal';
 function _radioPaint(status) {
   var box = document.getElementById('radio-box');
   if (!box) return;
@@ -4232,10 +4232,12 @@ function _radioPaint(status) {
     + 'style="flex:0 0 auto;padding:6px 8px;border-radius:8px;border:1px solid var(--border);'
     + 'background:var(--bg);color:var(--text);font-size:13px;">'
     + ['workout','electronic','rock','dance','hiphop'].map(function (g) {
-        var lbl = { workout: 'Тренировка',
-                    electronic: 'Электроника',
-                    rock: 'Рок', dance: 'Танцевальная',
-                    hiphop: 'Хип-хоп' }[g];
+        var lbl = { metal: 'Метал',
+                    heavy: 'Хеви-метал',
+                    hardrock: 'Хард-рок',
+                    punk: 'Панк',
+                    industrial: 'Индастриал',
+                    dnb: 'Drum & Bass' }[g];
         return '<option value="' + g + '"' + (g === _radioGenre ? ' selected' : '') + '>' + lbl + '</option>';
       }).join('')
     + '</select>'
@@ -4248,9 +4250,7 @@ function _radioPaint(status) {
     + '<div style="flex:1;min-width:120px;font-size:12px;color:var(--hint);overflow:hidden;'
     + 'text-overflow:ellipsis;white-space:nowrap;">'
     + escHtml(status || (cur ? cur.name : 'Загрузка…')) + '</div>'
-    + '</div>'
-    + '<div style="font-size:11px;opacity:.5;margin-top:4px;">'
-    + 'Играет, пока приложение открыто</div>';
+    + '</div>';
 }
 async function radioLoad(genre) {
   _radioGenre = genre || _radioGenre;
