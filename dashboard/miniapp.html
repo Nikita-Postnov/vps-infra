@@ -686,7 +686,7 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
   <div class="modal">
     <h3 id="qc-title">Новый элемент</h3>
     <label for="qc-text">Текст</label>
-    <textarea id="qc-text" rows="8" placeholder="Что записать?"></textarea>
+    <textarea id="qc-text" rows="8" placeholder="Что записать?" spellcheck="true" lang="ru" autocorrect="on" autocapitalize="sentences"></textarea>
     <div id="qc-tags-wrap" style="display:none">
       <label for="qc-tags">Теги (через запятую)</label>
       <input id="qc-tags" type="text" placeholder="пример: работа, важное">
@@ -782,7 +782,7 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
   <div class="modal">
     <h3 id="modal-title">Новое напоминание</h3>
     <label for="rem-text">Текст</label>
-    <textarea id="rem-text" rows="8" placeholder="Что напомнить?"></textarea>
+    <textarea id="rem-text" rows="8" placeholder="Что напомнить?" spellcheck="true" lang="ru" autocorrect="on" autocapitalize="sentences"></textarea>
     <label for="rem-datetime">Когда (Москва)</label>
     <input id="rem-datetime" type="datetime-local">
     <button type="button" onclick="closeRemModalToRecurring()" style="margin-top:8px;background:rgba(255,255,255,0.08);color:var(--text);border:none;padding:8px 12px;border-radius:8px;cursor:pointer;font-size:14px;">🔁 Сделать повторяющимся…</button>
