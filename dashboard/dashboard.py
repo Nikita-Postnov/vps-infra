@@ -2136,11 +2136,12 @@ async def api_guests_del(gid: int):
 
 _RADIO_CACHE = {}
 _RADIO_GENRES = {
-    "workout": "workout",
-    "electronic": "electronic",
-    "rock": "rock",
-    "dance": "dance",
-    "hiphop": "hip-hop",
+    "metal": "metal",
+    "heavy": "heavy metal",
+    "hardrock": "hard rock",
+    "punk": "punk",
+    "industrial": "industrial",
+    "dnb": "drum and bass",
 }
 
 
