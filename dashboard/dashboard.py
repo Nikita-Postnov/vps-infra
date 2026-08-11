@@ -2134,6 +2134,64 @@ async def api_guests_del(gid: int):
     return {"ok": True, "items": _guests_read(), "menu": menu}
 
 
+_RADIO_CACHE = {}
+_RADIO_GENRES = {
+    "workout": "workout",
+    "electronic": "electronic",
+    "rock": "rock",
+    "dance": "dance",
+    "hiphop": "hip-hop",
+}
+
+
+@app.get("/api/radio")
+async def api_radio(genre: str = "workout"):
+    """Станции с radio-browser. Только https — http-поток браузер
+    заблокирует как mixed content (Mini App открыт по https)."""
+    import time as _t
+    tag = _RADIO_GENRES.get(genre, "workout")
+    cached = _RADIO_CACHE.get(tag)
+    if cached and (_t.time() - cached["ts"]) < 86400:
+        return {"ok": True, "genre": genre, "items": cached["items"]}
+    try:
+        import httpx
+        url = ("https://de1.api.radio-browser.info/json/stations/bytag/"
+               + tag + "?limit=40&hidebroken=true&order=clickcount&reverse=true")
+        def _call():
+            with httpx.Client(timeout=20,
+                              headers={"User-Agent": "npostnov-bot/1.0"}) as c:
+                return c.get(url).json()
+        try:
+            js = await asyncio.to_thread(_call)
+        except Exception:
+            def _call_proxy():
+                with httpx.Client(proxy=_groq_proxy_url(), timeout=25,
+                                  headers={"User-Agent": "npostnov-bot/1.0"}) as c:
+                    return c.get(url).json()
+            js = await asyncio.to_thread(_call_proxy)
+        items = []
+        for st in (js or []):
+            u = st.get("url_resolved") or st.get("url") or ""
+            if not u.startswith("https://"):
+                continue
+            items.append({
+                "name": (st.get("name") or "").strip()[:60],
+                "url": u,
+                "codec": st.get("codec"),
+                "bitrate": st.get("bitrate"),
+            })
+            if len(items) >= 12:
+                break
+        if items:
+            _RADIO_CACHE[tag] = {"ts": int(_t.time()), "items": items}
+        return {"ok": True, "genre": genre, "items": items}
+    except Exception as e:
+        log.warning("radio fetch failed: %r", e)
+        old = _RADIO_CACHE.get(tag)
+        return {"ok": bool(old), "genre": genre,
+                "items": old["items"] if old else [], "error": str(e)[:120]}
+
+
 @app.get("/api/counts")
 async def api_counts():
     """Сводка для бейджей вкладок — один лёгкий запрос при старте Mini App.
