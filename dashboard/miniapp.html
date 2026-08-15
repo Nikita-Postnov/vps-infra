@@ -3444,6 +3444,61 @@ async function vaultRekeyRun() {
   }
 }
 
+window.vaultExportTxt = async function () {
+  if (!_vaultKey) { toast('Сначала разблокируй'); return; }
+  if (!_vaultItems.length) { toast('Нечего экспортировать'); return; }
+  if (!confirm('Файл будет содержать пароли ОТКРЫТЫМ текстом.\n'
+             + 'После использования удали его с устройства.\n\nПродолжить?')) return;
+  var lines = [];
+  var d = new Date();
+  var p = function (n) { return n < 10 ? '0' + n : '' + n; };
+  var stamp = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+  lines.push('Пароли — экспорт ' + stamp);
+  lines.push('ВНИМАНИЕ: открытый текст. Удали файл после использования.');
+  lines.push('');
+  var failed = 0;
+  for (var i = 0; i < _vaultItems.length; i++) {
+    var it = _vaultItems[i];
+    var plain = '';
+    try {
+      plain = await _vaultDecrypt(_vaultKey, _b64ToBytes(it.nonce), _b64ToBytes(it.blob));
+    } catch (e) { failed++; plain = '(не удалось расшифровать)'; }
+    lines.push('=== ' + (it.title || '(без названия)') + ' ===');
+    // Значение хранится как «логин | пароль | доп поля» — разворачиваем
+    // по строкам, чтобы файл читался глазами.
+    String(plain).split('|').forEach(function (part) {
+      var t = part.trim();
+      if (t) lines.push('  ' + t);
+    });
+    lines.push('');
+  }
+  lines.push('Всего записей: ' + _vaultItems.length
+             + (failed ? (' · не расшифровано: ' + failed) : ''));
+  var name = 'passwords_' + stamp + '.txt';
+  var text = lines.join('\n');
+  try {
+    var blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    var _pl = (tg && tg.platform) ? String(tg.platform).toLowerCase() : '';
+    if ((_pl === 'android' || _pl === 'ios') && tg && typeof tg.downloadFile === 'function') {
+      // На мобиле blob-ссылку WebView не скачает — отдаём через Telegram.
+      var rd = new FileReader();
+      rd.onload = function () {
+        try { tg.downloadFile({ url: rd.result, file_name: name }); }
+        catch (e) { toast('Не удалось скачать'); }
+      };
+      rd.readAsDataURL(blob);
+      return;
+    }
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    toast('Файл сохранён — удали его после использования');
+  } catch (e) {
+    toast('Ошибка экспорта');
+  }
+};
 function renderVault(keepFocus) {
   const el = document.getElementById('vault-list');
   let html = '<div style="display:flex;gap:7px;margin-bottom:12px;">'
@@ -3452,6 +3507,9 @@ function renderVault(keepFocus) {
     + '<button class="icon-btn" style="padding:10px 14px;border-radius:9px;'
     + 'background:var(--secondary);cursor:pointer;" onclick="vaultImportPrompt()"'
     + ' title="Импорт из файла">⤓</button>'
+    + '<button class="icon-btn" style="padding:10px 14px;border-radius:9px;'
+    + 'background:var(--secondary);cursor:pointer;" onclick="vaultExportTxt()"'
+    + ' title="Экспорт в txt">⤒</button>'
     + '<button class="icon-btn" style="padding:10px 14px;border-radius:9px;'
     + (_vaultFavOnly ? 'background:var(--btn);' : 'background:var(--secondary);')
     + 'cursor:pointer;" onclick="vaultToggleFavFilter()" title="Только избранные">'
