@@ -4264,7 +4264,21 @@ function _radioBox() {
   }
   return box;
 }
+var _RADIO_G_KEY = 'radio_genre_v1', _RADIO_S_KEY = 'radio_station_v1';
 var _radioAudio = null, _radioList = [], _radioIdx = 0, _radioGenre = 'metal';
+try {
+  var _rg = localStorage.getItem(_RADIO_G_KEY);
+  if (_rg) _radioGenre = _rg;
+} catch (e) {}
+function _radioSaveGenre() {
+  try { localStorage.setItem(_RADIO_G_KEY, _radioGenre); } catch (e) {}
+}
+function _radioSaveStation() {
+  try {
+    var cur = _radioList[_radioIdx];
+    if (cur && cur.name) localStorage.setItem(_RADIO_S_KEY, cur.name);
+  } catch (e) {}
+}
 function _radioPaint(status) {
   var box = document.getElementById('radio-box');
   if (!box) return;
@@ -4303,6 +4317,15 @@ async function radioLoad(genre) {
     var d = await (await fetch('/api/radio?genre=' + encodeURIComponent(_radioGenre))).json();
     _radioList = (d && d.items) || [];
     _radioIdx = 0;
+    // Ищем ранее выбранную станцию ПО ИМЕНИ: список мог обновиться.
+    try {
+      var _want = localStorage.getItem(_RADIO_S_KEY);
+      if (_want) {
+        for (var _i = 0; _i < _radioList.length; _i++) {
+          if (_radioList[_i].name === _want) { _radioIdx = _i; break; }
+        }
+      }
+    } catch (e) {}
     _radioPaint(_radioList.length ? null : 'Станций нет');
   } catch (e) {
     _radioPaint('Ошибка загрузки');
@@ -4310,6 +4333,8 @@ async function radioLoad(genre) {
 }
 window.radioSetGenre = function (g) {
   if (_radioAudio) { _radioAudio.pause(); _radioAudio = null; }
+  _radioGenre = g || _radioGenre;
+  _radioSaveGenre();
   radioLoad(g);
 };
 window.radioToggle = function () {
@@ -4326,7 +4351,7 @@ window.radioToggle = function () {
     // Станция может отвалиться — переключаемся на следующую.
     _radioAudio.onerror = function () { radioNext(); };
   }
-  _radioAudio.play().then(function () { _radioPaint(); })
+  _radioAudio.play().then(function () { _radioSaveStation(); _radioPaint(); })
     .catch(function () {
       _radioPaint('Не воспроизводится');
     });
@@ -4334,6 +4359,7 @@ window.radioToggle = function () {
 window.radioNext = function () {
   if (!_radioList.length) return;
   _radioIdx = (_radioIdx + 1) % _radioList.length;
+  _radioSaveStation();
   if (_radioAudio) { _radioAudio.pause(); _radioAudio = null; }
   radioToggle();
 };
