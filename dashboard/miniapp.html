@@ -636,6 +636,12 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
   <div id="gpt-chatlist" style="display:none;margin-top:8px;"></div>
   <div style="display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:8px;">
     <select id="gpt-model" onchange="gptSetModel(this.value)" style="max-width:190px;background:var(--card);color:var(--text);border:1px solid var(--sep,#444);border-radius:10px;padding:5px 7px;font-size:12px;font-family:inherit;"></select>
+    <style>
+      /* Выпадающий список рисуется системно и берёт СВОЙ фон (обычно
+         белый), а цвет текста оставляет наш — светлое на светлом.
+         Задаём цвета пунктам явно. */
+      #gpt-model option { background: #1e1e1e; color: #eee; }
+    </style>
     <button onclick="gptNewChat()" style="background:none;border:none;color:var(--link);font-size:12px;cursor:pointer;">＋ Новый</button>
     <button id="gpt-chats-toggle" onclick="gptToggleChatList()" style="background:none;border:none;color:var(--hint);font-size:12px;cursor:pointer;">💬 Чаты</button>
   </div>
@@ -4807,7 +4813,8 @@ window.mapRoute = async function () {
       + '<button onclick="mapNavStart()" style="flex:1;min-width:120px;padding:9px;border:none;border-radius:8px;background:#00a86b;color:#fff;cursor:pointer">\u25b6 \u0412\u0435\u0441\u0442\u0438</button>'
       + '<button id="map-panel-toggle" onclick="mapTogglePanel()" style="padding:9px 12px;border-radius:8px;border:1px solid #3a3a3a;background:transparent;color:var(--hint);cursor:pointer">\u2303 \u0421\u0432\u0435\u0440\u043d\u0443\u0442\u044c</button>'
       + '</div>';
-    mapTogglePanel(true);
+    // Автосворачивание убрано по просьбе: панель нужна под рукой.
+    // Свернуть по-прежнему можно кнопкой «⌃ Свернуть».
   } catch (e) { info.textContent = 'Ошибка построения'; }
 };
 
@@ -8328,7 +8335,7 @@ function closeRecurringModalToOnce() {
 <button id="scroll-top" onclick="window.scrollTo({top:0,behavior:'smooth'})"
   style="display:none;position:fixed;right:14px;bottom:76px;z-index:200;
   width:44px;height:44px;border-radius:50%;border:none;cursor:pointer;
-  background:var(--btn);color:#fff;font-size:20px;line-height:1;
+  background:#5b8cff;color:#fff;font-size:20px;line-height:1;
   box-shadow:0 2px 10px rgba(0,0,0,0.4);">↑</button>
 <script>
 // Кнопка подъёма наверх: появляется, когда прокрутили больше экрана.
