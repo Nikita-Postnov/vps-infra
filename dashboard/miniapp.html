@@ -242,6 +242,13 @@ body {
   background: rgba(98,163,255,0.12); color: var(--link); font-size: 14px; cursor: pointer; }
 .qa-more:hover, .qa-more:active { background: rgba(98,163,255,0.22); }
 .qa-notes-sec { margin-top: 24px; border-top: 1px solid #2a2a2a; padding-top: 16px; }
+.qa-tool { background: var(--secondary); border-radius: 10px; padding: 12px; margin-bottom: 8px; }
+.qa-tool-hd { font-size: 14px; font-weight: 600; color: #eee; margin-bottom: 3px; }
+.qa-tool-desc { font-size: 11px; color: var(--hint); margin-bottom: 8px; }
+.pw-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 4px; }
+.pw-table th, .pw-table td { border: 1px solid #3a3a3a; padding: 5px 7px; text-align: left; }
+.pw-table th { background: rgba(255,255,255,0.05); font-weight: 600; }
+.pw-info { font-size: 12px; color: var(--hint); margin: 6px 0; }
 .sec-mark { display: inline-block; width: 14px; font-size: 12px; opacity: 0.6; }
 .qa-notes-hd { font-size: 15px; font-weight: 500; margin-bottom: 10px; color: #eee; }
 .qa-note { background: var(--secondary); border-radius: 10px; padding: 11px 13px; margin-bottom: 8px;
@@ -1819,6 +1826,119 @@ const _POS_TOPICS = ["\u041e\u043f\u043b\u0430\u0442\u0430 \u043f\u043e \u0447\u
 const _QA_TOPICS = ["Виды тестирования", "Уровни тестирования", "Техники тест-дизайна", "Баг-репорт", "Тест-кейсы", "Чек-листы", "Пирамида автоматизации", "API-тестирование", "CI/CD для QA", "Agile/Scrum в QA", "Метрики качества", "SDLC и STLC"];
 let _qaCurrentTopic = null;
 
+// Разбор ввода: строки вида "Имя: зн1, зн2, зн3" -> [{name, vals:[...]}]
+function _pwParse(text) {
+  var params = [];
+  String(text || '').split('\n').forEach(function (line) {
+    line = line.trim();
+    if (!line) return;
+    var ci = line.indexOf(':');
+    if (ci < 0) return;
+    var name = line.slice(0, ci).trim();
+    var vals = line.slice(ci + 1).split(',')
+      .map(function (v) { return v.trim(); })
+      .filter(function (v) { return v.length; });
+    if (name && vals.length) params.push({ name: name, vals: vals });
+  });
+  return params;
+}
+
+// Жадный pairwise со стартом от непокрытой пары: каждый тест покрывает
+// как минимум одну новую пару, поэтому uncovered строго убывает.
+function _pwGreedy(params) {
+  var n = params.length;
+  var key = function (i, vi, j, vj) { return i + ':' + vi + '|' + j + ':' + vj; };
+  var uncovered = new Set();
+  for (var i = 0; i < n; i++)
+    for (var j = i + 1; j < n; j++)
+      for (var a = 0; a < params[i].vals.length; a++)
+        for (var b = 0; b < params[j].vals.length; b++)
+          uncovered.add(key(i, a, j, b));
+
+  var tests = [];
+  var guard = 0;
+  var maxGuard = uncovered.size + 5;
+  while (uncovered.size > 0 && guard < maxGuard) {
+    guard++;
+    // 1) Берём любую ещё непокрытую пару как «зерно» теста.
+    var seed = uncovered.values().next().value;   // "i:vi|j:vj"
+    var lp = seed.split('|');
+    var s1 = lp[0].split(':'), s2 = lp[1].split(':');
+    var pi = +s1[0], vi = +s1[1], pj = +s2[0], vj = +s2[1];
+
+    var test = new Array(n).fill(-1);
+    test[pi] = vi;
+    test[pj] = vj;
+
+    // 2) Остальные параметры дожадничиваем: значение, покрывающее больше
+    //    всего непокрытых пар с уже назначенными.
+    for (var p = 0; p < n; p++) {
+      if (test[p] >= 0) continue;
+      var bestVal = 0, bestGain = -1;
+      for (var v = 0; v < params[p].vals.length; v++) {
+        var gain = 0;
+        for (var q = 0; q < n; q++) {
+          if (q === p || test[q] < 0) continue;
+          var lo = Math.min(p, q), hi = Math.max(p, q);
+          var loV = (lo === p) ? v : test[q];
+          var hiV = (hi === p) ? v : test[q];
+          if (uncovered.has(key(lo, loV, hi, hiV))) gain++;
+        }
+        if (gain > bestGain) { bestGain = gain; bestVal = v; }
+      }
+      test[p] = bestVal;
+    }
+
+    // 3) Снимаем все пары, покрытые этим тестом.
+    for (var x = 0; x < n; x++)
+      for (var y = x + 1; y < n; y++)
+        uncovered.delete(key(x, test[x], y, test[y]));
+
+    tests.push(test);
+  }
+  return tests;
+}
+
+function pwGenerate() {
+  var el = document.getElementById('pw-result');
+  if (!el) return;
+  var params = _pwParse(document.getElementById('pw-input').value);
+  if (params.length < 2) {
+    el.innerHTML = '<div class="pw-info">\u041d\u0443\u0436\u043d\u043e \u043c\u0438\u043d\u0438\u043c\u0443\u043c 2 \u043f\u0430\u0440\u0430\u043c\u0435\u0442\u0440\u0430 \u0441 \u0437\u043d\u0430\u0447\u0435\u043d\u0438\u044f\u043c\u0438.</div>';
+    return;
+  }
+  var tests = _pwGreedy(params);
+  var full = params.reduce(function (acc, p) { return acc * p.vals.length; }, 1);
+  // Таблица
+  var h = '<table class="pw-table"><thead><tr><th>#</th>';
+  params.forEach(function (p) { h += '<th>' + escHtml(p.name) + '</th>'; });
+  h += '</tr></thead><tbody>';
+  tests.forEach(function (t, idx) {
+    h += '<tr><td>' + (idx + 1) + '</td>';
+    t.forEach(function (vi, pi) { h += '<td>' + escHtml(params[pi].vals[vi]) + '</td>'; });
+    h += '</tr>';
+  });
+  h += '</tbody></table>';
+  h += '<div class="pw-info">' + tests.length + ' \u0442\u0435\u0441\u0442\u043e\u0432 \u0432\u043c\u0435\u0441\u0442\u043e ' + full + ' \u043f\u043e\u043b\u043d\u044b\u0445 \u043a\u043e\u043c\u0431\u0438\u043d\u0430\u0446\u0438\u0439.</div>';
+  h += '<button onclick="pwCopy()" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--btn);background:transparent;color:var(--btn);font-size:13px;cursor:pointer;">\u2398 \u041a\u043e\u043f\u0438\u0440\u043e\u0432\u0430\u0442\u044c (TSV)</button>';
+  el.innerHTML = h;
+  // Сохраняем TSV для копирования
+  var tsv = ['#\t' + params.map(function (p) { return p.name; }).join('\t')];
+  tests.forEach(function (t, idx) {
+    tsv.push((idx + 1) + '\t' + t.map(function (vi, pi) { return params[pi].vals[vi]; }).join('\t'));
+  });
+  el.dataset.tsv = tsv.join('\n');
+}
+
+function pwCopy() {
+  var el = document.getElementById('pw-result');
+  var tsv = el ? (el.dataset.tsv || '') : '';
+  if (!tsv) return;
+  try {
+    if (navigator.clipboard) navigator.clipboard.writeText(tsv);
+    if (typeof toast === 'function') toast('\u0421\u043a\u043e\u043f\u0438\u0440\u043e\u0432\u0430\u043d\u043e');
+  } catch (e) {}
+}
 function loadQA() {
   const el = document.getElementById('qa-list');
   if (!el) return;
@@ -1832,6 +1952,20 @@ function loadQA() {
     html += '<button class="qa-topic" data-t="' + escHtml(String(t || '')) + '" onclick="qaAsk(this.dataset.t)">' + escHtml(t) + '</button>';
   });
   html += '</div>';
+  // ── Секция инструментов тест-дизайна ──
+  html += '<div class="qa-notes-sec">' +
+    '<div class="qa-notes-hd">\ud83d\udee0 \u0418\u043d\u0441\u0442\u0440\u0443\u043c\u0435\u043d\u0442\u044b</div>' +
+    '<div class="qa-tools">' +
+      '<div class="qa-tool">' +
+        '<div class="qa-tool-hd">Pairwise (\u043f\u043e\u043f\u0430\u0440\u043d\u043e\u0435)</div>' +
+        '<div class="qa-tool-desc">\u041f\u0430\u0440\u0430\u043c\u0435\u0442\u0440\u044b \u043f\u043e\u0441\u0442\u0440\u043e\u0447\u043d\u043e: \u0438\u043c\u044f: \u0437\u043d1, \u0437\u043d2, \u0437\u043d3</div>' +
+        '<textarea id="pw-input" rows="4" placeholder="\u0411\u0440\u0430\u0443\u0437\u0435\u0440: Chrome, Firefox, Safari\n\u041e\u0421: Windows, macOS, Linux\n\u0420\u043e\u043b\u044c: admin, user, guest" ' +
+          'style="width:100%;padding:9px 12px;border-radius:8px;border:1px solid #3a3a3a;background:#1e1e1e;color:#eee;font-size:13px;font-family:monospace;box-sizing:border-box;resize:vertical;"></textarea>' +
+        '<button onclick="pwGenerate()" ' +
+          'style="width:100%;padding:9px;margin-top:6px;border-radius:8px;border:none;background:var(--btn);color:var(--btn-text);font-size:14px;cursor:pointer;">\u26a1 \u0421\u0433\u0435\u043d\u0435\u0440\u0438\u0440\u043e\u0432\u0430\u0442\u044c</button>' +
+        '<div id="pw-result" style="margin-top:10px;"></div>' +
+      '</div>' +
+    '</div></div>';
   html += '<div id="qa-article"></div>';
   html += '<div class="qa-notes-sec">' +
     '<div class="qa-notes-hd">📒 Мои заметки по QA</div>' +
