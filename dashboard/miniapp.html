@@ -1899,6 +1899,82 @@ function _pwGreedy(params) {
   return tests;
 }
 
+// Разбор "Имя: min..max" построчно. Шаг = минимальный разряд (для дробных).
+function _bvaParse(text) {
+  var rows = [];
+  String(text || '').split('\n').forEach(function (line) {
+    line = line.trim();
+    if (!line) return;
+    var ci = line.indexOf(':');
+    if (ci < 0) return;
+    var name = line.slice(0, ci).trim();
+    var rng = line.slice(ci + 1).trim();
+    var m = rng.split('..');
+    if (m.length !== 2) return;
+    var lo = parseFloat(m[0].trim().replace(',', '.'));
+    var hi = parseFloat(m[1].trim().replace(',', '.'));
+    if (isNaN(lo) || isNaN(hi) || !name) return;
+    if (lo > hi) { var t = lo; lo = hi; hi = t; }
+    // Шаг: если оба целые -> 1, иначе минимальный десятичный разряд.
+    var dec = function (s) {
+      s = String(s); var d = s.indexOf('.'); return d < 0 ? 0 : (s.length - d - 1);
+    };
+    var dp = Math.max(dec(m[0].trim().replace(',', '.')), dec(m[1].trim().replace(',', '.')));
+    var step = dp === 0 ? 1 : Math.pow(10, -dp);
+    rows.push({ name: name, lo: lo, hi: hi, step: step, dp: dp });
+  });
+  return rows;
+}
+
+function _bvaFmt(v, dp) {
+  return dp > 0 ? v.toFixed(dp) : String(Math.round(v));
+}
+
+function bvaGenerate() {
+  var el = document.getElementById('bva-result');
+  if (!el) return;
+  var rows = _bvaParse(document.getElementById('bva-input').value);
+  if (!rows.length) {
+    el.innerHTML = '<div class="pw-info">\u0424\u043e\u0440\u043c\u0430\u0442: \u0438\u043c\u044f: min..max (\u043d\u0430\u043f\u0440. \u0412\u043e\u0437\u0440\u0430\u0441\u0442: 18..60)</div>';
+    return;
+  }
+  var out = [];
+  rows.forEach(function (r) {
+    // Робастный BVA: min-1(✗), min(✓), min+1(✓), max-1(✓), max(✓), max+1(✗)
+    var s = r.step, dp = r.dp;
+    out.push({ name: r.name, val: _bvaFmt(r.lo - s, dp), ok: false, edge: '\u043d\u0438\u0436\u043d\u044f\u044f' });
+    out.push({ name: r.name, val: _bvaFmt(r.lo, dp), ok: true, edge: '\u043d\u0438\u0436\u043d\u044f\u044f' });
+    out.push({ name: r.name, val: _bvaFmt(r.lo + s, dp), ok: true, edge: '\u043d\u0438\u0436\u043d\u044f\u044f' });
+    out.push({ name: r.name, val: _bvaFmt(r.hi - s, dp), ok: true, edge: '\u0432\u0435\u0440\u0445\u043d\u044f\u044f' });
+    out.push({ name: r.name, val: _bvaFmt(r.hi, dp), ok: true, edge: '\u0432\u0435\u0440\u0445\u043d\u044f\u044f' });
+    out.push({ name: r.name, val: _bvaFmt(r.hi + s, dp), ok: false, edge: '\u0432\u0435\u0440\u0445\u043d\u044f\u044f' });
+  });
+  var h = '<table class="pw-table"><thead><tr><th>\u041f\u0430\u0440\u0430\u043c\u0435\u0442\u0440</th><th>\u0417\u043d\u0430\u0447\u0435\u043d\u0438\u0435</th><th>\u0422\u0438\u043f</th><th>\u0413\u0440\u0430\u043d\u0438\u0446\u0430</th></tr></thead><tbody>';
+  out.forEach(function (o) {
+    h += '<tr><td>' + escHtml(o.name) + '</td><td>' + escHtml(o.val) + '</td><td>'
+      + (o.ok ? '\u2713' : '\u2717') + '</td><td>' + o.edge + '</td></tr>';
+  });
+  h += '</tbody></table>';
+  h += '<div class="pw-info">' + out.length + ' \u0442\u043e\u0447\u0435\u043a \u043d\u0430 ' + rows.length + ' \u043f\u0430\u0440\u0430\u043c\u0435\u0442\u0440(\u043e\u0432).</div>';
+  h += '<button onclick="bvaCopy()" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--btn);background:transparent;color:var(--btn);font-size:13px;cursor:pointer;">\u2398 \u041a\u043e\u043f\u0438\u0440\u043e\u0432\u0430\u0442\u044c (TSV)</button>';
+  el.innerHTML = h;
+  var tsv = ['\u041f\u0430\u0440\u0430\u043c\u0435\u0442\u0440\t\u0417\u043d\u0430\u0447\u0435\u043d\u0438\u0435\t\u0422\u0438\u043f\t\u0413\u0440\u0430\u043d\u0438\u0446\u0430'];
+  out.forEach(function (o) {
+    tsv.push(o.name + '\t' + o.val + '\t' + (o.ok ? 'valid' : 'invalid') + '\t' + o.edge);
+  });
+  el.dataset.tsv = tsv.join('\n');
+}
+
+function bvaCopy() {
+  var el = document.getElementById('bva-result');
+  var tsv = el ? (el.dataset.tsv || '') : '';
+  if (!tsv) return;
+  try {
+    if (navigator.clipboard) navigator.clipboard.writeText(tsv);
+    if (typeof toast === 'function') toast('\u0421\u043a\u043e\u043f\u0438\u0440\u043e\u0432\u0430\u043d\u043e');
+  } catch (e) {}
+}
+
 function pwGenerate() {
   var el = document.getElementById('pw-result');
   if (!el) return;
@@ -1964,6 +2040,15 @@ function loadQA() {
         '<button onclick="pwGenerate()" ' +
           'style="width:100%;padding:9px;margin-top:6px;border-radius:8px;border:none;background:var(--btn);color:var(--btn-text);font-size:14px;cursor:pointer;">\u26a1 \u0421\u0433\u0435\u043d\u0435\u0440\u0438\u0440\u043e\u0432\u0430\u0442\u044c</button>' +
         '<div id="pw-result" style="margin-top:10px;"></div>' +
+      '</div>' +
+      '<div class="qa-tool">' +
+        '<div class="qa-tool-hd">BVA (\u0433\u0440\u0430\u043d\u0438\u0447\u043d\u044b\u0435 \u0437\u043d\u0430\u0447\u0435\u043d\u0438\u044f)</div>' +
+        '<div class="qa-tool-desc">\u0414\u0438\u0430\u043f\u0430\u0437\u043e\u043d\u044b \u043f\u043e\u0441\u0442\u0440\u043e\u0447\u043d\u043e: \u0438\u043c\u044f: min..max</div>' +
+        '<textarea id="bva-input" rows="3" placeholder="\u0412\u043e\u0437\u0440\u0430\u0441\u0442: 18..60\n\u0421\u0443\u043c\u043c\u0430: 1..100000" ' +
+          'style="width:100%;padding:9px 12px;border-radius:8px;border:1px solid #3a3a3a;background:#1e1e1e;color:#eee;font-size:13px;font-family:monospace;box-sizing:border-box;resize:vertical;"></textarea>' +
+        '<button onclick="bvaGenerate()" ' +
+          'style="width:100%;padding:9px;margin-top:6px;border-radius:8px;border:none;background:var(--btn);color:var(--btn-text);font-size:14px;cursor:pointer;">\u26a1 \u0421\u0433\u0435\u043d\u0435\u0440\u0438\u0440\u043e\u0432\u0430\u0442\u044c</button>' +
+        '<div id="bva-result" style="margin-top:10px;"></div>' +
       '</div>' +
     '</div></div>';
   html += '<div id="qa-article"></div>';
