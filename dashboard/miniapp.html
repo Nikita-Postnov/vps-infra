@@ -288,8 +288,8 @@ body {
 .tm-q { flex: 1; padding: 5px 0; border-radius: 8px; font-size: 12px; cursor: pointer;
   background: var(--secondary); color: var(--hint); border: 1px solid rgba(255,255,255,0.12); }
 .tm-timer .tm-clock { color: #ffb74d; }
-.tm-ring { animation: tmring 0.7s ease-in-out 6; }
-@keyframes tmring { 0%,100% { opacity: 1 } 50% { opacity: 0.35 } }
+.tm-ring { animation: tmring 0.6s ease-in-out 8; border-radius: 8px; }
+@keyframes tmring { 0%,100% { background: transparent } 50% { background: rgba(230,80,60,0.55) } }
 .tm-name { flex: 1; min-width: 0; font-size: 13px; color: var(--hint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tm-btn { border: none; border-radius: 8px; background: var(--btn); color: var(--btn-text); font-size: 16px; padding: 8px 14px; cursor: pointer; }
 .tm-btn.stop { background: #b3453d; color: #fff; }
@@ -4248,21 +4248,30 @@ function _tmBeep() {
     var AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     var ac = new AC();
-    [0, 0.28, 0.56].forEach(function (off) {
+    // Шесть гудков «сиреной» (880<->1320), громче и дольше прежнего —
+    // короткий тихий бип легко пропустить.
+    var freqs = [880, 1320, 880, 1320, 880, 1320];
+    freqs.forEach(function (fr, i) {
+      var off = i * 0.34;
       var o = ac.createOscillator(), g = ac.createGain();
-      o.type = 'sine';
-      o.frequency.value = 880;
+      o.type = 'square';
+      o.frequency.value = fr;
       g.gain.setValueAtTime(0.0001, ac.currentTime + off);
-      g.gain.exponentialRampToValueAtTime(0.25, ac.currentTime + off + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + off + 0.22);
+      g.gain.exponentialRampToValueAtTime(0.4, ac.currentTime + off + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + off + 0.30);
       o.connect(g); g.connect(ac.destination);
-      o.start(ac.currentTime + off); o.stop(ac.currentTime + off + 0.24);
+      o.start(ac.currentTime + off); o.stop(ac.currentTime + off + 0.32);
     });
   } catch (e) {}
   try {
-    if (window.Telegram && Telegram.WebApp && Telegram.WebApp.HapticFeedback)
-      Telegram.WebApp.HapticFeedback.notificationOccurred('success');
-    else if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+    var _hf = window.Telegram && Telegram.WebApp && Telegram.WebApp.HapticFeedback;
+    if (_hf) {
+      _hf.notificationOccurred('warning');
+      setTimeout(function () { try { _hf.impactOccurred('heavy'); } catch (e) {} }, 350);
+      setTimeout(function () { try { _hf.impactOccurred('heavy'); } catch (e) {} }, 700);
+    } else if (navigator.vibrate) {
+      navigator.vibrate([300, 150, 300, 150, 300]);
+    }
   } catch (e) {}
 }
 function _tmPaint() {
@@ -4493,7 +4502,19 @@ setInterval(function () {
       _tmBeep();
       var row = document.querySelector('.tm-timer');
       if (row) row.classList.add('tm-ring');
-      toast('\u23f0 \u0412\u0440\u0435\u043c\u044f \u0432\u044b\u0448\u043b\u043e: ' + (_tmTimer.label || ''));
+      var _lbl = _tmTimer.label || '';
+      toast('\u23f0 \u0412\u0440\u0435\u043c\u044f \u0432\u044b\u0448\u043b\u043e: ' + _lbl);
+      // Нативная модалка Telegram — гарантированно заметна (требует тапа ОК).
+      try {
+        var _tg = window.Telegram && Telegram.WebApp;
+        if (_tg && _tg.showPopup) {
+          _tg.showPopup({
+            title: '\u23f0 \u0412\u0440\u0435\u043c\u044f \u0432\u044b\u0448\u043b\u043e',
+            message: (_lbl || '\u0422\u0430\u0439\u043c\u0435\u0440 \u0437\u0430\u0432\u0435\u0440\u0448\u0451\u043d'),
+            buttons: [{ type: 'ok' }]
+          });
+        }
+      } catch (e) {}
       setTimeout(function () { _tmTimer = null; _tmPaint(); }, 8000);
     }
   }
