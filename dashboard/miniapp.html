@@ -3466,10 +3466,54 @@ async function vaultRekeyRun() {
   }
 }
 
+// Последний рубеж экспорта: показываем текст в модалке для ручного
+// копирования — когда ни share, ни download на устройстве не сработали.
+function _vaultExportFallback(text, name) {
+  try {
+    var ov = document.createElement('div');
+    ov.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,0.85);'
+      + 'display:flex;flex-direction:column;padding:16px;box-sizing:border-box;';
+    var hint = document.createElement('div');
+    hint.style.cssText = 'color:#eee;font-size:13px;margin-bottom:8px;';
+    hint.textContent = 'Скопируй текст и сохрани вручную (' + name + '):';
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.readOnly = true;
+    ta.style.cssText = 'flex:1;width:100%;box-sizing:border-box;background:#1e1e1e;'
+      + 'color:#eee;border:1px solid #3a3a3a;border-radius:8px;padding:10px;'
+      + 'font-size:13px;font-family:monospace;';
+    var row = document.createElement('div');
+    row.style.cssText = 'display:flex;gap:8px;margin-top:8px;';
+    var copy = document.createElement('button');
+    copy.textContent = 'Копировать';
+    copy.style.cssText = 'flex:1;padding:10px;border:none;border-radius:8px;'
+      + 'background:var(--btn);color:var(--btn-text);font-size:14px;cursor:pointer;';
+    copy.onclick = function () {
+      try {
+        if (navigator.clipboard) navigator.clipboard.writeText(text);
+        else { ta.select(); document.execCommand('copy'); }
+        toast('Скопировано — сохрани и удали');
+      } catch (e) { ta.select(); }
+    };
+    var close = document.createElement('button');
+    close.textContent = 'Закрыть';
+    close.style.cssText = 'flex:1;padding:10px;border:1px solid #3a3a3a;border-radius:8px;'
+      + 'background:transparent;color:#eee;font-size:14px;cursor:pointer;';
+    close.onclick = function () { document.body.removeChild(ov); };
+    row.appendChild(copy); row.appendChild(close);
+    ov.appendChild(hint); ov.appendChild(ta); ov.appendChild(row);
+    document.body.appendChild(ov);
+  } catch (e) { toast('Не удалось экспортировать'); }
+}
 window.vaultExportTxt = async function () {
   if (!_vaultKey) { toast('Сначала разблокируй'); return; }
-  if (!_vaultItems.length) { toast('Нечего экспортировать'); return; }
-  if (!confirm('Файл будет содержать пароли ОТКРЫТЫМ текстом.\n'
+  var _exp = _vaultItems.filter(function (x) { return x.fav; });
+  if (!_exp.length) {
+    toast('\u2b50 \u041e\u0442\u043c\u0435\u0442\u044c \u0437\u0432\u0451\u0437\u0434\u043e\u0447\u043a\u043e\u0439, \u0447\u0442\u043e \u044d\u043a\u0441\u043f\u043e\u0440\u0442\u0438\u0440\u043e\u0432\u0430\u0442\u044c');
+    return;
+  }
+  if (!confirm('\u042d\u043a\u0441\u043f\u043e\u0440\u0442 \u0438\u0437\u0431\u0440\u0430\u043d\u043d\u044b\u0445: ' + _exp.length + ' \u0437\u0430\u043f.\n'
+             + 'Файл будет содержать пароли ОТКРЫТЫМ текстом.\n'
              + 'После использования удали его с устройства.\n\nПродолжить?')) return;
   var lines = [];
   var d = new Date();
@@ -3479,8 +3523,8 @@ window.vaultExportTxt = async function () {
   lines.push('ВНИМАНИЕ: открытый текст. Удали файл после использования.');
   lines.push('');
   var failed = 0;
-  for (var i = 0; i < _vaultItems.length; i++) {
-    var it = _vaultItems[i];
+  for (var i = 0; i < _exp.length; i++) {
+    var it = _exp[i];
     var plain = '';
     try {
       plain = await _vaultDecrypt(_vaultKey, _b64ToBytes(it.nonce), _b64ToBytes(it.blob));
@@ -3494,35 +3538,39 @@ window.vaultExportTxt = async function () {
     });
     lines.push('');
   }
-  lines.push('Всего записей: ' + _vaultItems.length
+  lines.push('Всего записей: ' + _exp.length
              + (failed ? (' · не расшифровано: ' + failed) : ''));
   var name = 'passwords_' + stamp + '.txt';
   var text = lines.join('\n');
   try {
     var blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
     var _pl = (tg && tg.platform) ? String(tg.platform).toLowerCase() : '';
-    if ((_pl === 'android' || _pl === 'ios') && tg && typeof tg.downloadFile === 'function') {
-      // На мобиле blob-ссылку WebView не скачает — отдаём через Telegram.
-      var rd = new FileReader();
-      rd.onload = function () {
-        try { tg.downloadFile({ url: rd.result, file_name: name }); }
-        catch (e) { toast('Не удалось скачать'); }
-      };
-      // tg.downloadFile НЕ принимает data-URL — нужен внешний https-адрес.
-      // Файл уже в памяти устройства, поэтому сохраняем локально через
-      // системное меню: данные никуда не уходят.
+    var _mobile = (_pl === 'android' || _pl === 'ios');
+    // 1) Мобилка: системное меню «Поделиться» с File. Данные уже в памяти
+    //    устройства — в сеть НЕ уходят. tg.downloadFile здесь НЕ годится:
+    //    он принимает только внешний https-адрес, а не data/blob-URL.
+    if (_mobile) {
       try {
         var _f = new File([blob], name, { type: 'text/plain' });
-        if (navigator.canShare && navigator.canShare({ files: [_f] })) {
+        if (navigator.canShare && navigator.canShare({ files: [_f] }) && navigator.share) {
           navigator.share({ files: [_f], title: name })
             .then(function () { toast('Сохрани файл и удали после использования'); })
             .catch(function () {});
           return;
         }
+        if (navigator.share) {
+          // Фолбэк: share без files (не все WebView разрешают files) —
+          // отдаём текст, пользователь сохранит в заметку/файл.
+          navigator.share({ title: name, text: text })
+            .then(function () { toast('Сохрани и удали после использования'); })
+            .catch(function () { _vaultExportFallback(text, name); });
+          return;
+        }
       } catch (e) {}
-      rd.readAsDataURL(blob);
+      _vaultExportFallback(text, name);
       return;
     }
+    // 2) Десктоп: обычная blob-ссылка + <a download> — работает в браузере.
     var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
     a.href = url; a.download = name;
