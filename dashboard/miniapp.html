@@ -1975,6 +1975,117 @@ function bvaCopy() {
   } catch (e) {}
 }
 
+// Показ/скрытие полей границ в зависимости от типа поля.
+function ecOnType() {
+  var t = document.getElementById('ec-type').value;
+  var nf = document.getElementById('ec-num-fields');
+  var sf = document.getElementById('ec-str-fields');
+  if (nf) nf.style.display = (t === 'number') ? 'flex' : 'none';
+  if (sf) sf.style.display = (t === 'string') ? 'flex' : 'none';
+}
+
+// Возвращает массив классов [{cls, ok, ex}] для выбранного типа.
+function _ecClasses(t) {
+  if (t === 'email') {
+    return [
+      { cls: '\u041a\u043e\u0440\u0440\u0435\u043a\u0442\u043d\u044b\u0439 email', ok: true, ex: 'user@example.com' },
+      { cls: '\u0411\u0435\u0437 @', ok: false, ex: 'userexample.com' },
+      { cls: '\u0411\u0435\u0437 \u0434\u043e\u043c\u0435\u043d\u0430', ok: false, ex: 'user@' },
+      { cls: '\u0411\u0435\u0437 \u0438\u043c\u0435\u043d\u0438', ok: false, ex: '@example.com' },
+      { cls: '\u0414\u0432\u043e\u0439\u043d\u043e\u0439 @', ok: false, ex: 'user@@example.com' },
+      { cls: '\u041f\u0440\u043e\u0431\u0435\u043b \u0432\u043d\u0443\u0442\u0440\u0438', ok: false, ex: 'us er@example.com' },
+      { cls: '\u041f\u0443\u0441\u0442\u043e', ok: false, ex: '(\u043f\u0443\u0441\u0442\u043e)' }
+    ];
+  }
+  if (t === 'phone') {
+    return [
+      { cls: '\u041a\u043e\u0440\u0440\u0435\u043a\u0442\u043d\u044b\u0439 \u0442\u0435\u043b\u0435\u0444\u043e\u043d', ok: true, ex: '+79991234567' },
+      { cls: '\u0411\u0443\u043a\u0432\u044b', ok: false, ex: '+7999abc4567' },
+      { cls: '\u041c\u0430\u043b\u043e \u0446\u0438\u0444\u0440', ok: false, ex: '+7999123' },
+      { cls: '\u041c\u043d\u043e\u0433\u043e \u0446\u0438\u0444\u0440', ok: false, ex: '+799912345678901' },
+      { cls: '\u0421\u043f\u0435\u0446\u0441\u0438\u043c\u0432\u043e\u043b\u044b', ok: false, ex: '+7(999)123-45-67#' },
+      { cls: '\u041f\u0443\u0441\u0442\u043e', ok: false, ex: '(\u043f\u0443\u0441\u0442\u043e)' }
+    ];
+  }
+  if (t === 'date') {
+    return [
+      { cls: '\u041a\u043e\u0440\u0440\u0435\u043a\u0442\u043d\u0430\u044f \u0434\u0430\u0442\u0430', ok: true, ex: '15.03.2024' },
+      { cls: '\u041d\u0435\u0432\u0435\u0440\u043d\u044b\u0439 \u0444\u043e\u0440\u043c\u0430\u0442', ok: false, ex: '2024-03-15' },
+      { cls: '\u041d\u0435\u0441\u0443\u0449\u0435\u0441\u0442\u0432\u0443\u044e\u0449\u0430\u044f', ok: false, ex: '32.13.2024' },
+      { cls: '\u0411\u0443\u043a\u0432\u044b', ok: false, ex: 'aa.bb.cccc' },
+      { cls: '\u041f\u0443\u0441\u0442\u043e', ok: false, ex: '(\u043f\u0443\u0441\u0442\u043e)' }
+    ];
+  }
+  if (t === 'number') {
+    var mn = document.getElementById('ec-min').value;
+    var mx = document.getElementById('ec-max').value;
+    var lo = mn === '' ? 1 : parseFloat(mn);
+    var hi = mx === '' ? 100 : parseFloat(mx);
+    if (isNaN(lo)) lo = 1;
+    if (isNaN(hi)) hi = 100;
+    var mid = Math.round((lo + hi) / 2);
+    return [
+      { cls: '\u0412 \u0434\u0438\u0430\u043f\u0430\u0437\u043e\u043d\u0435', ok: true, ex: String(mid) },
+      { cls: '\u041c\u0438\u043d\u0438\u043c\u0443\u043c', ok: true, ex: String(lo) },
+      { cls: '\u041c\u0430\u043a\u0441\u0438\u043c\u0443\u043c', ok: true, ex: String(hi) },
+      { cls: '\u041d\u0438\u0436\u0435 min', ok: false, ex: String(lo - 1) },
+      { cls: '\u0412\u044b\u0448\u0435 max', ok: false, ex: String(hi + 1) },
+      { cls: '\u041d\u0435 \u0447\u0438\u0441\u043b\u043e', ok: false, ex: 'abc' },
+      { cls: '\u041f\u0443\u0441\u0442\u043e', ok: false, ex: '(\u043f\u0443\u0441\u0442\u043e)' }
+    ];
+  }
+  if (t === 'string') {
+    var mnl = document.getElementById('ec-minlen').value;
+    var mxl = document.getElementById('ec-maxlen').value;
+    var lol = mnl === '' ? 1 : parseInt(mnl, 10);
+    var hil = mxl === '' ? 20 : parseInt(mxl, 10);
+    if (isNaN(lol) || lol < 0) lol = 1;
+    if (isNaN(hil) || hil < lol) hil = lol + 19;
+    var midl = Math.round((lol + hil) / 2);
+    var rep = function (n) { return n > 0 ? 'x'.repeat(n) : ''; };
+    return [
+      { cls: '\u0412 \u043f\u0440\u0435\u0434\u0435\u043b\u0430\u0445 (' + midl + ')', ok: true, ex: rep(midl) },
+      { cls: '\u041c\u0438\u043d \u0434\u043b\u0438\u043d\u0430 (' + lol + ')', ok: true, ex: rep(lol) },
+      { cls: '\u041c\u0430\u043a\u0441 \u0434\u043b\u0438\u043d\u0430 (' + hil + ')', ok: true, ex: rep(hil) },
+      { cls: '\u041a\u043e\u0440\u043e\u0447\u0435 min (' + (lol - 1) + ')', ok: false, ex: rep(lol - 1) || '(\u043f\u0443\u0441\u0442\u043e)' },
+      { cls: '\u0414\u043b\u0438\u043d\u043d\u0435\u0435 max (' + (hil + 1) + ')', ok: false, ex: rep(hil + 1) },
+      { cls: '\u0422\u043e\u043b\u044c\u043a\u043e \u043f\u0440\u043e\u0431\u0435\u043b\u044b', ok: false, ex: '   ' },
+      { cls: '\u041f\u0443\u0441\u0442\u043e', ok: false, ex: '(\u043f\u0443\u0441\u0442\u043e)' }
+    ];
+  }
+  return [];
+}
+
+function ecGenerate() {
+  var el = document.getElementById('ec-result');
+  if (!el) return;
+  var t = document.getElementById('ec-type').value;
+  var cls = _ecClasses(t);
+  if (!cls.length) { el.innerHTML = ''; return; }
+  var h = '<table class="pw-table"><thead><tr><th>\u041a\u043b\u0430\u0441\u0441</th><th>\u0422\u0438\u043f</th><th>\u041f\u0440\u0438\u043c\u0435\u0440</th></tr></thead><tbody>';
+  cls.forEach(function (c) {
+    h += '<tr><td>' + escHtml(c.cls) + '</td><td>' + (c.ok ? '\u2713' : '\u2717') + '</td><td>' + escHtml(c.ex) + '</td></tr>';
+  });
+  h += '</tbody></table>';
+  var vc = cls.filter(function (c) { return c.ok; }).length;
+  h += '<div class="pw-info">' + vc + ' \u0432\u0430\u043b\u0438\u0434\u043d\u044b\u0445, ' + (cls.length - vc) + ' \u043d\u0435\u0432\u0430\u043b\u0438\u0434\u043d\u044b\u0445.</div>';
+  h += '<button onclick="ecCopy()" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--btn);background:transparent;color:var(--btn);font-size:13px;cursor:pointer;">\u2398 \u041a\u043e\u043f\u0438\u0440\u043e\u0432\u0430\u0442\u044c (TSV)</button>';
+  el.innerHTML = h;
+  var tsv = ['\u041a\u043b\u0430\u0441\u0441\t\u0422\u0438\u043f\t\u041f\u0440\u0438\u043c\u0435\u0440'];
+  cls.forEach(function (c) { tsv.push(c.cls + '\t' + (c.ok ? 'valid' : 'invalid') + '\t' + c.ex); });
+  el.dataset.tsv = tsv.join('\n');
+}
+
+function ecCopy() {
+  var el = document.getElementById('ec-result');
+  var tsv = el ? (el.dataset.tsv || '') : '';
+  if (!tsv) return;
+  try {
+    if (navigator.clipboard) navigator.clipboard.writeText(tsv);
+    if (typeof toast === 'function') toast('\u0421\u043a\u043e\u043f\u0438\u0440\u043e\u0432\u0430\u043d\u043e');
+  } catch (e) {}
+}
+
 function pwGenerate() {
   var el = document.getElementById('pw-result');
   if (!el) return;
@@ -2049,6 +2160,29 @@ function loadQA() {
         '<button onclick="bvaGenerate()" ' +
           'style="width:100%;padding:9px;margin-top:6px;border-radius:8px;border:none;background:var(--btn);color:var(--btn-text);font-size:14px;cursor:pointer;">\u26a1 \u0421\u0433\u0435\u043d\u0435\u0440\u0438\u0440\u043e\u0432\u0430\u0442\u044c</button>' +
         '<div id="bva-result" style="margin-top:10px;"></div>' +
+      '</div>' +
+      '<div class="qa-tool">' +
+        '<div class="qa-tool-hd">\u041a\u043b\u0430\u0441\u0441\u044b \u044d\u043a\u0432\u0438\u0432\u0430\u043b\u0435\u043d\u0442\u043d\u043e\u0441\u0442\u0438</div>' +
+        '<div class="qa-tool-desc">\u0422\u0438\u043f \u043f\u043e\u043b\u044f \u2192 \u0432\u0430\u043b\u0438\u0434\u043d\u044b\u0435/\u043d\u0435\u0432\u0430\u043b\u0438\u0434\u043d\u044b\u0435 \u043a\u043b\u0430\u0441\u0441\u044b</div>' +
+        '<select id="ec-type" onchange="ecOnType()" ' +
+          'style="width:100%;padding:9px 12px;border-radius:8px;border:1px solid #3a3a3a;background:#1e1e1e;color:#eee;font-size:14px;box-sizing:border-box;margin-bottom:6px;">' +
+          '<option value="email">Email</option>' +
+          '<option value="phone">\u0422\u0435\u043b\u0435\u0444\u043e\u043d \u0420\u0424</option>' +
+          '<option value="number">\u0427\u0438\u0441\u043b\u043e</option>' +
+          '<option value="string">\u0421\u0442\u0440\u043e\u043a\u0430</option>' +
+          '<option value="date">\u0414\u0430\u0442\u0430</option>' +
+        '</select>' +
+        '<div id="ec-num-fields" style="display:none;gap:6px;margin-bottom:6px;">' +
+          '<input id="ec-min" type="number" placeholder="min" style="width:50%;padding:8px;border-radius:8px;border:1px solid #3a3a3a;background:#1e1e1e;color:#eee;font-size:13px;box-sizing:border-box;">' +
+          '<input id="ec-max" type="number" placeholder="max" style="width:50%;padding:8px;border-radius:8px;border:1px solid #3a3a3a;background:#1e1e1e;color:#eee;font-size:13px;box-sizing:border-box;">' +
+        '</div>' +
+        '<div id="ec-str-fields" style="display:none;gap:6px;margin-bottom:6px;">' +
+          '<input id="ec-minlen" type="number" placeholder="min \u0434\u043b\u0438\u043d\u0430" style="width:50%;padding:8px;border-radius:8px;border:1px solid #3a3a3a;background:#1e1e1e;color:#eee;font-size:13px;box-sizing:border-box;">' +
+          '<input id="ec-maxlen" type="number" placeholder="max \u0434\u043b\u0438\u043d\u0430" style="width:50%;padding:8px;border-radius:8px;border:1px solid #3a3a3a;background:#1e1e1e;color:#eee;font-size:13px;box-sizing:border-box;">' +
+        '</div>' +
+        '<button onclick="ecGenerate()" ' +
+          'style="width:100%;padding:9px;border-radius:8px;border:none;background:var(--btn);color:var(--btn-text);font-size:14px;cursor:pointer;">\u26a1 \u0421\u0433\u0435\u043d\u0435\u0440\u0438\u0440\u043e\u0432\u0430\u0442\u044c</button>' +
+        '<div id="ec-result" style="margin-top:10px;"></div>' +
       '</div>' +
     '</div></div>';
   html += '<div id="qa-article"></div>';
