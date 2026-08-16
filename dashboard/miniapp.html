@@ -2178,6 +2178,73 @@ function tdCopyOne(idx) {
   } catch (e) {}
 }
 
+// Таблица решений: условия -> все 2^N комбинаций Да/Нет.
+function dtGenerate() {
+  var el = document.getElementById('dt-result');
+  if (!el) return;
+  var conds = String(document.getElementById('dt-input').value || '')
+    .split('\n').map(function (s) { return s.trim(); })
+    .filter(function (s) { return s.length; });
+  if (conds.length < 1) {
+    el.innerHTML = '<div class="pw-info">\u0412\u0432\u0435\u0434\u0438 \u0445\u043e\u0442\u044f \u0431\u044b 1 \u0443\u0441\u043b\u043e\u0432\u0438\u0435 (\u043f\u043e \u0441\u0442\u0440\u043e\u043a\u0435).</div>';
+    return;
+  }
+  if (conds.length > 6) {
+    el.innerHTML = '<div class="pw-info">\u0421\u043b\u0438\u0448\u043a\u043e\u043c \u043c\u043d\u043e\u0433\u043e \u0443\u0441\u043b\u043e\u0432\u0438\u0439 (' + conds.length + ' \u2192 ' + Math.pow(2, conds.length) + ' \u043a\u043e\u043b\u043e\u043d\u043e\u043a). \u041c\u0430\u043a\u0441\u0438\u043c\u0443\u043c 6.</div>';
+    return;
+  }
+  var n = conds.length;
+  var cols = Math.pow(2, n);
+  var YES = '\u0414\u0430', NO = '\u041d\u0435\u0442';
+  // Заголовок: номера правил.
+  var h = '<table class="pw-table"><thead><tr><th>\u0423\u0441\u043b\u043e\u0432\u0438\u0435</th>';
+  for (var c = 0; c < cols; c++) h += '<th>' + (c + 1) + '</th>';
+  h += '</tr></thead><tbody>';
+  // Строки условий: бит j значения c (старший бит = первое условие).
+  for (var i = 0; i < n; i++) {
+    h += '<tr><td style="text-align:left;">' + escHtml(conds[i]) + '</td>';
+    for (var cc = 0; cc < cols; cc++) {
+      var bit = (cc >> (n - 1 - i)) & 1;
+      h += '<td>' + (bit ? YES : NO) + '</td>';
+    }
+    h += '</tr>';
+  }
+  // Строка «Действие» — пустая, под ручное заполнение.
+  h += '<tr><td style="text-align:left;font-weight:600;">\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u0435</td>';
+  for (var k = 0; k < cols; k++) h += '<td style="color:var(--hint);">?</td>';
+  h += '</tr></tbody></table>';
+  h += '<div class="pw-info">' + n + ' \u0443\u0441\u043b\u043e\u0432\u0438\u0439 \u2192 ' + cols + ' \u043f\u0440\u0430\u0432\u0438\u043b. \u0417\u0430\u043f\u043e\u043b\u043d\u0438 \u0441\u0442\u0440\u043e\u043a\u0443 \xab\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u0435\xbb.</div>';
+  h += '<button onclick="dtCopy()" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--btn);background:transparent;color:var(--btn);font-size:13px;cursor:pointer;">\u2398 \u041a\u043e\u043f\u0438\u0440\u043e\u0432\u0430\u0442\u044c (TSV)</button>';
+  el.innerHTML = h;
+  // TSV
+  var tsv = [];
+  var hdr = ['\u0423\u0441\u043b\u043e\u0432\u0438\u0435'];
+  for (var t = 0; t < cols; t++) hdr.push(String(t + 1));
+  tsv.push(hdr.join('\t'));
+  for (var ri = 0; ri < n; ri++) {
+    var row = [conds[ri]];
+    for (var rc = 0; rc < cols; rc++) {
+      var b = (rc >> (n - 1 - ri)) & 1;
+      row.push(b ? YES : NO);
+    }
+    tsv.push(row.join('\t'));
+  }
+  var act = ['\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u0435'];
+  for (var a = 0; a < cols; a++) act.push('?');
+  tsv.push(act.join('\t'));
+  el.dataset.tsv = tsv.join('\n');
+}
+
+function dtCopy() {
+  var el = document.getElementById('dt-result');
+  var tsv = el ? (el.dataset.tsv || '') : '';
+  if (!tsv) return;
+  try {
+    if (navigator.clipboard) navigator.clipboard.writeText(tsv);
+    if (typeof toast === 'function') toast('\u0421\u043a\u043e\u043f\u0438\u0440\u043e\u0432\u0430\u043d\u043e');
+  } catch (e) {}
+}
+
 function pwGenerate() {
   var el = document.getElementById('pw-result');
   if (!el) return;
@@ -2290,6 +2357,15 @@ function loadQA() {
         '<button onclick="tdShow()" ' +
           'style="width:100%;padding:9px;border-radius:8px;border:none;background:var(--btn);color:var(--btn-text);font-size:14px;cursor:pointer;">\u26a1 \u041f\u043e\u043a\u0430\u0437\u0430\u0442\u044c</button>' +
         '<div id="td-result" style="margin-top:10px;"></div>' +
+      '</div>' +
+      '<div class="qa-tool">' +
+        '<div class="qa-tool-hd">\u0422\u0430\u0431\u043b\u0438\u0446\u0430 \u0440\u0435\u0448\u0435\u043d\u0438\u0439</div>' +
+        '<div class="qa-tool-desc">\u0423\u0441\u043b\u043e\u0432\u0438\u044f \u043f\u043e\u0441\u0442\u0440\u043e\u0447\u043d\u043e \u2192 \u0432\u0441\u0435 \u043a\u043e\u043c\u0431\u0438\u043d\u0430\u0446\u0438\u0438 \u0414\u0430/\u041d\u0435\u0442</div>' +
+        '<textarea id="dt-input" rows="3" placeholder="\u0410\u0432\u0442\u043e\u0440\u0438\u0437\u043e\u0432\u0430\u043d\n\u0415\u0441\u0442\u044c \u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0430\n\u041e\u043f\u043b\u0430\u0447\u0435\u043d\u043e" ' +
+          'style="width:100%;padding:9px 12px;border-radius:8px;border:1px solid #3a3a3a;background:#1e1e1e;color:#eee;font-size:13px;font-family:monospace;box-sizing:border-box;resize:vertical;"></textarea>' +
+        '<button onclick="dtGenerate()" ' +
+          'style="width:100%;padding:9px;margin-top:6px;border-radius:8px;border:none;background:var(--btn);color:var(--btn-text);font-size:14px;cursor:pointer;">\u26a1 \u041f\u043e\u0441\u0442\u0440\u043e\u0438\u0442\u044c</button>' +
+        '<div id="dt-result" style="margin-top:10px;overflow-x:auto;"></div>' +
       '</div>' +
     '</div></div>';
   html += '<div id="qa-article"></div>';
