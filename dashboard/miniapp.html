@@ -3486,6 +3486,18 @@ window.vaultExportTxt = async function () {
         try { tg.downloadFile({ url: rd.result, file_name: name }); }
         catch (e) { toast('Не удалось скачать'); }
       };
+      // tg.downloadFile НЕ принимает data-URL — нужен внешний https-адрес.
+      // Файл уже в памяти устройства, поэтому сохраняем локально через
+      // системное меню: данные никуда не уходят.
+      try {
+        var _f = new File([blob], name, { type: 'text/plain' });
+        if (navigator.canShare && navigator.canShare({ files: [_f] })) {
+          navigator.share({ files: [_f], title: name })
+            .then(function () { toast('Сохрани файл и удали после использования'); })
+            .catch(function () {});
+          return;
+        }
+      } catch (e) {}
       rd.readAsDataURL(blob);
       return;
     }
