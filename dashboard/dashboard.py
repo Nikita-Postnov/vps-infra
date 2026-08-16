@@ -2956,6 +2956,27 @@ async def api_checks_sub_toggle(body: dict):
     return {"ok": False, "error": "not found"}
 
 
+@app.post("/api/checks/sub_edit")
+async def api_checks_sub_edit(body: dict):
+    """Изменить текст подпункта."""
+    name = (body.get("name") or "").strip()
+    idx = body.get("idx")
+    sidx = body.get("sidx")
+    text = (body.get("text") or "").strip()
+    if not text:
+        return {"ok": False, "error": "empty text"}
+    d, u = _read_checks()
+    items = u.get(name)
+    if isinstance(items, list) and isinstance(idx, int) and 0 <= idx < len(items):
+        it = items[idx]
+        subs = it.get("s")
+        if isinstance(subs, list) and isinstance(sidx, int) and 0 <= sidx < len(subs):
+            subs[sidx]["t"] = text
+            _write_checks(d, u)
+            return {"ok": True}
+    return {"ok": False, "error": "not found"}
+
+
 @app.post("/api/checks/sub_delete")
 async def api_checks_sub_delete(body: dict):
     """Удалить подпункт."""
