@@ -4145,15 +4145,29 @@ var _tmSec = 0;
 var _tmTimer = null;   // {label, end, remId}
 var _tmDone = false;
 window.tmSetMode = function (m) { _tmMode = m; _tmPaint(); };
-window.tmQuick = function (m) {
-  _tmMin = m;
-  _tmSec = 0;
+window.tmQuick = function (totalSec) {
+  // Принимает СЕКУНДЫ: пресеты на Тренировке короткие (30с, 1м30).
+  _tmMin = Math.floor(totalSec / 60);
+  _tmSec = totalSec % 60;
   var f = document.getElementById('tm-min');
-  if (f) f.value = m;
+  if (f) f.value = _tmMin;
   var fs = document.getElementById('tm-sec');
-  if (fs) fs.value = 0;
+  if (fs) fs.value = _tmSec;
   tmTimerStart();
 };
+function _tmPresets() {
+  // На Тренировке — отдых между подходами, на «Сегодня» — рабочие интервалы.
+  var host = (typeof _tmHost === 'function') ? _tmHost() : null;
+  if (host && host.id === 'checks-list') {
+    return [30, 45, 60, 90, 120, 180];
+  }
+  return [300, 600, 900, 1500, 3600];
+}
+function _tmPresetLabel(sec) {
+  if (sec < 60) return sec + '\u0441';
+  var m = Math.floor(sec / 60), r = sec % 60;
+  return r ? (m + '\u043c' + r) : (m + '\u043c');
+}
 function _tmLocalStr(ts) {
   var d = new Date(ts * 1000);
   var p = function (n) { return n < 10 ? '0' + n : '' + n; };
@@ -4263,8 +4277,9 @@ function _tmPaint() {
       + '<button class="tm-btn" onclick="' + (isT ? 'tmTimerStart()' : 'tmStart()') + '">\u25b6</button></div>';
     if (isT) {
       h += '<div class="tm-quick">'
-        + [5, 10, 15, 25, 60].map(function (m) {
-            return '<button class="tm-q" onclick="tmQuick(' + m + ')">' + m + '\u043c</button>';
+        + _tmPresets().map(function (sec) {
+            return '<button class="tm-q" onclick="tmQuick(' + sec + ')">'
+              + _tmPresetLabel(sec) + '</button>';
           }).join('')
         + '</div>';
     }
