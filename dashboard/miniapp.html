@@ -1407,6 +1407,7 @@ async function loadChecks() {
           '<div class="todo-item ' + (sb.d ? 'done' : '') + '" id="sub-' + li + '-' + ii + '-' + si + '" style="display:flex;align-items:center;gap:8px;padding:2px 0 2px 26px;">'
           + '<div class="check ' + (sb.d ? 'done' : '') + '" onclick="toggleSubCheck(' + li + ',' + ii + ',' + si + ')"></div>'
           + '<div class="text" style="flex:1;font-size:13px;">' + escHtml(sb.t || '') + '</div>'
+          + '<button class="icon-btn" title="Изменить" onclick="editSubCheck(' + li + ',' + ii + ',' + si + ')">' + _icon('edit') + '</button>'
           + '<button class="icon-btn del" title="Удалить" onclick="delSubCheck(' + li + ',' + ii + ',' + si + ')">' + _icon('trash') + '</button>'
           + '</div>').join('');
         const subAdd = '</div><div style="display:flex;gap:6px;margin:2px 0 6px 26px;">'
@@ -1520,6 +1521,50 @@ function _chkRefreshCounts(li, ii){
     if (hdr) hdr.textContent = done + '/' + total;
   } catch (e) {}
 }
+window.editSubCheck = function (li, ii, si) {
+  // Правка ВСТРОЕННАЯ: prompt() в Telegram WebView ломает фокус.
+  var row = document.getElementById('sub-' + li + '-' + ii + '-' + si);
+  if (!row) return;
+  var txt = row.querySelector('.text');
+  if (!txt || row.dataset.editing) return;
+  row.dataset.editing = '1';
+  var old = txt.textContent;
+  var inp = document.createElement('input');
+  inp.value = old;
+  inp.style.cssText = 'flex:1;font-size:13px;padding:2px 6px;border-radius:6px;'
+    + 'border:1px solid var(--border);background:var(--bg);color:var(--text);';
+  txt.replaceWith(inp);
+  inp.focus();
+  inp.setSelectionRange(inp.value.length, inp.value.length);
+  var done = false;
+  function finish(save) {
+    if (done) return;
+    done = true;
+    var val = (inp.value || '').trim();
+    var span = document.createElement('div');
+    span.className = 'text';
+    span.style.cssText = 'flex:1;font-size:13px;';
+    span.textContent = (save && val) ? val : old;
+    inp.replaceWith(span);
+    delete row.dataset.editing;
+    if (save && val && val !== old) {
+      var lists = window._checksCache || [];
+      var nm = lists[li] && lists[li].name;
+      if (!nm) { loadChecks(); return; }
+      fetch('/api/checks/sub_edit', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: nm, idx: ii, sidx: si, text: val })
+      }).then(function (r) { return r.json(); })
+        .then(function (d) { if (!d.ok) loadChecks(); })
+        .catch(function () { loadChecks(); });
+    }
+  }
+  inp.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') finish(true);
+    else if (e.key === 'Escape') finish(false);
+  });
+  inp.addEventListener('blur', function () { finish(true); });
+};
 async function delSubCheck(li, ii, si){
   const cl = window._checksCache[li]; if (!cl) return;
   await fetch('/api/checks/sub_delete', {method:'POST', headers:{'Content-Type':'application/json'},
