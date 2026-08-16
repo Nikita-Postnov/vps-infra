@@ -2209,14 +2209,29 @@ function dtGenerate() {
     }
     h += '</tr>';
   }
-  // Строка «Действие» — пустая, под ручное заполнение.
+  // Строка «Действие» — редактируемые ячейки (клик → ввод текста).
   h += '<tr><td style="text-align:left;font-weight:600;">\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u0435</td>';
-  for (var k = 0; k < cols; k++) h += '<td style="color:var(--hint);">?</td>';
+  for (var k = 0; k < cols; k++) {
+    h += '<td class="dt-act" data-col="' + k + '" contenteditable="true" '
+      + 'style="min-width:70px;color:#eee;cursor:text;outline:none;"></td>';
+  }
   h += '</tr></tbody></table>';
   h += '<div class="pw-info">' + n + ' \u0443\u0441\u043b\u043e\u0432\u0438\u0439 \u2192 ' + cols + ' \u043f\u0440\u0430\u0432\u0438\u043b. \u0417\u0430\u043f\u043e\u043b\u043d\u0438 \u0441\u0442\u0440\u043e\u043a\u0443 \xab\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u0435\xbb.</div>';
   h += '<button onclick="dtCopy()" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--btn);background:transparent;color:var(--btn);font-size:13px;cursor:pointer;">\u2398 \u041a\u043e\u043f\u0438\u0440\u043e\u0432\u0430\u0442\u044c (TSV)</button>';
   el.innerHTML = h;
-  // TSV
+  // Условия сохраняем в dataset — dtCopy соберёт TSV с актуальными
+  // действиями (читает их из редактируемых ячеек при копировании).
+  el.dataset.conds = JSON.stringify(conds);
+}
+
+function dtCopy() {
+  var el = document.getElementById('dt-result');
+  if (!el) return;
+  var conds;
+  try { conds = JSON.parse(el.dataset.conds || '[]'); } catch (e) { conds = []; }
+  if (!conds.length) return;
+  var n = conds.length, cols = Math.pow(2, n);
+  var YES = '\u0414\u0430', NO = '\u041d\u0435\u0442';
   var tsv = [];
   var hdr = ['\u0423\u0441\u043b\u043e\u0432\u0438\u0435'];
   for (var t = 0; t < cols; t++) hdr.push(String(t + 1));
@@ -2224,23 +2239,21 @@ function dtGenerate() {
   for (var ri = 0; ri < n; ri++) {
     var row = [conds[ri]];
     for (var rc = 0; rc < cols; rc++) {
-      var b = (rc >> (n - 1 - ri)) & 1;
-      row.push(b ? YES : NO);
+      row.push(((rc >> (n - 1 - ri)) & 1) ? YES : NO);
     }
     tsv.push(row.join('\t'));
   }
+  // Действия — из редактируемых ячеек (пусто -> "?").
   var act = ['\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u0435'];
-  for (var a = 0; a < cols; a++) act.push('?');
+  var cells = el.querySelectorAll('.dt-act');
+  for (var a = 0; a < cols; a++) {
+    var cell = cells[a];
+    var txt = cell ? (cell.textContent || '').trim() : '';
+    act.push(txt || '?');
+  }
   tsv.push(act.join('\t'));
-  el.dataset.tsv = tsv.join('\n');
-}
-
-function dtCopy() {
-  var el = document.getElementById('dt-result');
-  var tsv = el ? (el.dataset.tsv || '') : '';
-  if (!tsv) return;
   try {
-    if (navigator.clipboard) navigator.clipboard.writeText(tsv);
+    if (navigator.clipboard) navigator.clipboard.writeText(tsv.join('\n'));
     if (typeof toast === 'function') toast('\u0421\u043a\u043e\u043f\u0438\u0440\u043e\u0432\u0430\u043d\u043e');
   } catch (e) {}
 }
