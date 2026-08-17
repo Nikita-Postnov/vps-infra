@@ -4813,6 +4813,9 @@ def _fetch_weather(city: str = None) -> dict | None:
     except Exception:
         return _WEATHER_CACHE.get("data")
 
+_TIME_PATH = os.path.join(os.path.dirname(str(_NOTES_PATH)), "time_entries.json")
+
+
 def _time_load() -> dict:
     d = _read_json(_TIME_PATH)
     if not isinstance(d, dict):
