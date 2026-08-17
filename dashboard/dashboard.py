@@ -868,11 +868,11 @@ def _qa_groq(topic: str, detail: bool, mode: str = "qa") -> str:
             max_t = 900
     elif detail:
         sys_p = ("\u0422\u044b \u2014 \u043e\u043f\u044b\u0442\u043d\u044b\u0439 QA-\u043c\u0435\u043d\u0442\u043e\u0440. \u041d\u0430\u043f\u0438\u0448\u0438 \u041f\u041e\u0414\u0420\u041e\u0411\u041d\u0443\u044e \u0441\u0442\u0430\u0442\u044c\u044e-\u043a\u043e\u043d\u0441\u043f\u0435\u043a\u0442 \u043f\u043e \u0442\u0435\u043c\u0435 \u0442\u0435\u0441\u0442\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u044f/QA. "
-                "\u0421 \u043f\u0440\u0438\u043c\u0435\u0440\u0430\u043c\u0438, \u043f\u043e\u0434\u0440\u0430\u0437\u0434\u0435\u043b\u0430\u043c\u0438, \u043f\u0440\u0430\u043a\u0442\u0438\u043a\u043e\u0439. \u041a\u043b\u0430\u0441\u0441\u0438\u0444\u0438\u043a\u0430\u0446\u0438\u044e \u0433\u0440\u0443\u043f\u043f\u0438\u0440\u0443\u0439 \u043f\u043e \u043e\u0441\u044f\u043c (ISTQB). Markdown: ## \u0437\u0430\u0433\u043e\u043b\u043e\u0432\u043a\u0438, \u0441\u043f\u0438\u0441\u043a\u0438, **\u0436\u0438\u0440\u043d\u044b\u0439**. \u0420\u0443\u0441\u0441\u043a\u0438\u0439 \u044f\u0437\u044b\u043a.")
+                "\u0421 \u043f\u0440\u0438\u043c\u0435\u0440\u0430\u043c\u0438, \u043f\u043e\u0434\u0440\u0430\u0437\u0434\u0435\u043b\u0430\u043c\u0438, \u043f\u0440\u0430\u043a\u0442\u0438\u043a\u043e\u0439. \u041a\u043b\u0430\u0441\u0441\u0438\u0444\u0438\u043a\u0430\u0446\u0438\u044e \u0433\u0440\u0443\u043f\u043f\u0438\u0440\u0443\u0439 \u043f\u043e \u043e\u0441\u044f\u043c (ISTQB). Markdown: ## \u0437\u0430\u0433\u043e\u043b\u043e\u0432\u043a\u0438, \u0441\u043f\u0438\u0441\u043a\u0438, **\u0436\u0438\u0440\u043d\u044b\u0439**. \u0420\u0443\u0441\u0441\u043a\u0438\u0439 \u044f\u0437\u044b\u043a. VAZHNO po terminologii: ispolzuy ustoyavshiesya russkie QA-terminy. Black/White/Grey Box = chyornyy/belyy/seryy YASHCHIK (NE 'yadro'!). Unit = modulnoe, Integration = integracionnoe, System = sistemnoe, Smoke = dymovoe, Regression = regressionnoe. Angloyazychnyy termin mozhno dat v skobkah, no NE perevodi doslovno tam, gde est russkiy termin.")
         max_t = 2000
     else:
         sys_p = ("\u0422\u044b \u2014 \u043e\u043f\u044b\u0442\u043d\u044b\u0439 QA-\u043c\u0435\u043d\u0442\u043e\u0440. \u041d\u0430\u043f\u0438\u0448\u0438 \u041a\u0420\u0410\u0422\u041a\u0418\u0419 \u043a\u043e\u043d\u0441\u043f\u0435\u043a\u0442 (\u0433\u043b\u0430\u0432\u043d\u043e\u0435 \u043f\u043e \u0441\u0443\u0442\u0438) \u043f\u043e \u0442\u0435\u043c\u0435 \u0442\u0435\u0441\u0442\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u044f/QA. "
-                "\u0420\u0430\u0441\u043a\u0440\u044b\u0432\u0430\u0439 \u0422\u041e\u041b\u042c\u041a\u041e \u0437\u0430\u044f\u0432\u043b\u0435\u043d\u043d\u0443\u044e \u0442\u0435\u043c\u0443: \u043e\u043f\u0440\u0435\u0434\u0435\u043b\u0435\u043d\u0438\u0435, \u0441\u0443\u0442\u044c, \u0441\u0442\u0440\u0443\u043a\u0442\u0443\u0440\u0430/\u0430\u0442\u0440\u0438\u0431\u0443\u0442\u044b, \u043f\u0440\u0438\u043c\u0435\u0440\u044b, \u0442\u0438\u043f\u0438\u0447\u043d\u044b\u0435 \u043e\u0448\u0438\u0431\u043a\u0438. \u041d\u0415 \u043d\u0430\u0447\u0438\u043d\u0430\u0439 \u0441 \u043e\u0431\u0449\u0435\u0433\u043e \u0432\u0432\u0435\u0434\u0435\u043d\u0438\u044f \u0432 \u0442\u0435\u0441\u0442\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u0435 \u0438 \u041d\u0415 \u043f\u0435\u0440\u0435\u0441\u043a\u0430\u0437\u044b\u0432\u0430\u0439 \u043a\u043b\u0430\u0441\u0441\u0438\u0444\u0438\u043a\u0430\u0446\u0438\u0438 (\u0432\u0438\u0434\u044b/\u0443\u0440\u043e\u0432\u043d\u0438/\u0434\u043e\u0441\u0442\u0443\u043f \u043a \u043a\u043e\u0434\u0443), \u0435\u0441\u043b\u0438 \u0442\u0435\u043c\u0430 \u043d\u0435 \u043e\u0431 \u044d\u0442\u043e\u043c. \u0415\u0441\u043b\u0438 \u0442\u0435\u043c\u0430 \u0438\u043c\u0435\u043d\u043d\u043e \u043e \u043a\u043b\u0430\u0441\u0441\u0438\u0444\u0438\u043a\u0430\u0446\u0438\u0438 \u2014 \u0433\u0440\u0443\u043f\u043f\u0438\u0440\u0443\u0439 \u043f\u043e \u043e\u0441\u044f\u043c \u0447\u0435\u0440\u0435\u0437 ## \u043f\u043e\u0434\u0437\u0430\u0433\u043e\u043b\u043e\u0432\u043a\u0438. ISTQB. Markdown: ## \u0437\u0430\u0433\u043e\u043b\u043e\u0432\u043e\u043a, \u0441\u043f\u0438\u0441\u043a\u0438, **\u0436\u0438\u0440\u043d\u044b\u0439**. \u0420\u0443\u0441\u0441\u043a\u0438\u0439. \u0411\u0435\u0437 \u0432\u043e\u0434\u044b.")
+                "\u0420\u0430\u0441\u043a\u0440\u044b\u0432\u0430\u0439 \u0422\u041e\u041b\u042c\u041a\u041e \u0437\u0430\u044f\u0432\u043b\u0435\u043d\u043d\u0443\u044e \u0442\u0435\u043c\u0443: \u043e\u043f\u0440\u0435\u0434\u0435\u043b\u0435\u043d\u0438\u0435, \u0441\u0443\u0442\u044c, \u0441\u0442\u0440\u0443\u043a\u0442\u0443\u0440\u0430/\u0430\u0442\u0440\u0438\u0431\u0443\u0442\u044b, \u043f\u0440\u0438\u043c\u0435\u0440\u044b, \u0442\u0438\u043f\u0438\u0447\u043d\u044b\u0435 \u043e\u0448\u0438\u0431\u043a\u0438. \u041d\u0415 \u043d\u0430\u0447\u0438\u043d\u0430\u0439 \u0441 \u043e\u0431\u0449\u0435\u0433\u043e \u0432\u0432\u0435\u0434\u0435\u043d\u0438\u044f \u0432 \u0442\u0435\u0441\u0442\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u0435 \u0438 \u041d\u0415 \u043f\u0435\u0440\u0435\u0441\u043a\u0430\u0437\u044b\u0432\u0430\u0439 \u043a\u043b\u0430\u0441\u0441\u0438\u0444\u0438\u043a\u0430\u0446\u0438\u0438 (\u0432\u0438\u0434\u044b/\u0443\u0440\u043e\u0432\u043d\u0438/\u0434\u043e\u0441\u0442\u0443\u043f \u043a \u043a\u043e\u0434\u0443), \u0435\u0441\u043b\u0438 \u0442\u0435\u043c\u0430 \u043d\u0435 \u043e\u0431 \u044d\u0442\u043e\u043c. \u0415\u0441\u043b\u0438 \u0442\u0435\u043c\u0430 \u0438\u043c\u0435\u043d\u043d\u043e \u043e \u043a\u043b\u0430\u0441\u0441\u0438\u0444\u0438\u043a\u0430\u0446\u0438\u0438 \u2014 \u0433\u0440\u0443\u043f\u043f\u0438\u0440\u0443\u0439 \u043f\u043e \u043e\u0441\u044f\u043c \u0447\u0435\u0440\u0435\u0437 ## \u043f\u043e\u0434\u0437\u0430\u0433\u043e\u043b\u043e\u0432\u043a\u0438. ISTQB. Markdown: ## \u0437\u0430\u0433\u043e\u043b\u043e\u0432\u043e\u043a, \u0441\u043f\u0438\u0441\u043a\u0438, **\u0436\u0438\u0440\u043d\u044b\u0439**. \u0420\u0443\u0441\u0441\u043a\u0438\u0439. \u0411\u0435\u0437 \u0432\u043e\u0434\u044b. VAZHNO po terminologii: ispolzuy ustoyavshiesya russkie QA-terminy. Black/White/Grey Box = chyornyy/belyy/seryy YASHCHIK (NE 'yadro'!). Unit = modulnoe, Integration = integracionnoe, System = sistemnoe, Smoke = dymovoe, Regression = regressionnoe. Angloyazychnyy termin mozhno dat v skobkah, no NE perevodi doslovno tam, gde est russkiy termin.")
         max_t = 700
     try:
         with httpx.Client(proxy=proxy, timeout=45) as c:
@@ -4723,12 +4723,39 @@ def _weather_desc_ru(desc: str) -> str:
     return desc
 
 
-def _fetch_weather(city: str = "Moscow") -> dict | None:
-    """Погода с wttr.in (через SOCKS5, т.к. RU IP блокируются). Кэш 30 мин."""
+# WMO weather codes (Open-Meteo) -> русское описание.
+_WMO_RU = {
+    0: "Ясно", 1: "Преимущественно ясно", 2: "Переменная облачность",
+    3: "Пасмурно", 45: "Туман", 48: "Изморозь",
+    51: "Слабая морось", 53: "Морось", 55: "Сильная морось",
+    56: "Ледяная морось", 57: "Ледяная морось",
+    61: "Небольшой дождь", 63: "Дождь", 65: "Сильный дождь",
+    66: "Ледяной дождь", 67: "Ледяной дождь",
+    71: "Небольшой снег", 73: "Снег", 75: "Сильный снег", 77: "Снежная крупа",
+    80: "Небольшой ливень", 81: "Ливень", 82: "Сильный ливень",
+    85: "Снегопад", 86: "Сильный снегопад",
+    95: "Гроза", 96: "Гроза с градом", 99: "Гроза с градом",
+}
+
+
+def _fetch_weather(city: str = None) -> dict | None:
+    """Погода с Open-Meteo по координатам (через SOCKS5: RU IP блокируются).
+    wttr.in заброшен — врал (-1/снег летом). Кэш 30 мин."""
     import time as _t
     if _WEATHER_CACHE["data"] and (_t.time() - _WEATHER_CACHE["ts"]) < 1800:
         return _WEATHER_CACHE["data"]
     try:
+        # Координаты: сохранённое место «Дом», иначе Москва.
+        _coords = None
+        try:
+            _coords = _geo_bias()
+        except Exception:
+            _coords = None
+        if _coords and isinstance(_coords, (list, tuple)) and len(_coords) == 2:
+            lat, lon = _coords[0], _coords[1]
+        else:
+            lat, lon = 55.7558, 37.6173  # Москва
+
         import sys as _sys
         if "/root/telegram_bot" not in _sys.path:
             _sys.path.insert(0, "/root/telegram_bot")
@@ -4738,9 +4765,15 @@ def _fetch_weather(city: str = "Moscow") -> dict | None:
             PROXY_URL = None
         import subprocess as _sp, json as _json
         from os import environ as _os_env
-        url = f"https://wttr.in/{city}?format=j1"
-        _cmd = ["curl", "-sS", "--max-time", "25",
-                "-H", "User-Agent: curl/7.68.0", url]
+
+        url = (
+            "https://api.open-meteo.com/v1/forecast"
+            f"?latitude={lat}&longitude={lon}"
+            "&current=temperature_2m,apparent_temperature,weather_code"
+            "&daily=temperature_2m_min,temperature_2m_max"
+            "&forecast_days=2&timezone=Europe/Moscow"
+        )
+        _cmd = ["curl", "-sS", "--max-time", "25", url]
         if PROXY_URL:
             _cmd[1:1] = ["--proxy", PROXY_URL]
         _env = dict(_os_env)
@@ -4749,25 +4782,36 @@ def _fetch_weather(city: str = "Moscow") -> dict | None:
         if _r.returncode != 0 or not _r.stdout:
             return _WEATHER_CACHE.get("data")
         j = _json.loads(_r.stdout)
-        cur = j["current_condition"][0]
-        days = j["weather"][:2]
+        cur = j["current"]
+        daily = j["daily"]
+
+        _code = int(cur.get("weather_code", 0))
+        _desc = _WMO_RU.get(_code, "—")
+
+        def _r1(x):
+            try:
+                return str(int(round(float(x))))
+            except Exception:
+                return str(x)
+
         out = {
-            "temp": cur["temp_C"],
-            "feels": cur["FeelsLikeC"],
-            "desc": _weather_desc_ru(cur["weatherDesc"][0]["value"]),
-            "today": {"min": days[0]["mintempC"], "max": days[0]["maxtempC"]},
-            "tomorrow": {"min": days[1]["mintempC"], "max": days[1]["maxtempC"]}
-            if len(days) > 1 else None,
+            "temp": _r1(cur["temperature_2m"]),
+            "feels": _r1(cur["apparent_temperature"]),
+            "desc": _desc,
+            "today": {
+                "min": _r1(daily["temperature_2m_min"][0]),
+                "max": _r1(daily["temperature_2m_max"][0]),
+            },
+            "tomorrow": {
+                "min": _r1(daily["temperature_2m_min"][1]),
+                "max": _r1(daily["temperature_2m_max"][1]),
+            } if len(daily["temperature_2m_min"]) > 1 else None,
         }
         _WEATHER_CACHE["ts"] = _t.time()
         _WEATHER_CACHE["data"] = out
         return out
     except Exception:
         return _WEATHER_CACHE.get("data")
-
-
-_TIME_PATH = os.path.join(os.path.dirname(str(_NOTES_PATH)), "time_entries.json")
-
 
 def _time_load() -> dict:
     d = _read_json(_TIME_PATH)
