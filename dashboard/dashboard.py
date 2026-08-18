@@ -2691,6 +2691,93 @@ def _chk_counts(items):
     return done, total
 
 
+# ===== Orders (/order) — заказы по людям, аналог checks на orders.json =====
+_ORDERS_PATH = "/root/telegram_bot/Data/orders.json"
+_ORDERS_UID = "507121583"
+
+
+def _read_orders():
+    try:
+        with open(_ORDERS_PATH, "r", encoding="utf-8") as f:
+            d = _mjson.load(f)
+    except Exception:
+        d = {}
+    if not isinstance(d, dict):
+        d = {}
+    u = d.get(_ORDERS_UID)
+    if not isinstance(u, dict):
+        u = {}
+    return d, u
+
+
+def _write_orders(d, u):
+    d[_ORDERS_UID] = u
+    _write_json(_ORDERS_PATH, d)
+
+
+def _ord_counts(items):
+    done = total = 0
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        total += 1
+        if it.get("d"):
+            done += 1
+    return done, total
+
+
+@app.get("/api/orders")
+async def api_orders():
+    _, u = _read_orders()
+    result = []
+    for name, items in u.items():
+        if not isinstance(items, list):
+            continue
+        done, total = _ord_counts(items)
+        result.append({"name": name, "items": items, "done": done, "total": total})
+    return result
+
+
+@app.post("/api/orders/add")
+async def api_orders_add(body: dict):
+    name = (body.get("name") or "").strip()
+    text = (body.get("text") or "").strip()
+    if not name or not text:
+        return {"ok": False, "error": "empty"}
+    d, u = _read_orders()
+    u.setdefault(name, []).append({"t": text, "d": False})
+    _write_orders(d, u)
+    return {"ok": True}
+
+
+@app.post("/api/orders/toggle")
+async def api_orders_toggle(body: dict):
+    name = (body.get("name") or "").strip()
+    idx = body.get("idx")
+    d, u = _read_orders()
+    items = u.get(name)
+    if isinstance(items, list) and isinstance(idx, int) and 0 <= idx < len(items):
+        items[idx]["d"] = not items[idx].get("d", False)
+        _write_orders(d, u)
+        return {"ok": True}
+    return {"ok": False, "error": "not found"}
+
+
+@app.post("/api/orders/delete")
+async def api_orders_delete(body: dict):
+    name = (body.get("name") or "").strip()
+    idx = body.get("idx")
+    d, u = _read_orders()
+    items = u.get(name)
+    if isinstance(items, list) and isinstance(idx, int) and 0 <= idx < len(items):
+        items.pop(idx)
+        if not items:
+            u.pop(name, None)
+        _write_orders(d, u)
+        return {"ok": True}
+    return {"ok": False, "error": "not found"}
+
+
 def _chk_sync_parent(it):
     """Родитель выполнен, когда выполнены все подпункты."""
     subs = it.get("s")
