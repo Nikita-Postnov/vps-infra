@@ -674,6 +674,32 @@ import json as _mjson
 _NOTES_PATH = "/root/telegram_bot/Data/notes.json"
 _HELP_PATH = "/root/telegram_bot/Data/help.json"
 _TODOS_PATH = "/root/telegram_bot/Data/todos.json"
+_METRICS_PATH = "/root/telegram_bot/Data/metrics.jsonl"
+
+
+@app.get("/api/metrics")
+async def api_metrics(hours: int = 24):
+    """История метрик сервера из monitor.sh (JSONL). Последние N часов."""
+    import time as _t
+    cutoff = int(_t.time()) - int(hours) * 3600
+    points = []
+    try:
+        with open(_METRICS_PATH, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    rec = _mjson.loads(line)
+                except Exception:
+                    continue
+                if isinstance(rec, dict) and rec.get("ts", 0) >= cutoff:
+                    points.append(rec)
+    except FileNotFoundError:
+        return {"points": [], "note": "no data yet"}
+    except Exception as e:
+        return {"points": [], "error": str(e)}
+    return {"points": points}
 
 def _read_json(path):
     try:
