@@ -4762,8 +4762,9 @@ async function _tmLoad() {
 }
 
 var _tmMode = 'watch';
-var _tmMin = 25;
-var _tmSec = 0;
+var _tmMin = (function () { try { var v = parseInt(localStorage.getItem('tm_last_min'), 10); return isNaN(v) ? 25 : v; } catch (e) { return 25; } })();
+var _tmSec = (function () { try { var v = parseInt(localStorage.getItem('tm_last_sec'), 10); return isNaN(v) ? 0 : v; } catch (e) { return 0; } })();
+function _tmSaveLast() { try { localStorage.setItem('tm_last_min', _tmMin); localStorage.setItem('tm_last_sec', _tmSec); } catch (e) {} }
 var _tmTimer = null;   // {label, end, remId}
 var _tmDone = false;
 window.tmSetMode = function (m) { _tmMode = m; _tmPaint(); };
@@ -4771,6 +4772,7 @@ window.tmQuick = function (totalSec) {
   // Принимает СЕКУНДЫ: пресеты на Тренировке короткие (30с, 1м30).
   _tmMin = Math.floor(totalSec / 60);
   _tmSec = totalSec % 60;
+  _tmSaveLast();
   var f = document.getElementById('tm-min');
   if (f) f.value = _tmMin;
   var fs = document.getElementById('tm-sec');
@@ -4810,6 +4812,7 @@ window.tmTimerStart = async function () {
   if (total < 1) { if (mf) mf.focus(); return; }
   _tmMin = mins;
   _tmSec = secs;
+  _tmSaveLast();
   _tmDone = false;
   var end = _tmNow() + total;
   // Напоминание создаётся только при нулевых секундах и длительности
