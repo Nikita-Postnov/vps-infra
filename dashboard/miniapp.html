@@ -4578,7 +4578,8 @@ async function loadSystem() {
     var r = await fetch('/api/system');
     var d = await r.json();
     box.innerHTML = _renderSystem(d);
-    loadGuests();   // секция гостей: loadSystem перерисовывает контейнер целиком
+    loadGuests();
+    _loadMetricsChart();   // секция гостей: loadSystem перерисовывает контейнер целиком
   } catch (e) {
     box.innerHTML = '<div class="empty">Ошибка загрузки</div>';
   }
@@ -4664,9 +4665,51 @@ function _renderSystem(d) {
   html += '<div class="sys-sec"><div class="sys-hd">📦 Кэш</div>'
     + '<div class="sys-row"><span class="sys-name">Офлайн-данные</span>'
     + '<button class="sys-btn" onclick="cacheClearAll();loadSystem()">Очистить</button></div></div>';
+  html += '<div class="sys-sec"><div class="sys-hd">\ud83d\udcca \u041c\u0435\u0442\u0440\u0438\u043a\u0438 (24\u0447)</div>'
+    + '<div id="metrics-chart"><div class="loading" style="padding:8px">\u0417\u0430\u0433\u0440\u0443\u0437\u043a\u0430\u2026</div></div></div>';
   html += '<div class="sys-ts">Обновлено: ' + escHtml(d.ts || '') +
     ' · <a href="#" onclick="event.preventDefault();loadSystem()">Обновить</a></div>';
   return html;
+}
+async function _loadMetricsChart() {
+  var host = document.getElementById('metrics-chart');
+  if (!host) return;
+  try {
+    var r = await fetch('/api/metrics?hours=24');
+    var d = await r.json();
+    var pts = (d && d.points) || [];
+    if (pts.length < 2) {
+      host.innerHTML = '<div class="empty" style="padding:8px;font-size:13px">\u0414\u0430\u043d\u043d\u044b\u0435 \u043d\u0430\u043a\u0430\u043f\u043b\u0438\u0432\u0430\u044e\u0442\u0441\u044f (\u0442\u043e\u0447\u0435\u043a: ' + pts.length + '). \u0413\u0440\u0430\u0444\u0438\u043a \u043f\u043e\u044f\u0432\u0438\u0442\u0441\u044f \u043f\u043e\u0437\u0436\u0435.</div>';
+      return;
+    }
+    var W = 320, H = 120, pad = 4;
+    var t0 = pts[0].ts, t1 = pts[pts.length - 1].ts;
+    var span = (t1 - t0) || 1;
+    function xOf(p) { return pad + (p.ts - t0) / span * (W - 2 * pad); }
+    function yOf(v) { return H - pad - (Math.max(0, Math.min(100, v)) / 100) * (H - 2 * pad); }
+    function line(key, color) {
+      var dd = pts.map(function (p, i) {
+        var v = (key === 'load') ? Math.min(100, (p.load || 0) * 25) : (p[key] || 0);
+        return (i ? 'L' : 'M') + xOf(p).toFixed(1) + ' ' + yOf(v).toFixed(1);
+      }).join(' ');
+      return '<path d="' + dd + '" fill="none" stroke="' + color + '" stroke-width="1.5"/>';
+    }
+    var last = pts[pts.length - 1];
+    var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;background:var(--card);border-radius:8px">'
+      + '<line x1="' + pad + '" y1="' + yOf(50) + '" x2="' + (W - pad) + '" y2="' + yOf(50) + '" stroke="var(--sep,#333)" stroke-width="0.5" stroke-dasharray="3"/>'
+      + line('ram_used_pct', '#e74c3c')
+      + line('disk', '#3498db')
+      + line('load', '#2ecc71')
+      + '</svg>';
+    var legend = '<div style="font-size:12px;display:flex;gap:12px;flex-wrap:wrap;margin-top:6px">'
+      + '<span style="color:#e74c3c">\u25cf RAM ' + (last.ram_used_pct || 0) + '%</span>'
+      + '<span style="color:#3498db">\u25cf \u0414\u0438\u0441\u043a ' + (last.disk || 0) + '%</span>'
+      + '<span style="color:#2ecc71">\u25cf Load ' + (last.load || 0) + '</span>'
+      + '</div>';
+    host.innerHTML = svg + legend;
+  } catch (e) {
+    host.innerHTML = '<div class="empty" style="padding:8px">\u041e\u0448\u0438\u0431\u043a\u0430 \u043c\u0435\u0442\u0440\u0438\u043a</div>';
+  }
 }
 
 window.restartService = async function (name) {

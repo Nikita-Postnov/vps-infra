@@ -78,3 +78,21 @@ SWAP_USED=$(free -m | awk 'NR==3{print $3}')
 [ "${SWAP_USED:-0}" -gt 500 ] && send_alert "swap" "⚠️ Swap: ${SWAP_USED}MB используется"
 
 echo "[$(date '+%H:%M')] disk=${DISK}% ram_free=${FREE_MB}MB load=${LOAD1:-?} proxy=${PROXY_CODE} swap=${SWAP_USED}MB"
+
+# ── История метрик для дашборда (лёгкий мониторинг) ──
+# Пишем компактный снапшот в JSONL, храним последние ~1500 точек (≈10 дней при */10).
+METRICS_FILE="/root/telegram_bot/Data/metrics.jsonl"
+RAM_USED_PCT=$(free | awk 'NR==2{printf "%d", $3*100/$2}')
+UNITED_UP=$(systemctl is-active united_bot >/dev/null 2>&1 && echo 1 || echo 0)
+VK_UP=$(systemctl is-active vk_bot >/dev/null 2>&1 && echo 1 || echo 0)
+DASH_UP=$(systemctl is-active dashboard >/dev/null 2>&1 && echo 1 || echo 0)
+printf '{"ts":%s,"disk":%s,"ram_free_mb":%s,"ram_used_pct":%s,"cpu":%s,"load":%s,"swap_mb":%s,"united":%s,"vk":%s,"dash":%s}\n' \
+    "$(date +%s)" "${DISK:-0}" "${FREE_MB:-0}" "${RAM_USED_PCT:-0}" "${CPU:-0}" "${LOAD1:-0}" "${SWAP_USED:-0}" "$UNITED_UP" "$VK_UP" "$DASH_UP" \
+    >> "$METRICS_FILE" 2>/dev/null
+# Ротация: оставляем последние 1500 строк
+if [ -f "$METRICS_FILE" ]; then
+    LINES=$(wc -l < "$METRICS_FILE" 2>/dev/null || echo 0)
+    if [ "${LINES:-0}" -gt 1600 ]; then
+        tail -1500 "$METRICS_FILE" > "${METRICS_FILE}.tmp" 2>/dev/null && mv "${METRICS_FILE}.tmp" "$METRICS_FILE"
+    fi
+fi
