@@ -1417,6 +1417,8 @@ async function loadChecks() {
           '<div class="todo-item ' + (sb.d ? 'done' : '') + '" id="sub-' + li + '-' + ii + '-' + si + '" style="display:flex;align-items:center;gap:8px;padding:2px 0 2px 26px;">'
           + '<div class="check ' + (sb.d ? 'done' : '') + '" onclick="toggleSubCheck(' + li + ',' + ii + ',' + si + ')"></div>'
           + '<div class="text" style="flex:1;font-size:13px;">' + escHtml(sb.t || '') + '</div>'
+          + (/^\d+$/.test(sb.t || '') ? '<button class="icon-btn" title="\u22121" onclick="bumpSubCheck(' + li + ',' + ii + ',' + si + ',-1)" style="font-weight:600;">\u2212</button>'
+             + '<button class="icon-btn" title="+1" onclick="bumpSubCheck(' + li + ',' + ii + ',' + si + ',1)" style="font-weight:600;">+</button>' : '')
           + '<button class="icon-btn" title="Изменить" onclick="editSubCheck(' + li + ',' + ii + ',' + si + ')">' + _icon('edit') + '</button>'
           + '<button class="icon-btn del" title="Удалить" onclick="delSubCheck(' + li + ',' + ii + ',' + si + ')">' + _icon('trash') + '</button>'
           + '</div>').join('');
@@ -1574,6 +1576,26 @@ window.editSubCheck = function (li, ii, si) {
     else if (e.key === 'Escape') finish(false);
   });
   inp.addEventListener('blur', function () { finish(true); });
+};
+window.bumpSubCheck = function (li, ii, si, delta) {
+  var lists = window._checksCache || [];
+  var cl = lists[li]; if (!cl) return;
+  var it = (cl.items || [])[ii]; if (!it || !Array.isArray(it.s)) return;
+  var sb = it.s[si]; if (!sb) return;
+  var n = parseInt(sb.t, 10);
+  if (isNaN(n)) return;
+  var nv = Math.max(0, n + delta);
+  if (nv === n) return;
+  sb.t = String(nv);
+  // Оптимистично обновляем DOM без полной перерисовки.
+  var row = document.getElementById('sub-' + li + '-' + ii + '-' + si);
+  if (row) { var t = row.querySelector('.text'); if (t) t.textContent = sb.t; }
+  fetch('/api/checks/sub_edit', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: cl.name, idx: ii, sidx: si, text: sb.t })
+  }).then(function (r) { return r.json(); })
+    .then(function (d) { if (!d.ok) loadChecks(); })
+    .catch(function () { loadChecks(); });
 };
 async function delSubCheck(li, ii, si){
   const cl = window._checksCache[li]; if (!cl) return;
