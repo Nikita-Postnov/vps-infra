@@ -5041,35 +5041,65 @@ function _radioSaveStation() {
     if (cur && cur.name) localStorage.setItem(_RADIO_S_KEY, cur.name);
   } catch (e) {}
 }
+var _RADIO_GENRES = [
+  ['metal', 'Метал'], ['heavy', 'Хеви-метал'], ['hardrock', 'Хард-рок'],
+  ['punk', 'Панк'], ['industrial', 'Индастриал'], ['dnb', 'Drum & Bass'],
+  ['rock', 'Рок'], ['alternative', 'Альтернатива'], ['electronic', 'Электроника'],
+  ['techno', 'Техно'], ['house', 'Хаус'], ['dubstep', 'Дабстеп'],
+  ['rap', 'Рэп'], ['pop', 'Поп'], ['jazz', 'Джаз'], ['blues', 'Блюз'],
+  ['funk', 'Фанк'], ['reggae', 'Регги'], ['classical', 'Классика'],
+  ['lofi', 'Lo-Fi'], ['chillout', 'Чиллаут'], ['ambient', 'Эмбиент']
+];
+var _RADIO_VOL_KEY = 'radio_vol_v1';
+function _radioVol() {
+  try { var v = parseFloat(localStorage.getItem(_RADIO_VOL_KEY)); return isNaN(v) ? 0.7 : Math.max(0, Math.min(1, v)); } catch (e) { return 0.7; }
+}
+window.radioSetVolume = function (v) {
+  v = Math.max(0, Math.min(1, parseFloat(v) || 0));
+  if (_radioAudio) _radioAudio.volume = v;
+  try { localStorage.setItem(_RADIO_VOL_KEY, v); } catch (e) {}
+};
+window.radioPrev = function () {
+  if (!_radioList.length) return;
+  _radioIdx = (_radioIdx - 1 + _radioList.length) % _radioList.length;
+  _radioSaveStation();
+  if (_radioAudio) { radioToggle(); radioToggle(); } else { _radioPaint(); }
+};
 function _radioPaint(status) {
   var box = document.getElementById('radio-box');
   if (!box) return;
   var cur = _radioList[_radioIdx];
   var playing = _radioAudio && !_radioAudio.paused;
+  var vol = _radioVol();
   box.innerHTML =
     '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">'
     + '<select id="radio-genre" onchange="radioSetGenre(this.value)" '
     + 'style="flex:0 0 auto;padding:6px 8px;border-radius:8px;border:1px solid var(--border);'
-    + 'background:var(--bg);color:var(--text);font-size:13px;">'
-    + ['metal','heavy','hardrock','punk','industrial','dnb'].map(function (g) {
-        var lbl = { metal: 'Метал',
-                    heavy: 'Хеви-метал',
-                    hardrock: 'Хард-рок',
-                    punk: 'Панк',
-                    industrial: 'Индастриал',
-                    dnb: 'Drum & Bass' }[g];
+    + 'background:var(--bg);color:var(--text);font-size:13px;max-width:130px;">'
+    + _RADIO_GENRES.map(function (pair) {
+        var g = pair[0], lbl = pair[1];
         return '<option value="' + g + '"' + (g === _radioGenre ? ' selected' : '') + '>' + lbl + '</option>';
       }).join('')
     + '</select>'
+    + '<button onclick="radioPrev()" title="Предыдущая" '
+    + 'style="flex:0 0 auto;padding:6px 10px;border-radius:8px;border:1px solid var(--border);'
+    + 'background:transparent;color:var(--hint);cursor:pointer;">⏮</button>'
     + '<button onclick="radioToggle()" style="flex:0 0 auto;padding:6px 14px;border:none;'
     + 'border-radius:8px;background:var(--btn);color:var(--btn-text);cursor:pointer;">'
     + (playing ? '⏸' : '▶') + '</button>'
     + '<button onclick="radioNext()" title="Следующая" '
-    + 'style="flex:0 0 auto;padding:6px 12px;border-radius:8px;border:1px solid var(--border);'
+    + 'style="flex:0 0 auto;padding:6px 10px;border-radius:8px;border:1px solid var(--border);'
     + 'background:transparent;color:var(--hint);cursor:pointer;">⏭</button>'
-    + '<div style="flex:1;min-width:120px;font-size:12px;color:var(--hint);overflow:hidden;'
+    + '<div style="flex:1;min-width:100px;font-size:12px;color:var(--hint);overflow:hidden;'
     + 'text-overflow:ellipsis;white-space:nowrap;">'
-    + escHtml(status || (cur ? cur.name : 'Загрузка…')) + '</div>'
+    + escHtml(status || (cur ? cur.name : 'Загрузка…'))
+    + (_radioList.length ? ' <span style="opacity:.6">(' + (_radioIdx + 1) + '/' + _radioList.length + ')</span>' : '')
+    + '</div>'
+    + '<div style="flex:1 1 100%;display:flex;align-items:center;gap:6px;margin-top:4px;">'
+    + '<span style="font-size:14px">\ud83d\udd0a</span>'
+    + '<input type="range" min="0" max="1" step="0.05" value="' + vol + '" '
+    + 'oninput="radioSetVolume(this.value)" '
+    + 'style="flex:1;height:4px;cursor:pointer;">'
     + '</div>';
 }
 async function radioLoad(genre) {
@@ -5110,6 +5140,7 @@ window.radioToggle = function () {
   if (!_radioAudio) {
     _radioAudio = new Audio(cur.url);
     _radioAudio.preload = 'none';
+    _radioAudio.volume = _radioVol();
     // Станция может отвалиться — переключаемся на следующую.
     _radioAudio.onerror = function () { radioNext(); };
   }
