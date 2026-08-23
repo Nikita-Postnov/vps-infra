@@ -6081,7 +6081,7 @@ function gptInit() {
           recent + '</div>'
       : '';
     document.getElementById('gpt-chat').innerHTML =
-      '<div style="text-align:center;color:var(--hint);font-size:13px;padding:16px 10px;">Задайте вопрос — ответит AI.</div>' +
+      '<div style="text-align:center;color:var(--hint);font-size:13px;padding:16px 10px;">Задай вопрос — ответит AI.</div>' +
       recentBlock;
   }
   _gptRenderChips();
@@ -9216,7 +9216,7 @@ function closeRecurringModalToOnce() {
 <button id="scroll-top" onclick="window.scrollTo({top:0,behavior:'smooth'})"
   style="display:none;position:fixed;right:14px;bottom:76px;z-index:200;
   width:44px;height:44px;border-radius:50%;border:none;cursor:pointer;
-  background:#5b8cff;color:#fff;font-size:20px;line-height:1;
+  background:var(--btn);color:var(--btn-text);font-size:20px;line-height:1;
   box-shadow:0 2px 10px rgba(0,0,0,0.4);">↑</button>
 <script>
 // Кнопка подъёма наверх: появляется, когда прокрутили больше экрана.
