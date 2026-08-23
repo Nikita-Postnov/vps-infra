@@ -5292,16 +5292,7 @@ function _mapInit() {
           var now = Date.now();
           if (now - hintTs > 4000) {
             hintTs = now;
-            var info = document.getElementById('map-info');
-            if (info && !info.dataset.panHint) {
-              info.dataset.panHint = '1';
-              var prev = info.innerHTML;
-              info.textContent = '\u0414\u0432\u0430 \u043f\u0430\u043b\u044c\u0446\u0430 \u2014 \u0434\u0432\u0438\u0433\u0430\u0442\u044c \u043a\u0430\u0440\u0442\u0443';
-              setTimeout(function () {
-                info.innerHTML = prev;
-                delete info.dataset.panHint;
-              }, 1800);
-            }
+            toast('\u0414\u0432\u0430 \u043f\u0430\u043b\u044c\u0446\u0430 \u2014 \u0434\u0432\u0438\u0433\u0430\u0442\u044c \u043a\u0430\u0440\u0442\u0443');
           }
         }
       }, { passive: true });
@@ -5327,16 +5318,7 @@ function _mapInit() {
       var now = Date.now();
       if (now - hintTs > 3000) {
         hintTs = now;
-        var info = document.getElementById('map-info');
-        if (info && !info.dataset.zoomHint) {
-          info.dataset.zoomHint = '1';
-          var prev = info.innerHTML;
-          info.textContent = 'Ctrl + колесо — масштаб карты';
-          setTimeout(function () {
-            info.innerHTML = prev;
-            delete info.dataset.zoomHint;
-          }, 1800);
-        }
+        toast('Ctrl + \u043a\u043e\u043b\u0435\u0441\u043e \u2014 \u043c\u0430\u0441\u0448\u0442\u0430\u0431 \u043a\u0430\u0440\u0442\u044b');
       }
     }, { passive: false });
   })();
@@ -5501,6 +5483,13 @@ window.mapClear = function () {
   _mapMk.forEach(function (m) { _map.removeLayer(m); });
   _mapMk = [];
   if (_mapLine) { _map.removeLayer(_mapLine); _mapLine = null; }
+  // Убираем линии всех вариантов маршрута (раньше оставались «полоски»).
+  if (_mapAltLines) { _mapAltLines.forEach(function (l) { try { _map.removeLayer(l); } catch (e) {} }); }
+  _mapAltLines = [];
+  window._mapRoutes = [];
+  _mapActiveRoute = 0;
+  _navLine = [];
+  _navSteps = [];
   _mapPaintPts();
   document.getElementById('map-info').textContent = '';
 };
@@ -5538,6 +5527,7 @@ window.mapTogglePanel = function (force) {
   setTimeout(function () { if (_map) _map.invalidateSize(); }, 60);
 };
 var _navSteps = [], _navLine = [], _navWatch = null, _navMk = null;
+var _mapAltLines = [], _mapActiveRoute = 0;
 var _navPrevIdx = -1, _navPrevStep = null;
 function _navDist(a, b) {
   // Расстояние между точками [lat,lon] в метрах (плоская аппроксимация:
@@ -5637,6 +5627,49 @@ window.mapNavStart = function () {
     toast('GPS: ' + (err.message || 'ошибка'));
   }, { enableHighAccuracy: true, timeout: 25000, maximumAge: 1000 });
 };
+window.mapPickRoute = function (i) {
+  var routes = window._mapRoutes || [];
+  if (!routes[i] || !_mapAltLines[i]) return;
+  _mapActiveRoute = i;
+  // Перекрашиваем линии: активная яркая, остальные бледные.
+  _mapAltLines.forEach(function (pl, j) {
+    pl.setStyle({ color: j === i ? '#5b8cff' : '#8a8a8a',
+                  weight: j === i ? 6 : 4,
+                  opacity: j === i ? 1 : 0.55 });
+    if (j === i) pl.bringToFront();
+  });
+  var act = routes[i];
+  _navLine = act.line || [];
+  _navSteps = act.steps || [];
+  // Перерисовать инфо-панель с новыми км/мин активного варианта.
+  var info = document.getElementById('map-info');
+  if (info) {
+    var km = (act.distance || 0) / 1000, mins = Math.round((act.duration || 0) / 60);
+    var hh = Math.floor(mins / 60), mm = mins % 60;
+    var eta = new Date(Date.now() + (act.duration || 0) * 1000);
+    var etaS = ('0' + eta.getHours()).slice(-2) + ':' + ('0' + eta.getMinutes()).slice(-2);
+    var rsw = '<div style="display:flex;gap:6px;margin:8px 0;flex-wrap:wrap">'
+      + routes.map(function (rt, j) {
+          var rk = ((rt.distance || 0) / 1000).toFixed(1);
+          var rm = Math.round((rt.duration || 0) / 60);
+          var on = (j === i);
+          return '<button onclick="mapPickRoute(' + j + ')" style="flex:1;min-width:90px;padding:7px;border-radius:8px;border:'
+            + (on ? '2px solid var(--btn)' : '1px solid #3a3a3a') + ';background:'
+            + (on ? 'rgba(91,140,255,0.15)' : 'transparent') + ';color:var(--text);cursor:pointer;font-size:12px">'
+            + '\u0412\u0430\u0440\u0438\u0430\u043d\u0442 ' + (j + 1) + '<br>' + rk + ' \u043a\u043c \u00b7 ' + rm + ' \u043c\u0438\u043d</button>';
+        }).join('')
+      + '</div>';
+    info.innerHTML = rsw + '<div style="font-size:15px;font-weight:600">' + km.toFixed(1) + ' \u043a\u043c \u00b7 '
+      + (hh ? hh + ' \u0447 ' : '') + mm + ' \u043c\u0438\u043d</div>'
+      + '<div style="margin-top:2px">\u043f\u0440\u0438\u0431\u044b\u0442\u0438\u0435 ~' + etaS
+      + ' <span style="opacity:.6">(\u0431\u0435\u0437 \u043f\u0440\u043e\u0431\u043e\u043a)</span></div>'
+      + '<div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">'
+      + '<button onclick="mapOpenNav(\'ya\')" style="flex:1;min-width:120px;padding:9px;border:none;border-radius:8px;background:var(--btn);color:var(--btn-text);cursor:pointer">\u042f\u043d\u0434\u0435\u043a\u0441.\u041a\u0430\u0440\u0442\u044b</button>'
+      + '<button onclick="mapOpenNav(\'gis\')" style="flex:1;min-width:120px;padding:9px;border:none;border-radius:8px;background:var(--btn);color:var(--btn-text);cursor:pointer">Google Maps</button>'
+      + '<button onclick="mapNavStart()" style="flex:1;min-width:120px;padding:9px;border:none;border-radius:8px;background:#00a86b;color:#fff;cursor:pointer">\u25b6 \u0412\u0435\u0441\u0442\u0438</button>'
+      + '</div>';
+  }
+};
 window.mapRoute = async function () {
   if (_mapPts.length < 2) {
     document.getElementById('map-info').textContent = 'Нужно минимум 2 точки';
@@ -5652,16 +5685,49 @@ window.mapRoute = async function () {
     });
     var d = await r.json();
     if (!d.ok) { info.textContent = 'Ошибка: ' + (d.error || ''); return; }
-    if (_mapLine) _map.removeLayer(_mapLine);
-    _mapLine = L.polyline(d.line, { color: '#5b8cff', weight: 5 }).addTo(_map);
-    _navLine = d.line || [];
-    _navSteps = d.steps || [];
-    _map.fitBounds(_mapLine.getBounds(), { padding: [20, 20] });
+    var _routes = (d.routes && d.routes.length) ? d.routes
+                  : [{ line: d.line, steps: d.steps, distance: d.distance, duration: d.duration }];
+    // Убираем прошлые линии вариантов.
+    if (_mapAltLines) { _mapAltLines.forEach(function (l) { try { _map.removeLayer(l); } catch (e) {} }); }
+    _mapAltLines = [];
+    if (_mapLine) { try { _map.removeLayer(_mapLine); } catch (e) {} _mapLine = null; }
+    // Рисуем все варианты: неактивные бледные, поверх — активный яркий.
+    _routes.forEach(function (rt, i) {
+      var pl = L.polyline(rt.line || [], {
+        color: i === 0 ? '#5b8cff' : '#8a8a8a',
+        weight: i === 0 ? 6 : 4,
+        opacity: i === 0 ? 1 : 0.55
+      }).addTo(_map);
+      pl.on('click', function () { mapPickRoute(i); });
+      _mapAltLines.push(pl);
+    });
+    window._mapRoutes = _routes;
+    _mapActiveRoute = 0;
+    var _act = _routes[0];
+    _navLine = _act.line || [];
+    _navSteps = _act.steps || [];
+    var _allBounds = L.latLngBounds([]);
+    _mapAltLines.forEach(function (l) { _allBounds.extend(l.getBounds()); });
+    if (_allBounds.isValid()) _map.fitBounds(_allBounds, { padding: [20, 20] });
     var km = (d.distance || 0) / 1000, mins = Math.round((d.duration || 0) / 60);
     var hh = Math.floor(mins / 60), mm = mins % 60;
     var eta = new Date(Date.now() + (d.duration || 0) * 1000);
     var etaS = ('0' + eta.getHours()).slice(-2) + ':' + ('0' + eta.getMinutes()).slice(-2);
-    info.innerHTML = '<div style="font-size:15px;font-weight:600">' + km.toFixed(1) + ' \u043a\u043c \u00b7 '
+    var _rsw = '';
+    if (window._mapRoutes && window._mapRoutes.length > 1) {
+      _rsw = '<div style="display:flex;gap:6px;margin:8px 0;flex-wrap:wrap">'
+        + window._mapRoutes.map(function (rt, i) {
+            var rk = ((rt.distance || 0) / 1000).toFixed(1);
+            var rm = Math.round((rt.duration || 0) / 60);
+            var on = (i === _mapActiveRoute);
+            return '<button onclick="mapPickRoute(' + i + ')" style="flex:1;min-width:90px;padding:7px;border-radius:8px;border:'
+              + (on ? '2px solid var(--btn)' : '1px solid #3a3a3a') + ';background:'
+              + (on ? 'rgba(91,140,255,0.15)' : 'transparent') + ';color:var(--text);cursor:pointer;font-size:12px">'
+              + '\u0412\u0430\u0440\u0438\u0430\u043d\u0442 ' + (i + 1) + '<br>' + rk + ' \u043a\u043c \u00b7 ' + rm + ' \u043c\u0438\u043d</button>';
+          }).join('')
+        + '</div>';
+    }
+    info.innerHTML = _rsw + '<div style="font-size:15px;font-weight:600">' + km.toFixed(1) + ' \u043a\u043c \u00b7 '
       + (hh ? hh + ' \u0447 ' : '') + mm + ' \u043c\u0438\u043d</div>'
       + '<div style="margin-top:2px">\u043f\u0440\u0438\u0431\u044b\u0442\u0438\u0435 ~' + etaS
       + ' <span style="opacity:.6">(\u0431\u0435\u0437 \u043f\u0440\u043e\u0431\u043e\u043a)</span></div>'
@@ -5671,6 +5737,11 @@ window.mapRoute = async function () {
       + '<button onclick="mapNavStart()" style="flex:1;min-width:120px;padding:9px;border:none;border-radius:8px;background:#00a86b;color:#fff;cursor:pointer">\u25b6 \u0412\u0435\u0441\u0442\u0438</button>'
       + '<button id="map-panel-toggle" onclick="mapTogglePanel()" style="padding:9px 12px;border-radius:8px;border:1px solid #3a3a3a;background:transparent;color:var(--hint);cursor:pointer">\u2303 \u0421\u0432\u0435\u0440\u043d\u0443\u0442\u044c</button>'
       + '</div>';
+    // После построения — прокрутить к панели, чтобы варианты и инфо были видны сразу.
+    setTimeout(function () {
+      var el = document.getElementById('map-info');
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 120);
     // Автосворачивание убрано по просьбе: панель нужна под рукой.
     // Свернуть по-прежнему можно кнопкой «⌃ Свернуть».
   } catch (e) { info.textContent = 'Ошибка построения'; }
