@@ -5172,6 +5172,9 @@ async def api_map_route(body: dict):
     if prof not in ("driving-car", "foot-walking", "cycling-regular"):
         prof = "driving-car"
     coords = [[float(p["lon"]), float(p["lat"])] for p in pts]
+    _body = {"coordinates": coords, "instructions": True, "language": "ru", "units": "m"}
+    if len(coords) == 2:
+        _body["alternative_routes"] = {"target_count": 3, "weight_factor": 1.6, "share_factor": 0.6}
 
     def _call():
         with httpx.Client(proxy=_groq_proxy_url(), timeout=30) as c:
@@ -5179,10 +5182,7 @@ async def api_map_route(body: dict):
                 "https://api.openrouteservice.org/v2/directions/%s/geojson" % prof,
                 headers={"Authorization": key,
                          "Content-Type": "application/json"},
-                json={"coordinates": coords,
-                      "instructions": True,
-                      "language": "ru",
-                      "units": "m"})
+                json=_body)
             return r.status_code, r.json()
 
     try:
@@ -5194,26 +5194,33 @@ async def api_map_route(body: dict):
     feats = js.get("features") or []
     if not feats:
         return {"ok": False, "error": "no route"}
-    f0 = feats[0]
-    props = f0.get("properties") or {}
-    summ = props.get("summary") or {}
-    line = [[c[1], c[0]] for c in ((f0.get("geometry") or {}).get("coordinates") or [])]
-    # Шаги манёвров: собираем из всех сегментов подряд.
-    steps = []
-    for seg in (props.get("segments") or []):
-        for st in (seg.get("steps") or []):
-            wp = st.get("way_points") or [0, 0]
-            steps.append({
-                "text": st.get("instruction") or "",
-                "name": st.get("name") or "",
-                "distance": st.get("distance"),
-                "duration": st.get("duration"),
-                "type": st.get("type"),
-                "from": wp[0] if len(wp) > 0 else 0,
-                "to": wp[1] if len(wp) > 1 else 0,
-            })
-    return {"ok": True, "line": line, "steps": steps,
-            "distance": summ.get("distance"), "duration": summ.get("duration")}
+    routes = []
+    for f0 in feats:
+        props = f0.get("properties") or {}
+        summ = props.get("summary") or {}
+        line = [[c[1], c[0]] for c in ((f0.get("geometry") or {}).get("coordinates") or [])]
+        steps = []
+        for seg in (props.get("segments") or []):
+            for st in (seg.get("steps") or []):
+                wp = st.get("way_points") or [0, 0]
+                steps.append({
+                    "text": st.get("instruction") or "",
+                    "name": st.get("name") or "",
+                    "distance": st.get("distance"),
+                    "duration": st.get("duration"),
+                    "type": st.get("type"),
+                    "from": wp[0] if len(wp) > 0 else 0,
+                    "to": wp[1] if len(wp) > 1 else 0,
+                })
+        routes.append({"line": line, "steps": steps,
+                       "distance": summ.get("distance"),
+                       "duration": summ.get("duration")})
+    if not routes:
+        return {"ok": False, "error": "no route"}
+    r0 = routes[0]
+    return {"ok": True, "routes": routes,
+            "line": r0["line"], "steps": r0["steps"],
+            "distance": r0["distance"], "duration": r0["duration"]}
 
 
 @app.get("/api/today")
