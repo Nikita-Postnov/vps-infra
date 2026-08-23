@@ -1417,7 +1417,7 @@ async function loadChecks() {
           '<div class="todo-item ' + (sb.d ? 'done' : '') + '" id="sub-' + li + '-' + ii + '-' + si + '" style="display:flex;align-items:center;gap:8px;padding:2px 0 2px 26px;">'
           + '<div class="check ' + (sb.d ? 'done' : '') + '" onclick="toggleSubCheck(' + li + ',' + ii + ',' + si + ')"></div>'
           + '<div class="text" style="flex:1;font-size:13px;">' + escHtml(sb.t || '') + '</div>'
-          + (/^\d+$/.test(sb.t || '') ? '<button class="icon-btn" title="\u22121" onclick="bumpSubCheck(' + li + ',' + ii + ',' + si + ',-1)" style="font-weight:600;">\u2212</button>'
+          + (/\d/.test(sb.t || '') ? '<button class="icon-btn" title="\u22121" onclick="bumpSubCheck(' + li + ',' + ii + ',' + si + ',-1)" style="font-weight:600;">\u2212</button>'
              + '<button class="icon-btn" title="+1" onclick="bumpSubCheck(' + li + ',' + ii + ',' + si + ',1)" style="font-weight:600;">+</button>' : '')
           + '<button class="icon-btn" title="Изменить" onclick="editSubCheck(' + li + ',' + ii + ',' + si + ')">' + _icon('edit') + '</button>'
           + '<button class="icon-btn del" title="Удалить" onclick="delSubCheck(' + li + ',' + ii + ',' + si + ')">' + _icon('trash') + '</button>'
@@ -1582,11 +1582,16 @@ window.bumpSubCheck = function (li, ii, si, delta) {
   var cl = lists[li]; if (!cl) return;
   var it = (cl.items || [])[ii]; if (!it || !Array.isArray(it.s)) return;
   var sb = it.s[si]; if (!sb) return;
-  var n = parseInt(sb.t, 10);
+  // Меняем ПОСЛЕДНЕЕ число в тексте: "Складка: 15" -> "Складка: 16",
+  // "Боковая планка 30 сек" -> "31 сек", "15" -> "16". Префикс и хвост сохраняются.
+  var str = String(sb.t == null ? '' : sb.t);
+  var m = str.match(/(\d+)(\D*)$/);
+  if (!m) return;
+  var n = parseInt(m[1], 10);
   if (isNaN(n)) return;
   var nv = Math.max(0, n + delta);
   if (nv === n) return;
-  sb.t = String(nv);
+  sb.t = str.slice(0, m.index) + nv + m[2];
   // Оптимистично обновляем DOM без полной перерисовки.
   var row = document.getElementById('sub-' + li + '-' + ii + '-' + si);
   if (row) { var t = row.querySelector('.text'); if (t) t.textContent = sb.t; }
