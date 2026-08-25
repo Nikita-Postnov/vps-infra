@@ -2166,8 +2166,21 @@ _RADIO_GENRES = {
     "heavy": "heavy metal",
     "hardrock": "hard rock",
     "punk": "punk",
+    "hardcore": "hardcore",
     "industrial": "industrial",
+    "rock": "rock",
+    "alternative": "alternative",
     "dnb": "drum and bass",
+    "dubstep": "dubstep",
+    "phonk": "phonk",
+    "electronic": "electronic",
+    "techno": "techno",
+    "house": "house",
+    "hardstyle": "hardstyle",
+    "edm": "edm",
+    "bigroom": "big room",
+    "trap": "trap",
+    "rap": "rap",
 }
 
 
