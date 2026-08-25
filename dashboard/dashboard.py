@@ -3927,11 +3927,12 @@ def _rem_row_to_dict(row) -> dict:
     if _kind and _kind != "once" and row["weekday_time_hhmm"]:
         try:
             _RU_MON = ["янв","фев","мар","апр","май","июн","июл","авг","сен","окт","ноя","дек"]
+            _RU_DOW = ["пн","вт","ср","чт","пт","сб","вс"]
             _occ = _rr.next_occurrences(_kind, row["weekday_time_hhmm"], 3)
             _now_year = _dt_skip.now(_ZI_skip("Europe/Moscow")).year
             _show_year = len({d.year for d in _occ}) > 1 or (bool(_occ) and _occ[0].year != _now_year)
             def _fmt_occ(d):
-                _base = f"{d.day} {_RU_MON[d.month-1]}"
+                _base = f"{_RU_DOW[d.weekday()]}, {d.day} {_RU_MON[d.month-1]}"
                 if _show_year:
                     _base += f" {d.year}"
                 return f"{_base} {d.strftime('%H:%M')}"
