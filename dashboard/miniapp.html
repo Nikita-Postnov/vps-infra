@@ -801,6 +801,7 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
     <textarea id="rem-text" rows="8" placeholder="Что напомнить?" spellcheck="true" lang="ru" autocorrect="on" autocapitalize="sentences"></textarea>
     <label for="rem-datetime">Когда (Москва)</label>
     <input id="rem-datetime" type="datetime-local">
+    <div id="rem-dow" style="font-size:13px;opacity:0.7;margin-top:4px;min-height:16px;"></div>
     <button type="button" onclick="closeRemModalToRecurring()" style="margin-top:8px;background:rgba(255,255,255,0.08);color:var(--text);border:none;padding:8px 12px;border-radius:8px;cursor:pointer;font-size:14px;">🔁 Сделать повторяющимся…</button>
 
       <div id="edit-geo-section" style="margin-top:14px;border-top:1px solid var(--sep,#444);padding-top:12px;">
@@ -7098,6 +7099,34 @@ function dupReminder(text) {
   } catch (e) {}
 }
 window.openCreateModal = openCreateModal;
+
+// dow label
+window._fmtRemDow = _fmtRemDow;
+function _fmtRemDow(val) {
+  var DOW = ["Вс","Пн","Вт","Ср","Чт","Пт","Сб"];
+  var MON = ["янв","фев","мар","апр","мая","июн","июл","авг","сен","окт","ноя","дек"];
+  if (!val || val.length < 10) return "";
+  var p = val.slice(0,10).split("-");
+  if (p.length !== 3) return "";
+  var y = +p[0], m = +p[1], d = +p[2];
+  if (!y || !m || !d) return "";
+  var dt = new Date(y, m-1, d);
+  return DOW[dt.getDay()] + ", " + d + " " + MON[m-1];
+}
+window._updateRemDow = _updateRemDow;
+function _updateRemDow() {
+  var inp = document.getElementById("rem-datetime");
+  var out = document.getElementById("rem-dow");
+  if (!inp || !out) return;
+  out.textContent = _fmtRemDow(inp.value);
+}
+document.addEventListener("DOMContentLoaded", function () {
+  var inp = document.getElementById("rem-datetime");
+  if (inp) {
+    inp.addEventListener("input", _updateRemDow);
+    inp.addEventListener("change", _updateRemDow);
+  }
+});
 function openCreateModal() {
   editingRemId = null;
   var _ras = document.getElementById('rem-attach-sec');
@@ -7105,6 +7134,7 @@ function openCreateModal() {
   document.getElementById('modal-title').textContent = 'Новое напоминание';
   document.getElementById('rem-text').value = '';
   document.getElementById('rem-datetime').value = _localNowDatetime();
+  _updateRemDow();
   document.getElementById('modal-overlay').classList.add('show');
   _kbReset();
   _focusField('rem-text');
@@ -7115,6 +7145,7 @@ function openEditModal(r) {
   document.getElementById('modal-title').textContent = 'Изменить';
   document.getElementById('rem-text').value = r.text;
   document.getElementById('rem-datetime').value = r.datetime_local;
+  _updateRemDow();
   // Секция вложений — только при редактировании существующего напоминания.
   var _rasec = document.getElementById('rem-attach-sec');
   if (_rasec) { _rasec.style.display = ''; remRenderAttach(); }
