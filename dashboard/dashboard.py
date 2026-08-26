@@ -4016,6 +4016,50 @@ async def api_rem_settings_set(body: dict):
     return {"ok": True, "escalate_every": ev}
 
 
+_DIGEST_CFG_PATH = Path("/root/telegram_bot/Data/digest_config.json")
+
+
+def _notify_time_read() -> str:
+    try:
+        cfg = _json.loads(_DIGEST_CFG_PATH.read_text(encoding="utf-8"))
+        t = cfg.get(str(_ADMIN_USER_ID), {}).get("time", "07:30")
+        hh, mm = map(int, t.split(":"))
+        return f"{hh:02d}:{mm:02d}"
+    except Exception:
+        return "07:30"
+
+
+@app.get("/api/notify_time")
+async def api_notify_time_get():
+    return {"ok": True, "time": _notify_time_read()}
+
+
+@app.post("/api/notify_time")
+async def api_notify_time_set(body: dict):
+    t = str(body.get("time", "")).strip()
+    try:
+        hh, mm = map(int, t.split(":"))
+        assert 0 <= hh <= 23 and 0 <= mm <= 59
+    except Exception:
+        return {"ok": False, "error": "bad time"}
+    t_norm = f"{hh:02d}:{mm:02d}"
+    try:
+        cfg = _json.loads(_DIGEST_CFG_PATH.read_text(encoding="utf-8"))
+        if not isinstance(cfg, dict):
+            cfg = {}
+    except Exception:
+        cfg = {}
+    uid = str(_ADMIN_USER_ID)
+    entry = cfg.get(uid, {"enabled": True})
+    entry["time"] = t_norm
+    cfg[uid] = entry
+    fd, tmp = tempfile.mkstemp(dir=str(_DIGEST_CFG_PATH.parent), suffix=".tmp")
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        _json.dump(cfg, f, ensure_ascii=False)
+    os.replace(tmp, str(_DIGEST_CFG_PATH))
+    return {"ok": True, "time": t_norm}
+
+
 _TEMPLATES_PATH = "/root/telegram_bot/Data/templates.json"
 
 

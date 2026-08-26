@@ -620,6 +620,11 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
 <div class="vc-bar" id="vc-bar-todo" style="display:none"><button class="vc-btn" id="vc-btn-todo" onclick="toggleVoiceCreate('todo')">🎤 Голос</button></div>
 <div id="todos-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
 <div id="checks-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
+<div id="notify-time-box" style="display:none;padding:14px 12px;margin-bottom:8px;border:1px solid rgba(255,255,255,0.16);border-radius:12px;">
+  <label for="notify-time" style="display:block;font-size:14px;margin-bottom:6px;">⏰ Время утренних уведомлений (дайджест + ДР)</label>
+  <input id="notify-time" type="time" style="width:auto;" onchange="_saveNotifyTime()">
+  <div id="notify-time-status" style="font-size:12px;opacity:0.6;margin-top:4px;min-height:14px;"></div>
+</div>
 <div id="birthdays-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
 <div id="help-list" style="display:none"><div class="loading">Загрузка...</div></div>
 <div id="qa-list" style="display:none"></div>
@@ -7424,8 +7429,42 @@ function _daysUntil(day, month) {
   return Math.round((next - today) / 86400000);
 }
 
+window._loadNotifyTime = _loadNotifyTime;
+async function _loadNotifyTime() {
+  var inp = document.getElementById("notify-time");
+  if (!inp) return;
+  try {
+    var r = await fetch("/api/notify_time");
+    var j = await r.json();
+    if (j && j.ok && j.time) inp.value = j.time;
+  } catch (e) {}
+}
+window._saveNotifyTime = _saveNotifyTime;
+async function _saveNotifyTime() {
+  var inp = document.getElementById("notify-time");
+  var st  = document.getElementById("notify-time-status");
+  if (!inp || !inp.value) return;
+  try {
+    var r = await fetch("/api/notify_time", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ time: inp.value })
+    });
+    var j = await r.json();
+    if (j && j.ok) {
+      if (st) st.textContent = "✅ Сохранено: " + j.time;
+      if (typeof toast === "function") toast("✅ Время сохранено");
+    } else {
+      if (st) st.textContent = "⚠ Ошибка";
+    }
+  } catch (e) {
+    if (st) st.textContent = "⚠ Ошибка сети";
+  }
+}
 async function loadBirthdays() {
   const el = document.getElementById('birthdays-list');
+  var _ntb = document.getElementById('notify-time-box');
+  if (_ntb) { _ntb.style.display = ''; _loadNotifyTime(); }
   _keepScroll('birthdays-list');
   if (!el.querySelector('.card')) el.innerHTML = '<div class="loading">Загрузка...</div>';
   try {
