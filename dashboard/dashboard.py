@@ -4060,6 +4060,56 @@ async def api_notify_time_set(body: dict):
     return {"ok": True, "time": t_norm}
 
 
+_QUIET_PATH = Path("/root/telegram_bot/Data/quiet_hours.json")
+
+
+def _quiet_read() -> dict:
+    try:
+        d = _json.loads(_QUIET_PATH.read_text(encoding="utf-8"))
+        e = d.get(str(_ADMIN_USER_ID))
+        if e and "start" in e and "end" in e:
+            return {"enabled": True, "start": e["start"], "end": e["end"]}
+    except Exception:
+        pass
+    return {"enabled": False, "start": "23:00", "end": "08:00"}
+
+
+@app.get("/api/quiet_hours")
+async def api_quiet_get():
+    r = _quiet_read()
+    return {"ok": True, **r}
+
+
+@app.post("/api/quiet_hours")
+async def api_quiet_set(body: dict):
+    enabled = bool(body.get("enabled"))
+    try:
+        d = _json.loads(_QUIET_PATH.read_text(encoding="utf-8"))
+        if not isinstance(d, dict):
+            d = {}
+    except Exception:
+        d = {}
+    uid = str(_ADMIN_USER_ID)
+    if not enabled:
+        d.pop(uid, None)
+    else:
+        def _norm(s):
+            hh, mm = map(int, str(s).split(":"))
+            assert 0 <= hh <= 23 and 0 <= mm <= 59
+            return f"{hh:02d}:{mm:02d}"
+        try:
+            st = _norm(body.get("start", "23:00"))
+            en = _norm(body.get("end", "08:00"))
+        except Exception:
+            return {"ok": False, "error": "bad time"}
+        d[uid] = {"start": st, "end": en}
+    fd, tmp = tempfile.mkstemp(dir=str(_QUIET_PATH.parent), suffix=".tmp")
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        _json.dump(d, f, ensure_ascii=False)
+    os.replace(tmp, str(_QUIET_PATH))
+    return {"ok": True, **_quiet_read()}
+
+
 _TEMPLATES_PATH = "/root/telegram_bot/Data/templates.json"
 
 

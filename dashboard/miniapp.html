@@ -595,6 +595,20 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
   <button class="tab" data-tab="game" onclick="openGame()">🎮 Игра</button>
 </div>
 
+<div id="quiet-box" style="display:none;padding:14px 12px;margin-bottom:8px;border:1px solid rgba(255,255,255,0.16);border-radius:12px;">
+  <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:14px;margin-bottom:8px;">
+    <input type="checkbox" id="quiet-on" onchange="_saveQuiet()" style="width:18px;height:18px;">
+    🔕 Тихий час (без звука)
+  </label>
+  <div id="quiet-times" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+    <span style="font-size:13px;opacity:0.7;">с</span>
+    <input id="quiet-start" type="time" style="width:auto;" onchange="_saveQuiet()">
+    <span style="font-size:13px;opacity:0.7;">до</span>
+    <input id="quiet-end" type="time" style="width:auto;" onchange="_saveQuiet()">
+  </div>
+  <div style="font-size:12px;opacity:0.6;margin-top:6px;">Напоминания в этот период придут без звука</div>
+  <div id="quiet-status" style="font-size:12px;opacity:0.6;margin-top:4px;min-height:14px;"></div>
+</div>
 <div id="today-list" style="padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
 <div class="vc-bar" id="vc-bar-reminder" style="display:none"><button class="vc-btn" id="vc-btn-reminder" onclick="toggleVoiceCreate('reminder')">🎤 Голос</button></div>
 <div id="reminders-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
@@ -5766,6 +5780,54 @@ window.mapRoute = async function () {
   } catch (e) { info.textContent = 'Ошибка построения'; }
 };
 
+window._loadQuiet = _loadQuiet;
+async function _loadQuiet() {
+  var on = document.getElementById("quiet-on");
+  var st = document.getElementById("quiet-start");
+  var en = document.getElementById("quiet-end");
+  if (!on || !st || !en) return;
+  try {
+    var r = await fetch("/api/quiet_hours");
+    var j = await r.json();
+    if (j && j.ok) {
+      on.checked = !!j.enabled;
+      st.value = j.start || "23:00";
+      en.value = j.end || "08:00";
+      _quietSyncVis();
+    }
+  } catch (e) {}
+}
+function _quietSyncVis() {
+  var on = document.getElementById("quiet-on");
+  var box = document.getElementById("quiet-times");
+  if (on && box) box.style.opacity = on.checked ? "1" : "0.4";
+}
+window._saveQuiet = _saveQuiet;
+async function _saveQuiet() {
+  var on = document.getElementById("quiet-on");
+  var st = document.getElementById("quiet-start");
+  var en = document.getElementById("quiet-end");
+  var stat = document.getElementById("quiet-status");
+  if (!on || !st || !en) return;
+  _quietSyncVis();
+  var payload = { enabled: on.checked, start: st.value || "23:00", end: en.value || "08:00" };
+  try {
+    var r = await fetch("/api/quiet_hours", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    var j = await r.json();
+    if (j && j.ok) {
+      if (stat) stat.textContent = on.checked ? ("✅ " + j.start + "–" + j.end) : "✅ Выключено";
+      if (typeof toast === "function") toast("✅ Сохранено");
+    } else {
+      if (stat) stat.textContent = "⚠ " + (j.error || "ошибка");
+    }
+  } catch (e) {
+    if (stat) stat.textContent = "⚠ ошибка сети";
+  }
+}
 window.loadToday = loadToday;
 async function loadToday() {
   var box = document.getElementById('today-list');
@@ -5990,6 +6052,11 @@ function showTab(tab, focusId) {
   if (_escBox) _escBox.style.display = (tab === 'reminders') ? '' : 'none';
   var _remTplBox = document.getElementById('rem-tpl-btn');
   if (_remTplBox) _remTplBox.style.display = (tab === 'reminders') ? '' : 'none';
+  var _qb = document.getElementById('quiet-box');
+  if (_qb) {
+    _qb.style.display = (tab === 'today') ? '' : 'none';
+    if (tab === 'today' && typeof _loadQuiet === 'function') _loadQuiet();
+  }
   var _ntb = document.getElementById('notify-time-box');
   if (_ntb) {
     var _ntbShow = (tab === 'reminders' || tab === 'birthdays');
