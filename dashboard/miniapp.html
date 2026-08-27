@@ -157,6 +157,7 @@ body {
 .modal {
   background: var(--secondary); border-radius: 14px; padding: 18px;
   width: 100%; max-width: 420px;
+  max-height: 90vh; overflow-y: auto;
 }
 .modal h3 { margin: 0 0 12px 0; font-size: 16px; }
 .modal label { display: block; font-size: 12px; color: var(--hint);
@@ -813,8 +814,11 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
     <button type="button" onclick="closeRemModalToRecurring()" style="margin-top:8px;background:rgba(255,255,255,0.08);color:var(--text);border:none;padding:8px 12px;border-radius:8px;cursor:pointer;font-size:14px;">🔁 Сделать повторяющимся…</button>
     <button type="button" id="rem-add-time-btn" onclick="_toggleSecondTime()" style="margin-top:8px;background:rgba(255,255,255,0.08);color:var(--text);border:none;padding:8px 12px;border-radius:8px;cursor:pointer;font-size:14px;">➕ Добавить ещё время</button>
     <div id="rem-time2-box" style="display:none;margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.12);">
-      <label for="rem-datetime2" style="display:block;font-size:13px;opacity:0.7;margin-bottom:4px;">Второе время (отдельное напоминание)</label>
-      <input id="rem-datetime2" type="datetime-local" style="width:auto;">
+      <label style="display:block;font-size:13px;opacity:0.7;margin-bottom:4px;">Второе время (отдельное напоминание)</label>
+      <input id="rem-datetime2" type="hidden">
+      <div id="rem-cal2" style="margin-bottom:8px;"></div>
+      <label for="rem-time2" style="display:block;font-size:13px;opacity:0.7;margin-bottom:4px;">Время</label>
+      <input id="rem-time2" type="time" style="width:auto;" onchange="_cal2OnTime()">
       <div id="rem-dow2" style="font-size:13px;opacity:0.7;margin-top:4px;min-height:16px;"></div>
     </div>
 
@@ -7354,6 +7358,65 @@ function closeModal() {
   editingRemId = null;
 }
 
+// cal2 widget (второй календарь)
+var _cal2Y = 0, _cal2M = 0, _cal2D = 0;
+function _cal2BuildVal(){
+  if(!_cal2Y||!_cal2M||!_cal2D) return;
+  var tinp = document.getElementById("rem-time2");
+  var t = (tinp && /^\d{1,2}:\d{2}$/.test(tinp.value)) ? tinp.value : "09:00";
+  var hm = t.split(":");
+  var inp = document.getElementById("rem-datetime2");
+  if(inp) inp.value = _cal2Y+"-"+_cpad2(_cal2M)+"-"+_cpad2(_cal2D)+"T"+_cpad2(+hm[0])+":"+_cpad2(+hm[1]);
+  if(typeof _updateRemDow2 === "function") _updateRemDow2();
+}
+window._sync2CalFromInput = _sync2CalFromInput;
+function _sync2CalFromInput(){
+  var inp = document.getElementById("rem-datetime2");
+  var val = inp ? inp.value : "";
+  var now = new Date();
+  if(val && val.length>=16){
+    var dp = val.slice(0,10).split("-");
+    _cal2Y=+dp[0]; _cal2M=+dp[1]; _cal2D=+dp[2];
+    var tinp = document.getElementById("rem-time2");
+    if(tinp) tinp.value = val.slice(11,16);
+  } else {
+    _cal2Y=now.getFullYear(); _cal2M=now.getMonth()+1; _cal2D=now.getDate();
+  }
+  _cal2Render();
+}
+window._cal2ShiftMonth = _cal2ShiftMonth;
+function _cal2ShiftMonth(delta){
+  _cal2M += delta;
+  if(_cal2M>12){_cal2M=1;_cal2Y++;}
+  if(_cal2M<1){_cal2M=12;_cal2Y--;}
+  _cal2Render();
+}
+window._cal2PickDay = _cal2PickDay;
+function _cal2PickDay(d){ _cal2D = d; _cal2BuildVal(); _cal2Render(); }
+window._cal2OnTime = _cal2OnTime;
+function _cal2OnTime(){ _cal2BuildVal(); }
+function _cal2Render(){
+  var host = document.getElementById("rem-cal2");
+  if(!host) return;
+  var first = new Date(_cal2Y, _cal2M-1, 1);
+  var startDow = (first.getDay()+6)%7;
+  var dim = new Date(_cal2Y, _cal2M, 0).getDate();
+  var h = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">';
+  h += '<button type="button" onclick="_cal2ShiftMonth(-1)" style="background:rgba(255,255,255,0.08);border:none;color:var(--text);border-radius:8px;padding:4px 14px;cursor:pointer;font-size:16px;">\u2039</button>';
+  h += '<span style="font-size:14px;font-weight:500;">'+_MON_FULL[_cal2M-1]+' '+_cal2Y+'</span>';
+  h += '<button type="button" onclick="_cal2ShiftMonth(1)" style="background:rgba(255,255,255,0.08);border:none;color:var(--text);border-radius:8px;padding:4px 14px;cursor:pointer;font-size:16px;">\u203a</button>';
+  h += '</div><div style="display:grid;grid-template-columns:repeat(7,1fr);gap:3px;">';
+  for(var i=0;i<7;i++){ h += '<div style="text-align:center;font-size:11px;opacity:0.5;padding:2px 0;">'+_DOW_SHORT[i]+'</div>'; }
+  for(var s=0;s<startDow;s++){ h += '<div></div>'; }
+  for(var d=1;d<=dim;d++){
+    var sel = (d===_cal2D);
+    var bg = sel ? "var(--btn)" : "rgba(255,255,255,0.06)";
+    var col = sel ? "var(--btn-text)" : "var(--text)";
+    h += '<button type="button" onclick="_cal2PickDay('+d+')" style="background:'+bg+';color:'+col+';border:none;border-radius:8px;padding:8px 0;cursor:pointer;font-size:14px;">'+d+'</button>';
+  }
+  h += '</div>';
+  host.innerHTML = h;
+}
 window._toggleSecondTime = _toggleSecondTime;
 function _toggleSecondTime(){
   var box = document.getElementById("rem-time2-box");
@@ -7369,6 +7432,7 @@ function _toggleSecondTime(){
       var base = document.getElementById("rem-datetime");
       if(base && base.value) inp.value = base.value;
     }
+    if(typeof _sync2CalFromInput === "function") _sync2CalFromInput();
     _updateRemDow2();
   }
 }
