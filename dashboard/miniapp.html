@@ -7439,23 +7439,27 @@ async function saveReminder() {
     }
     const j = await res.json();
     if (j.ok || j.id) {
-      if (!editingRemId) {
-        var _box2 = document.getElementById('rem-time2-box');
-        var _dt2el = document.getElementById('rem-datetime2');
-        var _dt2 = (_box2 && _box2.style.display !== 'none' && _dt2el) ? _dt2el.value : '';
-        if (_dt2) {
-          try {
-            var _r2 = await fetch('/api/reminders', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ text: text, datetime: _dt2 })
-            });
-            var _j2 = await _r2.json();
-            if (!(_j2.ok || _j2.id)) toast('2-е время: ' + (_j2.error || 'error'));
-          } catch (e2) { toast('2-е время: ошибка сети'); }
-        }
+      var _created2 = false;
+      var _box2 = document.getElementById('rem-time2-box');
+      var _dt2el = document.getElementById('rem-datetime2');
+      var _dt2 = (_box2 && _box2.style.display !== 'none' && _dt2el) ? _dt2el.value : '';
+      if (_dt2) {
+        try {
+          var _r2 = await fetch('/api/reminders', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text: text, datetime: _dt2 })
+          });
+          var _j2 = await _r2.json();
+          if (_j2.ok || _j2.id) { _created2 = true; }
+          else { toast('2-е время: ' + (_j2.error || 'error')); }
+        } catch (e2) { toast('2-е время: ошибка сети'); }
       }
-      toast(editingRemId ? '✅ Изменено' : '✅ Создано');
+      if (editingRemId) {
+        toast(_created2 ? '✅ Изменено + 2-е создано' : '✅ Изменено');
+      } else {
+        toast(_created2 ? '✅ Создано (2 шт.)' : '✅ Создано');
+      }
       closeModal();
       loadReminders();
     } else {
