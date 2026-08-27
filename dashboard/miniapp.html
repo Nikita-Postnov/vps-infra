@@ -5980,6 +5980,16 @@ function showTab(tab, focusId) {
   if (_escBox) _escBox.style.display = (tab === 'reminders') ? '' : 'none';
   var _remTplBox = document.getElementById('rem-tpl-btn');
   if (_remTplBox) _remTplBox.style.display = (tab === 'reminders') ? '' : 'none';
+  var _ntb = document.getElementById('notify-time-box');
+  if (_ntb) {
+    var _ntbShow = (tab === 'reminders' || tab === 'birthdays');
+    _ntb.style.display = _ntbShow ? '' : 'none';
+    if (_ntbShow) {
+      var _ntbHost = document.getElementById(tab === 'reminders' ? 'reminders-list' : 'birthdays-list');
+      if (_ntbHost && _ntbHost.parentNode) _ntbHost.parentNode.insertBefore(_ntb, _ntbHost);
+      if (typeof _loadNotifyTime === 'function') _loadNotifyTime();
+    }
+  }
   document.getElementById('notes-filter').style.display = (tab === 'notes') ? '' : 'none';
   document.getElementById('fab').style.display =
     (tab === 'reminders' || tab === 'notes' || tab === 'todos') ? '' : 'none';
@@ -7531,8 +7541,6 @@ async function _saveNotifyTime() {
 }
 async function loadBirthdays() {
   const el = document.getElementById('birthdays-list');
-  var _ntb = document.getElementById('notify-time-box');
-  if (_ntb) { _ntb.style.display = ''; _loadNotifyTime(); }
   _keepScroll('birthdays-list');
   if (!el.querySelector('.card')) el.innerHTML = '<div class="loading">Загрузка...</div>';
   try {
