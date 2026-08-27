@@ -811,6 +811,12 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
     <input id="rem-time" type="time" style="width:auto;" onchange="_calOnTime()">
     <div id="rem-dow" style="font-size:13px;opacity:0.7;margin-top:4px;min-height:16px;"></div>
     <button type="button" onclick="closeRemModalToRecurring()" style="margin-top:8px;background:rgba(255,255,255,0.08);color:var(--text);border:none;padding:8px 12px;border-radius:8px;cursor:pointer;font-size:14px;">🔁 Сделать повторяющимся…</button>
+    <button type="button" id="rem-add-time-btn" onclick="_toggleSecondTime()" style="margin-top:8px;background:rgba(255,255,255,0.08);color:var(--text);border:none;padding:8px 12px;border-radius:8px;cursor:pointer;font-size:14px;">➕ Добавить ещё время</button>
+    <div id="rem-time2-box" style="display:none;margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.12);">
+      <label for="rem-datetime2" style="display:block;font-size:13px;opacity:0.7;margin-bottom:4px;">Второе время (отдельное напоминание)</label>
+      <input id="rem-datetime2" type="datetime-local" style="width:auto;">
+      <div id="rem-dow2" style="font-size:13px;opacity:0.7;margin-top:4px;min-height:16px;"></div>
+    </div>
 
       <div id="edit-geo-section" style="margin-top:14px;border-top:1px solid var(--sep,#444);padding-top:12px;">
         <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:normal;">
@@ -7217,6 +7223,12 @@ function openCreateModal() {
   document.getElementById('rem-datetime').value = _localNowDatetime();
   _updateRemDow();
   _syncCalFromInput();
+  var _b2 = document.getElementById('rem-time2-box');
+  if (_b2) _b2.style.display = 'none';
+  var _d2 = document.getElementById('rem-datetime2');
+  if (_d2) _d2.value = '';
+  var _ab = document.getElementById('rem-add-time-btn');
+  if (_ab) _ab.textContent = '➕ Добавить ещё время';
   document.getElementById('modal-overlay').classList.add('show');
   _kbReset();
   _focusField('rem-text');
@@ -7342,6 +7354,31 @@ function closeModal() {
   editingRemId = null;
 }
 
+window._toggleSecondTime = _toggleSecondTime;
+function _toggleSecondTime(){
+  var box = document.getElementById("rem-time2-box");
+  var btn = document.getElementById("rem-add-time-btn");
+  if(!box) return;
+  var show = (box.style.display === "none" || box.style.display === "");
+  if(box.style.display === "") show = true;
+  box.style.display = show ? "block" : "none";
+  if(btn) btn.textContent = show ? "➖ Убрать второе время" : "➕ Добавить ещё время";
+  if(show){
+    var inp = document.getElementById("rem-datetime2");
+    if(inp && !inp.value){
+      var base = document.getElementById("rem-datetime");
+      if(base && base.value) inp.value = base.value;
+    }
+    _updateRemDow2();
+  }
+}
+window._updateRemDow2 = _updateRemDow2;
+function _updateRemDow2(){
+  var inp = document.getElementById("rem-datetime2");
+  var out = document.getElementById("rem-dow2");
+  if(!inp || !out) return;
+  out.textContent = (typeof _fmtRemDow === "function") ? _fmtRemDow(inp.value) : "";
+}
 async function saveReminder() {
   const text = document.getElementById('rem-text').value.trim();
   const dt = document.getElementById('rem-datetime').value;
@@ -7402,6 +7439,22 @@ async function saveReminder() {
     }
     const j = await res.json();
     if (j.ok || j.id) {
+      if (!editingRemId) {
+        var _box2 = document.getElementById('rem-time2-box');
+        var _dt2el = document.getElementById('rem-datetime2');
+        var _dt2 = (_box2 && _box2.style.display !== 'none' && _dt2el) ? _dt2el.value : '';
+        if (_dt2) {
+          try {
+            var _r2 = await fetch('/api/reminders', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ text: text, datetime: _dt2 })
+            });
+            var _j2 = await _r2.json();
+            if (!(_j2.ok || _j2.id)) toast('2-е время: ' + (_j2.error || 'error'));
+          } catch (e2) { toast('2-е время: ошибка сети'); }
+        }
+      }
       toast(editingRemId ? '✅ Изменено' : '✅ Создано');
       closeModal();
       loadReminders();
