@@ -804,8 +804,11 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
     <h3 id="modal-title">Новое напоминание</h3>
     <label for="rem-text">Текст</label>
     <textarea id="rem-text" rows="8" placeholder="Что напомнить?" spellcheck="true" lang="ru" autocorrect="on" autocapitalize="sentences"></textarea>
-    <label for="rem-datetime">Когда (Москва)</label>
-    <input id="rem-datetime" type="datetime-local">
+    <label>Когда (Москва)</label>
+    <input id="rem-datetime" type="hidden">
+    <div id="rem-cal" style="margin-bottom:8px;"></div>
+    <label for="rem-time" style="display:block;font-size:13px;opacity:0.7;margin-bottom:4px;">Время</label>
+    <input id="rem-time" type="time" style="width:auto;" onchange="_calOnTime()">
     <div id="rem-dow" style="font-size:13px;opacity:0.7;margin-top:4px;min-height:16px;"></div>
     <button type="button" onclick="closeRemModalToRecurring()" style="margin-top:8px;background:rgba(255,255,255,0.08);color:var(--text);border:none;padding:8px 12px;border-radius:8px;cursor:pointer;font-size:14px;">🔁 Сделать повторяющимся…</button>
 
@@ -7132,6 +7135,69 @@ document.addEventListener("DOMContentLoaded", function () {
     inp.addEventListener("change", _updateRemDow);
   }
 });
+
+// cal widget
+var _MON_FULL = ["Январь","Февраль","Март","Апрель","Май","Июнь","Июль","Август","Сентябрь","Октябрь","Ноябрь","Декабрь"];
+var _DOW_SHORT = ["Пн","Вт","Ср","Чт","Пт","Сб","Вс"];
+var _calY = 0, _calM = 0, _calD = 0;
+function _cpad2(n){ return (n<10?"0":"")+n; }
+function _calBuildVal(){
+  if(!_calY||!_calM||!_calD) return;
+  var tinp = document.getElementById("rem-time");
+  var t = (tinp && /^\d{1,2}:\d{2}$/.test(tinp.value)) ? tinp.value : "09:00";
+  var hm = t.split(":");
+  var inp = document.getElementById("rem-datetime");
+  if(inp) inp.value = _calY+"-"+_cpad2(_calM)+"-"+_cpad2(_calD)+"T"+_cpad2(+hm[0])+":"+_cpad2(+hm[1]);
+  if(typeof _updateRemDow === "function") _updateRemDow();
+}
+window._syncCalFromInput = _syncCalFromInput;
+function _syncCalFromInput(){
+  var inp = document.getElementById("rem-datetime");
+  var val = inp ? inp.value : "";
+  var now = new Date();
+  if(val && val.length>=16){
+    var dp = val.slice(0,10).split("-");
+    _calY=+dp[0]; _calM=+dp[1]; _calD=+dp[2];
+    var tinp = document.getElementById("rem-time");
+    if(tinp) tinp.value = val.slice(11,16);
+  } else {
+    _calY=now.getFullYear(); _calM=now.getMonth()+1; _calD=now.getDate();
+  }
+  _calRender();
+}
+window._calShiftMonth = _calShiftMonth;
+function _calShiftMonth(delta){
+  _calM += delta;
+  if(_calM>12){_calM=1;_calY++;}
+  if(_calM<1){_calM=12;_calY--;}
+  _calRender();
+}
+window._calPickDay = _calPickDay;
+function _calPickDay(d){ _calD = d; _calBuildVal(); _calRender(); }
+window._calOnTime = _calOnTime;
+function _calOnTime(){ _calBuildVal(); }
+function _calRender(){
+  var host = document.getElementById("rem-cal");
+  if(!host) return;
+  var first = new Date(_calY, _calM-1, 1);
+  var startDow = (first.getDay()+6)%7;
+  var dim = new Date(_calY, _calM, 0).getDate();
+  var h = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">';
+  h += '<button type="button" onclick="_calShiftMonth(-1)" style="background:rgba(255,255,255,0.08);border:none;color:var(--text);border-radius:8px;padding:4px 14px;cursor:pointer;font-size:16px;">\u2039</button>';
+  h += '<span style="font-size:14px;font-weight:500;">'+_MON_FULL[_calM-1]+' '+_calY+'</span>';
+  h += '<button type="button" onclick="_calShiftMonth(1)" style="background:rgba(255,255,255,0.08);border:none;color:var(--text);border-radius:8px;padding:4px 14px;cursor:pointer;font-size:16px;">\u203a</button>';
+  h += '</div><div style="display:grid;grid-template-columns:repeat(7,1fr);gap:3px;">';
+  for(var i=0;i<7;i++){ h += '<div style="text-align:center;font-size:11px;opacity:0.5;padding:2px 0;">'+_DOW_SHORT[i]+'</div>'; }
+  for(var s=0;s<startDow;s++){ h += '<div></div>'; }
+  for(var d=1;d<=dim;d++){
+    var sel = (d===_calD);
+    var bg = sel ? "var(--btn)" : "rgba(255,255,255,0.06)";
+    var col = sel ? "var(--btn-text)" : "var(--text)";
+    h += '<button type="button" onclick="_calPickDay('+d+')" style="background:'+bg+';color:'+col+';border:none;border-radius:8px;padding:8px 0;cursor:pointer;font-size:14px;">'+d+'</button>';
+  }
+  h += '</div>';
+  host.innerHTML = h;
+}
 function openCreateModal() {
   editingRemId = null;
   var _ras = document.getElementById('rem-attach-sec');
@@ -7140,6 +7206,7 @@ function openCreateModal() {
   document.getElementById('rem-text').value = '';
   document.getElementById('rem-datetime').value = _localNowDatetime();
   _updateRemDow();
+  _syncCalFromInput();
   document.getElementById('modal-overlay').classList.add('show');
   _kbReset();
   _focusField('rem-text');
@@ -7151,6 +7218,7 @@ function openEditModal(r) {
   document.getElementById('rem-text').value = r.text;
   document.getElementById('rem-datetime').value = r.datetime_local;
   _updateRemDow();
+  _syncCalFromInput();
   // Секция вложений — только при редактировании существующего напоминания.
   var _rasec = document.getElementById('rem-attach-sec');
   if (_rasec) { _rasec.style.display = ''; remRenderAttach(); }
@@ -8553,6 +8621,7 @@ function escCal(s) {
     if (typeof openCreateModal === 'function') openCreateModal();
     const dt = document.getElementById('rem-datetime');
     if (dt) dt.value = dtFn();
+    if (typeof _syncCalFromInput === 'function') _syncCalFromInput();
     setTimeout(() => {
       const txt = document.getElementById('rem-text');
       if (txt) txt.focus();
