@@ -725,7 +725,10 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
     <div id="qc-fmt" style="display:flex;gap:6px;margin-bottom:6px;"><button type="button" onclick="mdWrap('**')" title="Жирный" style="padding:4px 12px;border-radius:7px;border:1px solid var(--border);background:var(--secondary);color:var(--text);font-weight:700;cursor:pointer;">Ж</button><button type="button" onclick="mdWrap('*')" title="Курсив" style="padding:4px 12px;border-radius:7px;border:1px solid var(--border);background:var(--secondary);color:var(--text);font-style:italic;cursor:pointer;">К</button><button type="button" onclick="mdWrap('`')" title="Моноширинный" style="padding:4px 12px;border-radius:7px;border:1px solid var(--border);background:var(--secondary);color:var(--text);font-family:monospace;cursor:pointer;">&lt;/&gt;</button></div><textarea id="qc-text" rows="8" placeholder="Что записать?" spellcheck="true" lang="ru" autocorrect="on" autocapitalize="sentences"></textarea>
     <div id="qc-tags-wrap" style="display:none">
       <label for="qc-tags">Теги (через запятую)</label>
-      <input id="qc-tags" type="text" placeholder="пример: работа, важное">
+      <div style="position:relative;">
+        <input id="qc-tags" type="text" placeholder="пример: работа, важное" autocomplete="off" oninput="_tagAutocomplete()" onkeydown="_tagAcKey(event)" onblur="setTimeout(_tagAcHide,150)">
+        <div id="qc-tags-ac" style="display:none;position:absolute;left:0;right:0;top:100%;z-index:50;background:var(--secondary);border:1px solid rgba(255,255,255,0.16);border-radius:8px;margin-top:2px;max-height:180px;overflow-y:auto;box-shadow:0 4px 12px rgba(0,0,0,0.4);"></div>
+      </div>
     </div>
     <div id="qc-attach-sec" style="display:none; margin-top:12px;">
       <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
@@ -8001,6 +8004,68 @@ let _noteSort = (function () {
   catch (e) { return 'new'; }
 })();
 
+var _tagAcMatches = [];
+var _tagAcIdx = -1;
+function _tagNorm(s){ return String(s||"").toLowerCase().replace(/ё/g,"е").trim(); }
+window._tagAutocomplete = _tagAutocomplete;
+function _tagAutocomplete(){
+  var inp = document.getElementById("qc-tags");
+  var box = document.getElementById("qc-tags-ac");
+  if(!inp || !box) return;
+  var val = inp.value;
+  var frag = val.split(",").pop().trim();
+  var fragN = _tagNorm(frag);
+  if(!fragN){ _tagAcHide(); return; }
+  var already = val.split(",").slice(0,-1).map(_tagNorm);
+  var freq = (typeof _noteTagFreq === "function") ? _noteTagFreq() : [];
+  _tagAcMatches = [];
+  for(var i=0;i<freq.length;i++){
+    var tag = freq[i][0];
+    var tagN = _tagNorm(tag);
+    if(tagN.indexOf(fragN)===0 && tagN!==fragN && already.indexOf(tagN)<0){
+      _tagAcMatches.push(tag);
+      if(_tagAcMatches.length>=8) break;
+    }
+  }
+  if(!_tagAcMatches.length){ _tagAcHide(); return; }
+  box.innerHTML = _tagAcMatches.map(function(t,idx){
+    return '<div class="tag-ac-item" data-idx="'+idx+'" style="padding:8px 12px;cursor:pointer;font-size:14px;" onmousedown="event.preventDefault();_tagPick('+idx+')">#'+escHtml(t)+'</div>';
+  }).join("");
+  box.style.display = "block";
+  _tagAcIdx = -1;
+}
+window._tagPick = _tagPick;
+function _tagPick(idx){
+  var tag = _tagAcMatches[idx];
+  if(tag == null) return;
+  var inp = document.getElementById("qc-tags");
+  if(!inp) return;
+  var parts = inp.value.split(",");
+  parts[parts.length-1] = " " + tag;
+  var joined = parts.map(function(p,i){ return i===0 ? p.trim() : p; }).join(",");
+  inp.value = joined + ", ";
+  _tagAcHide();
+  inp.focus();
+}
+window._tagAcHide = _tagAcHide;
+function _tagAcHide(){
+  var box = document.getElementById("qc-tags-ac");
+  if(box) box.style.display = "none";
+  _tagAcIdx = -1;
+}
+window._tagAcKey = _tagAcKey;
+function _tagAcKey(e){
+  var box = document.getElementById("qc-tags-ac");
+  if(!box || box.style.display === "none") return;
+  var items = box.querySelectorAll(".tag-ac-item");
+  if(!items.length) return;
+  if(e.key === "ArrowDown"){ e.preventDefault(); _tagAcIdx = Math.min(_tagAcIdx+1, items.length-1); }
+  else if(e.key === "ArrowUp"){ e.preventDefault(); _tagAcIdx = Math.max(_tagAcIdx-1, 0); }
+  else if(e.key === "Enter" && _tagAcIdx >= 0){ e.preventDefault(); _tagPick(_tagAcIdx); return; }
+  else if(e.key === "Escape"){ _tagAcHide(); return; }
+  else return;
+  for(var i=0;i<items.length;i++){ items[i].style.background = (i===_tagAcIdx) ? "rgba(255,255,255,0.1)" : ""; }
+}
 function _noteTagFreq() {
   const m = {};
   (window._notesCache || []).forEach(n => (n.tags || []).forEach(t => m[t] = (m[t] || 0) + 1));
