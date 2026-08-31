@@ -4580,6 +4580,67 @@ async function vaultDel(id) {
 
 try { _cachePurge(); } catch (e) {}
 
+async function loadUsers() {
+  var host = document.getElementById('system-list');
+  if (!host) return;
+  var box = document.getElementById('users-box');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'users-box';
+    box.className = 'sys-sec';
+    host.appendChild(box);
+  }
+  try {
+    var d = await (await fetch('/api/users')).json();
+    var items = (d && d.items) || [];
+    var h = '<div class="sys-title">\u{1F464} \u041f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u0435\u043b\u0438</div>';
+    h += items.length
+      ? items.map(function (u) {
+          var roleLbl = u.role === 'owner' ? '\u{1F451} \u0432\u043b\u0430\u0434\u0435\u043b\u0435\u0446' : '\u0430\u0434\u043c\u0438\u043d';
+          var statLbl = u.active ? '\u2705' : '\u23f3 \u0436\u0434\u0451\u0442';
+          var nm = u.name ? (escHtml(u.name) + ' \u00b7 ') : '';
+          var delBtn = u.role === 'owner' ? ''
+            : '<button class="icon-btn del" onclick="delUser(' + u.id + ')">' + _icon('trash') + '</button>';
+          return '<div class="sys-row"><span>' + nm + u.id + ' \u00b7 ' + roleLbl + ' \u00b7 ' + statLbl + '</span>' + delBtn + '</div>';
+        }).join('')
+      : '<div class="sys-row" style="opacity:.6">\u041d\u0435\u0442</div>';
+    h += '<div class="sys-row" style="gap:6px;flex-wrap:wrap;">'
+      + '<input id="user-id" inputmode="numeric" placeholder="Telegram ID" '
+      + 'style="flex:1;min-width:110px;padding:7px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);">'
+      + '<input id="user-name" placeholder="\u0418\u043c\u044f" '
+      + 'style="flex:1;min-width:90px;padding:7px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);">'
+      + '<button class="sys-btn" onclick="addUser()">\u0414\u043e\u0431\u0430\u0432\u0438\u0442\u044c</button></div>';
+    if (d && d.isolation_ready === false) {
+      h += '<div style="font-size:11px;opacity:.55;margin-top:4px;">'
+        + '\u26a0 \u0418\u0437\u043e\u043b\u044f\u0446\u0438\u044f \u0434\u0430\u043d\u043d\u044b\u0445 \u0435\u0449\u0451 \u043d\u0435 \u0433\u043e\u0442\u043e\u0432\u0430 \u2014 \u043d\u043e\u0432\u044b\u0435 \u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u0435\u043b\u0438 \u0440\u0435\u0433\u0438\u0441\u0442\u0440\u0438\u0440\u0443\u044e\u0442\u0441\u044f, \u043d\u043e \u0434\u043e\u0441\u0442\u0443\u043f \u043f\u043e\u043b\u0443\u0447\u0430\u0442 \u043f\u043e\u0437\u0436\u0435.</div>';
+    }
+    box.innerHTML = h;
+  } catch (e) { box.innerHTML = '<div class="sys-row">\u041e\u0448\u0438\u0431\u043a\u0430 \u0437\u0430\u0433\u0440\u0443\u0437\u043a\u0438</div>'; }
+}
+window.addUser = async function () {
+  var inp = document.getElementById('user-id');
+  var nm = document.getElementById('user-name');
+  var v = (inp && inp.value || '').trim();
+  if (!v) { if (inp) inp.focus(); return; }
+  try {
+    var r = await fetch('/api/users', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: v, name: (nm && nm.value || '').trim() })
+    });
+    var j = await r.json();
+    if (!j.ok) { toast('\u041e\u0448\u0438\u0431\u043a\u0430: ' + (j.error || '')); return; }
+    if (inp) inp.value = ''; if (nm) nm.value = '';
+    toast('\u0414\u043e\u0431\u0430\u0432\u043b\u0435\u043d');
+    loadUsers();
+  } catch (e) { toast('\u0421\u0431\u043e\u0439 \u0441\u0435\u0442\u0438'); }
+};
+window.delUser = async function (uid) {
+  if (!confirm('\u0423\u0431\u0440\u0430\u0442\u044c \u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u0435\u043b\u044f ' + uid + '?')) return;
+  try {
+    await fetch('/api/users/' + uid, { method: 'DELETE' });
+    loadUsers();
+  } catch (e) { toast('\u0421\u0431\u043e\u0439 \u0441\u0435\u0442\u0438'); }
+};
 async function loadGuests() {
   var host = document.getElementById('system-list');
   if (!host) return;
@@ -4641,6 +4702,7 @@ async function loadSystem() {
     var r = await fetch('/api/system');
     var d = await r.json();
     box.innerHTML = _renderSystem(d);
+    loadUsers();
     loadGuests();
     _loadMetricsChart();   // секция гостей: loadSystem перерисовывает контейнер целиком
   } catch (e) {

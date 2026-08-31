@@ -2160,6 +2160,96 @@ async def api_guests_del(gid: int):
     return {"ok": True, "items": _guests_read(), "menu": menu}
 
 
+# ── Реестр пользователей (мультипользователь, Этап 1b) ──────────────────────
+_USERS_JSON_PATH = "/root/telegram_bot/Data/users.json"
+_USERS_OWNER_ID = 507121583
+_USERS_LEGACY_GUEST = 993665110
+# Должно совпадать с users_registry._ISOLATION_READY в боте.
+# Пока False — новые пользователи регистрируются, но НЕ активны (нет изоляции).
+_USERS_ISOLATION_READY = False
+
+def _users_read() -> dict:
+    try:
+        d = _json.loads(open(_USERS_JSON_PATH, encoding="utf-8").read())
+        return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+def _users_write(d: dict) -> None:
+    _dir = os.path.dirname(_USERS_JSON_PATH)
+    fd, tmp = tempfile.mkstemp(dir=_dir, suffix=".tmp")
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        _json.dump(d, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, _USERS_JSON_PATH)
+
+def _user_active(uid: int, info: dict) -> bool:
+    """Активен ли пользователь СЕЙЧАС (с учётом предохранителя изоляции)."""
+    if uid == _USERS_OWNER_ID:
+        return True
+    if not _USERS_ISOLATION_READY:
+        return uid == _USERS_LEGACY_GUEST
+    return True
+
+def _users_list() -> list:
+    d = _users_read()
+    out = []
+    for k, v in d.items():
+        try:
+            uid = int(k)
+        except Exception:
+            continue
+        out.append({
+            "id": uid,
+            "name": v.get("name", ""),
+            "role": v.get("role", "admin"),
+            "active": _user_active(uid, v),
+        })
+    out.sort(key=lambda x: (x["role"] != "owner", x["id"]))
+    return out
+
+
+@app.get("/api/users")
+async def api_users_list():
+    return {"ok": True, "items": _users_list(), "isolation_ready": _USERS_ISOLATION_READY}
+
+
+@app.post("/api/users")
+async def api_users_add(body: dict):
+    raw = str(body.get("id") or "").strip()
+    name = str(body.get("name") or "").strip()
+    try:
+        uid = int(raw)
+    except ValueError:
+        return {"ok": False, "error": "id должен быть числом"}
+    d = _users_read()
+    key = str(uid)
+    if key in d:
+        return {"ok": False, "error": "уже в списке"}
+    import time as _t
+    d[key] = {
+        "role": "admin",
+        "chat_id": None,
+        "name": name,
+        "added_by": _USERS_OWNER_ID,
+        "added_at": _t.strftime("%Y-%m-%dT%H:%M:%S"),
+    }
+    _users_write(d)
+    return {"ok": True, "items": _users_list(), "isolation_ready": _USERS_ISOLATION_READY}
+
+
+@app.delete("/api/users/{uid}")
+async def api_users_del(uid: int):
+    if uid == _USERS_OWNER_ID:
+        return {"ok": False, "error": "владельца нельзя удалить"}
+    d = _users_read()
+    key = str(uid)
+    if key not in d:
+        return {"ok": False, "error": "не найден"}
+    del d[key]
+    _users_write(d)
+    return {"ok": True, "items": _users_list(), "isolation_ready": _USERS_ISOLATION_READY}
+
+
 _RADIO_CACHE = {}
 _RADIO_GENRES = {
     "metal": "metal",
