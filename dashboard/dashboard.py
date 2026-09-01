@@ -4297,17 +4297,16 @@ async def api_template_toggle(body: dict):
 
 
 @app.get("/api/reminders")
-async def api_reminders_list():
-    """List ALL reminders (active + paused + disabled) for the admin user.
-    Disabled ones are excluded by default; pass ?include_disabled=1 if wanted.
-    """
+async def api_reminders_list(request: Request = None):
+    """List reminders (active + paused) for the current user."""
+    _uid = getattr(request.state, "uid", ADMIN_USER_ID_FOR_REMINDERS) if request is not None else ADMIN_USER_ID_FOR_REMINDERS
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     try:
         rows = conn.execute(
             "SELECT * FROM reminders WHERE user_id = ? AND enabled IN (?, ?) "
             "ORDER BY next_run_utc_ts ASC",
-            (ADMIN_USER_ID_FOR_REMINDERS, ENABLED_ACTIVE, ENABLED_PAUSED),
+            (_uid, ENABLED_ACTIVE, ENABLED_PAUSED),
         ).fetchall()
     finally:
         conn.close()
@@ -4321,8 +4320,9 @@ async def api_reminders_list():
 
 
 @app.post("/api/reminders")
-async def api_reminders_create(body: _RemCreateBody):
+async def api_reminders_create(body: _RemCreateBody, request: Request = None):
     """Create a one-off reminder."""
+    _uid = getattr(request.state, "uid", ADMIN_USER_ID_FOR_REMINDERS) if request is not None else ADMIN_USER_ID_FOR_REMINDERS
     text = (body.text or "").strip()
     if not text:
         return {"ok": False, "error": "empty text"}
@@ -4344,7 +4344,7 @@ async def api_reminders_create(body: _RemCreateBody):
             ") VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, 'tg')",
             (
                 ADMIN_CHAT_ID_FOR_REMINDERS,
-                ADMIN_USER_ID_FOR_REMINDERS,
+                _uid,
                 ADMIN_THREAD_ID_FOR_REMINDERS,
                 text,
                 body.kind or "once",
