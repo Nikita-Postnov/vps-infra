@@ -15,6 +15,27 @@ from fastapi.responses import HTMLResponse
 
 app = FastAPI()
 
+def _gate_uid_ok(uid) -> bool:
+    """Пускать ли uid в MiniApp. Пока предохранитель изоляции
+    (_USERS_ISOLATION_READY) не готов — только owner + legacy guest."""
+    try:
+        u = int(uid)
+    except Exception:
+        return False
+    if u == _ADMIN_USER_ID:
+        return True
+    try:
+        import json as _j
+        d = _j.loads(open("/root/telegram_bot/Data/users.json", encoding="utf-8").read())
+    except Exception:
+        d = {}
+    if str(u) not in d:
+        return False
+    _ISO = globals().get("_USERS_ISOLATION_READY", False)
+    if not _ISO:
+        return u == 993665110
+    return True
+
 
 @app.middleware("http")
 async def _admin_gate(request, call_next):
@@ -33,19 +54,23 @@ async def _admin_gate(request, call_next):
         uid = _verify_init_data(init_data)
         # Фолбэк для <img src> и прямых ссылок (браузер не шлёт кастомные заголовки):
         # initData можно передать в query ?tgauth=... — подпись проверяется так же.
-        if uid != _ADMIN_USER_ID:
+        if not _gate_uid_ok(uid):
             q = request.query_params.get("tgauth", "")
             if q:
                 uid = _verify_init_data(q)
-        if uid != _ADMIN_USER_ID:
+        if not _gate_uid_ok(uid):
             # Вторая дверь: VK Mini App присылает подписанные launch-параметры.
             _vk = (request.headers.get("X-VK-Params", "")
                    or request.query_params.get("vkauth", ""))
             if _vk and _verify_vk_sign(_vk) == _VK_ADMIN_ID:
                 uid = _ADMIN_USER_ID
-        if uid != _ADMIN_USER_ID:
+        if not _gate_uid_ok(uid):
             return JSONResponse(status_code=403,
                                 content={"detail": "Доступ только администратору"})
+        try:
+            request.state.uid = int(uid)
+        except Exception:
+            request.state.uid = _ADMIN_USER_ID
     return await call_next(request)
 
 @app.get("/api/health")
