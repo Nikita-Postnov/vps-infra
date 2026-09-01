@@ -4362,7 +4362,8 @@ async def api_reminders_create(body: _RemCreateBody, request: Request = None):
 
 
 @app.patch("/api/reminders/{rid}")
-async def api_reminders_patch(rid: int, body: _RemPatchBody):
+async def api_reminders_patch(rid: int, body: _RemPatchBody, request: Request = None):
+    _uid = getattr(request.state, "uid", ADMIN_USER_ID_FOR_REMINDERS) if request is not None else ADMIN_USER_ID_FOR_REMINDERS
     sets = []
     params = []
     if body.text is not None:
@@ -4383,7 +4384,7 @@ async def api_reminders_patch(rid: int, body: _RemPatchBody):
             params.append(getattr(body, geo_col))
     if not sets:
         return {"ok": False, "error": "nothing to update"}
-    params.extend([rid, ADMIN_USER_ID_FOR_REMINDERS])
+    params.extend([rid, _uid])
     conn = sqlite3.connect(DB_PATH)
     try:
         cur = conn.execute(
@@ -4428,14 +4429,15 @@ def _compute_skip_ts(kind, weekday_time_hhmm, interval_seconds, cur_next_run_utc
 
 
 @app.post("/api/reminders/{rid}/skip")
-async def api_reminder_skip(rid: int):
+async def api_reminder_skip(rid: int, request: Request = None):
+    _uid = getattr(request.state, "uid", ADMIN_USER_ID_FOR_REMINDERS) if request is not None else ADMIN_USER_ID_FOR_REMINDERS
     """Пропустить ближайшее срабатывание повторяющегося: сдвинуть next_run на итерацию вперёд."""
     conn = sqlite3.connect(DB_PATH)
     try:
         row = conn.execute(
             "SELECT kind, weekday_time_hhmm, interval_seconds, next_run_utc_ts "
             "FROM reminders WHERE id = ? AND user_id = ? AND enabled IN (?, ?)",
-            (rid, ADMIN_USER_ID_FOR_REMINDERS, ENABLED_ACTIVE, ENABLED_PAUSED),
+            (rid, _uid, ENABLED_ACTIVE, ENABLED_PAUSED),
         ).fetchone()
         if not row:
             return {"ok": False, "error": "not found"}
@@ -4445,7 +4447,7 @@ async def api_reminder_skip(rid: int):
             return {"ok": False, "error": res}
         cur = conn.execute(
             "UPDATE reminders SET next_run_utc_ts = ?, enabled = ? WHERE id = ? AND user_id = ?",
-            (int(res), ENABLED_ACTIVE, rid, ADMIN_USER_ID_FOR_REMINDERS),
+            (int(res), ENABLED_ACTIVE, rid, _uid),
         )
         conn.commit()
         affected = cur.rowcount
@@ -4514,7 +4516,8 @@ def _tg_cleanup_rem_msgs(rid: int) -> int:
 
 
 @app.post("/api/reminders/{rid}/done")
-async def api_reminder_done(rid: int):
+async def api_reminder_done(rid: int, request: Request = None):
+    _uid = getattr(request.state, "uid", ADMIN_USER_ID_FOR_REMINDERS) if request is not None else ADMIN_USER_ID_FOR_REMINDERS
     """Отметить выполненным.
 
     Разовое выключается, повторяющееся сдвигается на следующий раз.
@@ -4527,7 +4530,7 @@ async def api_reminder_done(rid: int):
         row = conn.execute(
             "SELECT kind, weekday_time_hhmm, interval_seconds, next_run_utc_ts "
             "FROM reminders WHERE id = ? AND user_id = ? AND enabled IN (?, ?)",
-            (rid, ADMIN_USER_ID_FOR_REMINDERS, ENABLED_ACTIVE, ENABLED_PAUSED),
+            (rid, _uid, ENABLED_ACTIVE, ENABLED_PAUSED),
         ).fetchone()
         if not row:
             return {"ok": False, "error": "not found"}
@@ -4537,7 +4540,7 @@ async def api_reminder_done(rid: int):
             cur = conn.execute(
                 "UPDATE reminders SET enabled = ?, escalate_count = 0 "
                 "WHERE id = ? AND user_id = ?",
-                (ENABLED_DISABLED, rid, ADMIN_USER_ID_FOR_REMINDERS),
+                (ENABLED_DISABLED, rid, _uid),
             )
             nxt = None
         else:
@@ -4553,7 +4556,7 @@ async def api_reminder_done(rid: int):
             cur = conn.execute(
                 "UPDATE reminders SET next_run_utc_ts = ?, enabled = ?, "
                 "escalate_count = 0 WHERE id = ? AND user_id = ?",
-                (int(nxt), ENABLED_ACTIVE, rid, ADMIN_USER_ID_FOR_REMINDERS),
+                (int(nxt), ENABLED_ACTIVE, rid, _uid),
             )
         conn.commit()
         affected = cur.rowcount
@@ -4566,13 +4569,14 @@ async def api_reminder_done(rid: int):
 
 
 @app.post("/api/reminders/{rid}/pause")
-async def api_reminders_pause(rid: int):
+async def api_reminders_pause(rid: int, request: Request = None):
+    _uid = getattr(request.state, "uid", ADMIN_USER_ID_FOR_REMINDERS) if request is not None else ADMIN_USER_ID_FOR_REMINDERS
     conn = sqlite3.connect(DB_PATH)
     try:
         cur = conn.execute(
             "UPDATE reminders SET enabled = ? "
             "WHERE id = ? AND user_id = ? AND enabled = ?",
-            (ENABLED_PAUSED, rid, ADMIN_USER_ID_FOR_REMINDERS, ENABLED_ACTIVE),
+            (ENABLED_PAUSED, rid, _uid, ENABLED_ACTIVE),
         )
         conn.commit()
         affected = cur.rowcount
@@ -4582,13 +4586,14 @@ async def api_reminders_pause(rid: int):
 
 
 @app.post("/api/reminders/{rid}/resume")
-async def api_reminders_resume(rid: int):
+async def api_reminders_resume(rid: int, request: Request = None):
+    _uid = getattr(request.state, "uid", ADMIN_USER_ID_FOR_REMINDERS) if request is not None else ADMIN_USER_ID_FOR_REMINDERS
     """Resume paused reminder. If its next_run is in the past — push to now+60s."""
     conn = sqlite3.connect(DB_PATH)
     try:
         row = conn.execute(
             "SELECT next_run_utc_ts FROM reminders WHERE id = ? AND user_id = ?",
-            (rid, ADMIN_USER_ID_FOR_REMINDERS),
+            (rid, _uid),
         ).fetchone()
         if not row:
             return {"ok": False, "error": "not found"}
@@ -4597,7 +4602,7 @@ async def api_reminders_resume(rid: int):
         cur = conn.execute(
             "UPDATE reminders SET enabled = ?, next_run_utc_ts = ? "
             "WHERE id = ? AND user_id = ? AND enabled = ?",
-            (ENABLED_ACTIVE, new_ts, rid, ADMIN_USER_ID_FOR_REMINDERS, ENABLED_PAUSED),
+            (ENABLED_ACTIVE, new_ts, rid, _uid, ENABLED_PAUSED),
         )
         conn.commit()
         affected = cur.rowcount
@@ -4607,19 +4612,20 @@ async def api_reminders_resume(rid: int):
 
 
 @app.delete("/api/reminders/{rid}")
-async def api_reminders_delete(rid: int):
+async def api_reminders_delete(rid: int, request: Request = None):
+    _uid = getattr(request.state, "uid", ADMIN_USER_ID_FOR_REMINDERS) if request is not None else ADMIN_USER_ID_FOR_REMINDERS
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     try:
         # запомним текст и прежний enabled — для undo (удаление тут soft: enabled=DISABLED)
         row = conn.execute(
             "SELECT text, enabled FROM reminders WHERE id = ? AND user_id = ?",
-            (rid, ADMIN_USER_ID_FOR_REMINDERS),
+            (rid, _uid),
         ).fetchone()
         cur = conn.execute(
             "UPDATE reminders SET enabled = ?, escalate_count = 0 "
             "WHERE id = ? AND user_id = ? AND enabled IN (?, ?)",
-            (ENABLED_DISABLED, rid, ADMIN_USER_ID_FOR_REMINDERS,
+            (ENABLED_DISABLED, rid, _uid,
              ENABLED_ACTIVE, ENABLED_PAUSED),
         )
         conn.commit()
