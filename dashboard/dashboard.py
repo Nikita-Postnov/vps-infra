@@ -697,6 +697,17 @@ from fastapi.responses import JSONResponse, FileResponse
 import json as _mjson
 
 _NOTES_PATH = "/root/telegram_bot/Data/notes.json"
+
+def _note_owned(n, uid) -> bool:
+    """Заметка принадлежит uid. Ничьи (user_id=None) — только owner."""
+    if not isinstance(n, dict):
+        return False
+    ou = n.get("user_id")
+    if ou == uid:
+        return True
+    if ou is None and uid == _ADMIN_USER_ID:
+        return True
+    return False
 _HELP_PATH = "/root/telegram_bot/Data/help.json"
 _TODOS_PATH = "/root/telegram_bot/Data/todos.json"
 _METRICS_PATH = "/root/telegram_bot/Data/metrics.jsonl"
@@ -744,7 +755,7 @@ async def api_notes(request: Request = None):
     notes = _read_json(_NOTES_PATH)
     if isinstance(notes, list):
         # Изоляция: каждый видит только свои заметки.
-        mine = [n for n in notes if isinstance(n, dict) and n.get("user_id") == _uid]
+        mine = [n for n in notes if _note_owned(n, _uid)]
         return mine[-50:][::-1]
     return []
 
@@ -1299,12 +1310,13 @@ async def api_notes_create(body: dict, request: Request = None):
 
 
 @app.post("/api/notes/{note_id}/duplicate")
-async def api_note_duplicate(note_id: int):
+async def api_note_duplicate(note_id: int, request: Request = None):
     """Копия заметки: текст + теги + вложения (файлы физически копируются)."""
+    _uid = getattr(request.state, "uid", _ADMIN_USER_ID) if request is not None else _ADMIN_USER_ID
     notes = _read_json(_NOTES_PATH)
     if not isinstance(notes, list):
         return {"ok": False, "error": "no notes"}
-    src_note = next((n for n in notes if isinstance(n, dict) and n.get("id") == note_id), None)
+    src_note = next((n for n in notes if isinstance(n, dict) and n.get("id") == note_id and _note_owned(n, _uid)), None)
     if src_note is None:
         return {"ok": False, "error": "note not found"}
     new_id = _next_note_id(notes)
@@ -1336,7 +1348,7 @@ async def api_note_duplicate(note_id: int):
         "text": src_note.get("text", ""),
         "tags": list(src_note.get("tags") or []),
         "pinned": False,
-        "user_id": 507121583,
+        "user_id": _uid,
         "created_at": datetime.now(MSK).strftime("%Y-%m-%d %H:%M"),
     }
     if new_atts:
@@ -2780,13 +2792,14 @@ async def api_undo():
 
 
 @app.delete("/api/notes/{note_id}")
-async def api_notes_delete(note_id: int):
+async def api_notes_delete(note_id: int, request: Request = None):
+    _uid = getattr(request.state, "uid", _ADMIN_USER_ID) if request is not None else _ADMIN_USER_ID
     notes = _read_json(_NOTES_PATH)
     if not isinstance(notes, list):
         return {"ok": False, "error": "no notes"}
-    victim = next((n for n in notes if isinstance(n, dict) and n.get("id") == note_id), None)
+    victim = next((n for n in notes if isinstance(n, dict) and n.get("id") == note_id and _note_owned(n, _uid)), None)
     before = len(notes)
-    notes = [n for n in notes if not (isinstance(n, dict) and n.get("id") == note_id)]
+    notes = [n for n in notes if not (isinstance(n, dict) and n.get("id") == note_id and _note_owned(n, _uid))]
     if len(notes) == before:
         return {"ok": False, "error": "not found"}
     _write_json(_NOTES_PATH, notes)
@@ -3558,7 +3571,8 @@ async def api_todo_delete(todo_id: int):
 
 
 @app.put("/api/notes/{note_id}")
-async def api_note_update(note_id: int, payload: dict):
+async def api_note_update(note_id: int, payload: dict, request: Request = None):
+    _uid = getattr(request.state, "uid", _ADMIN_USER_ID) if request is not None else _ADMIN_USER_ID
     from datetime import datetime as _dt
     text = (payload.get("text") or "").strip()
     if not text:
@@ -3569,7 +3583,7 @@ async def api_note_update(note_id: int, payload: dict):
     notes = _read_json(_NOTES_PATH)
     if not isinstance(notes, list):
         return {"ok": False, "error": "notes.json corrupted"}
-    note = next((n for n in notes if n.get("id") == note_id), None)
+    note = next((n for n in notes if n.get("id") == note_id and _note_owned(n, _uid)), None)
     if not note:
         return {"ok": False, "error": "not found"}
     note["text"] = text
@@ -3580,12 +3594,13 @@ async def api_note_update(note_id: int, payload: dict):
 
 
 @app.patch("/api/notes/{note_id}/pin")
-async def api_note_toggle_pin(note_id: int):
+async def api_note_toggle_pin(note_id: int, request: Request = None):
     """Toggle pinned. Не трогает text/tags — атомарное закрепление."""
+    _uid = getattr(request.state, "uid", _ADMIN_USER_ID) if request is not None else _ADMIN_USER_ID
     notes = _read_json(_NOTES_PATH)
     if not isinstance(notes, list):
         return {"ok": False, "error": "notes.json corrupted"}
-    note = next((n for n in notes if n.get("id") == note_id), None)
+    note = next((n for n in notes if n.get("id") == note_id and _note_owned(n, _uid)), None)
     if not note:
         return {"ok": False, "error": "not found"}
     note["pinned"] = not note.get("pinned", False)
