@@ -739,10 +739,13 @@ def _write_json(path, data):
 
 
 @app.get("/api/notes")
-async def api_notes():
+async def api_notes(request: Request = None):
+    _uid = getattr(request.state, "uid", _ADMIN_USER_ID) if request is not None else _ADMIN_USER_ID
     notes = _read_json(_NOTES_PATH)
     if isinstance(notes, list):
-        return notes[-50:][::-1]
+        # Изоляция: каждый видит только свои заметки.
+        mine = [n for n in notes if isinstance(n, dict) and n.get("user_id") == _uid]
+        return mine[-50:][::-1]
     return []
 
 
@@ -1268,7 +1271,8 @@ def _next_note_id(notes) -> int:
 
 
 @app.post("/api/notes")
-async def api_notes_create(body: dict):
+async def api_notes_create(body: dict, request: Request = None):
+    _uid = getattr(request.state, "uid", _ADMIN_USER_ID) if request is not None else _ADMIN_USER_ID
     text = (body.get("text") or "").strip()
     if not text:
         return {"ok": False, "error": "empty text"}
@@ -1286,7 +1290,7 @@ async def api_notes_create(body: dict):
         "text": text,
         "tags": tags,
         "pinned": False,
-        "user_id": 507121583,
+        "user_id": _uid,
         "created_at": datetime.now(MSK).strftime("%Y-%m-%d %H:%M"),
     }
     notes.append(item)
