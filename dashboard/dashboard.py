@@ -760,14 +760,14 @@ async def api_notes(request: Request = None):
     return []
 
 
-def _todos_container(data):
+def _todos_container(data, uid=None):
     """Единый owner-keyed контейнер todo: {owner: {list: [...]}}.
 
     Легаси-плоские ключи в корне ({list: [...]}) мигрируются в owner-слой,
     иначе структура остаётся гибридной: часть задач в корне, часть у владельца,
     doctor ругается на todos_shape, а списки задваиваются.
     """
-    owner = str(_ADMIN_USER_ID)
+    owner = str(uid if uid is not None else _ADMIN_USER_ID)
     if not isinstance(data, dict):
         return {}
 
@@ -1237,13 +1237,14 @@ async def api_help():
 
 
 @app.get("/api/todos")
-async def api_todos():
+async def api_todos(request: Request = None):
+    _uid = getattr(request.state, "uid", _ADMIN_USER_ID) if request is not None else _ADMIN_USER_ID
     data = _read_json(_TODOS_PATH)
     result = []
     if isinstance(data, dict):
         # Новая структура: {user_key: {list_name: [items]}}.
-        # Берём секцию владельца; fallback на старый формат {list_name: [items]}.
-        owner = str(_ADMIN_USER_ID)
+        # Берём секцию текущего пользователя; fallback на старый формат.
+        owner = str(_uid)
         user_data = data.get(owner)
         if not isinstance(user_data, dict):
             user_data = data
@@ -3496,7 +3497,8 @@ async def api_todo_update(todo_id: int, payload: dict):
 
 
 @app.post("/api/todos")
-async def api_todos_create(body: dict):
+async def api_todos_create(body: dict, request: Request = None):
+    _uid = getattr(request.state, "uid", _ADMIN_USER_ID) if request is not None else _ADMIN_USER_ID
     text = (body.get("text") or "").strip()
     if not text:
         return {"ok": False, "error": "empty text"}
@@ -3505,7 +3507,7 @@ async def api_todos_create(body: dict):
     data = _read_json(_TODOS_PATH)
     if not isinstance(data, dict):
         data = {}
-    cont = _todos_container(data)
+    cont = _todos_container(data, _uid)
     if list_name not in cont:
         cont[list_name] = []
 
