@@ -3401,14 +3401,15 @@ async def api_checks_drop(name: str):
 
 
 @app.put("/api/todos/lists")
-async def api_list_rename(name: str, payload: dict):
+async def api_list_rename(name: str, payload: dict, request: Request = None):
+    _uid = getattr(request.state, "uid", _ADMIN_USER_ID) if request is not None else _ADMIN_USER_ID
     new_name = (payload.get("new_name") or "").strip()
     if not new_name:
         return {"ok": False, "error": "empty name"}
     data = _read_json(_TODOS_PATH)
     if not isinstance(data, dict):
         return {"ok": False, "error": "todos.json not dict"}
-    cont = _todos_container(data)
+    cont = _todos_container(data, _uid)
     if name not in cont:
         return {"ok": False, "error": "list not found"}
     if new_name == name:
@@ -3425,11 +3426,12 @@ async def api_list_rename(name: str, payload: dict):
 
 
 @app.delete("/api/todos/lists")
-async def api_list_delete(name: str, move_to_default: bool = False):
+async def api_list_delete(name: str, move_to_default: bool = False, request: Request = None):
+    _uid = getattr(request.state, "uid", _ADMIN_USER_ID) if request is not None else _ADMIN_USER_ID
     data = _read_json(_TODOS_PATH)
     if not isinstance(data, dict):
         return {"ok": False, "error": "todos.json not dict"}
-    cont = _todos_container(data)
+    cont = _todos_container(data, _uid)
     if name not in cont:
         return {"ok": False, "error": "list not found"}
     items = cont[name] if isinstance(cont[name], list) else []
@@ -3447,12 +3449,13 @@ async def api_list_delete(name: str, move_to_default: bool = False):
 
 
 @app.get("/api/todos/lists")
-async def api_todos_lists():
+async def api_todos_lists(request: Request = None):
     """Список имён всех списков задач (ключи из todos.json), default первым."""
     data = _read_json(_TODOS_PATH)
     if not isinstance(data, dict):
         return ["default"]
-    keys = list(_todos_container(data).keys())
+    _uid = getattr(request.state, "uid", _ADMIN_USER_ID) if request is not None else _ADMIN_USER_ID
+    keys = list(_todos_container(data, _uid).keys())
     if "default" in keys:
         keys.remove("default")
         return ["default"] + keys
@@ -3461,7 +3464,8 @@ async def api_todos_lists():
 
 
 @app.put("/api/todos/{todo_id}")
-async def api_todo_update(todo_id: int, payload: dict):
+async def api_todo_update(todo_id: int, payload: dict, request: Request = None):
+    _uid = getattr(request.state, "uid", _ADMIN_USER_ID) if request is not None else _ADMIN_USER_ID
     from datetime import datetime as _dt
     text = (payload.get("text") or "").strip()
     if not text:
@@ -3470,7 +3474,7 @@ async def api_todo_update(todo_id: int, payload: dict):
     data = _read_json(_TODOS_PATH)
     if not isinstance(data, dict):
         return {"ok": False, "error": "todos.json not dict"}
-    cont = _todos_container(data)
+    cont = _todos_container(data, _uid)
     found_list, found_idx, found_todo = None, None, None
     for list_name, items in cont.items():
         if not isinstance(items, list):
@@ -3531,9 +3535,10 @@ async def api_todos_create(body: dict, request: Request = None):
 
 
 @app.post("/api/todo_done/{todo_id}")
-async def api_todo_done(todo_id: int):
+async def api_todo_done(todo_id: int, request: Request = None):
+    _uid = getattr(request.state, "uid", _ADMIN_USER_ID) if request is not None else _ADMIN_USER_ID
     data = _read_json(_TODOS_PATH)
-    cont = _todos_container(data)
+    cont = _todos_container(data, _uid)
     for list_name, items in cont.items():
         if not isinstance(items, list):
             continue
@@ -3546,9 +3551,10 @@ async def api_todo_done(todo_id: int):
 
 
 @app.delete("/api/todo/{todo_id}")
-async def api_todo_delete(todo_id: int):
+async def api_todo_delete(todo_id: int, request: Request = None):
+    _uid = getattr(request.state, "uid", _ADMIN_USER_ID) if request is not None else _ADMIN_USER_ID
     data = _read_json(_TODOS_PATH)
-    cont = _todos_container(data)
+    cont = _todos_container(data, _uid)
     changed = False
     victim = None
     victim_list = None
