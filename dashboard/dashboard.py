@@ -4985,9 +4985,10 @@ def _bday_reminder_text(name, day, month, birth_year=None):
     return "\U0001f382 День рождения: " + f"{name} — {day} " + _MONTHS_RU_GEN.get(month, "")
 
 
-def _owner_bday_indices(data):
+def _owner_bday_indices(data, uid=None):
+    _u = uid if uid is not None else _ADMIN_USER_ID
     return [i for i, b in enumerate(data)
-            if isinstance(b, dict) and b.get("user_id") == _ADMIN_USER_ID]
+            if isinstance(b, dict) and b.get("user_id") == _u]
 
 
 def _validate_bday(name, day, month, birth_year):
@@ -5564,10 +5565,11 @@ async def api_today():
 
 
 @app.get("/api/birthdays")
-async def api_birthdays_list():
+async def api_birthdays_list(request: Request = None):
+    _uid = getattr(request.state, "uid", _ADMIN_USER_ID) if request is not None else _ADMIN_USER_ID
     data = _read_birthdays()
     out = []
-    for oi, fi in enumerate(_owner_bday_indices(data)):
+    for oi, fi in enumerate(_owner_bday_indices(data, _uid)):
         b = data[fi]
         out.append({"idx": oi, "name": b.get("name", ""), "day": b.get("day"),
                     "month": b.get("month"), "birth_year": b.get("birth_year")})
@@ -5576,7 +5578,8 @@ async def api_birthdays_list():
 
 
 @app.post("/api/birthdays")
-async def api_birthday_create(body: dict):
+async def api_birthday_create(body: dict, request: Request = None):
+    _uid = getattr(request.state, "uid", _ADMIN_USER_ID) if request is not None else _ADMIN_USER_ID
     entry, err = _validate_bday(body.get("name"), body.get("day"),
                                 body.get("month"), body.get("birth_year"))
     if err:
@@ -5586,7 +5589,7 @@ async def api_birthday_create(body: dict):
     entry.update({
         "reminder_text": _bday_reminder_text(entry["name"], entry["day"],
                                              entry["month"], entry["birth_year"]),
-        "chat_id": chat_id, "thread_id": thread_id, "user_id": _ADMIN_USER_ID,
+        "chat_id": chat_id, "thread_id": thread_id, "user_id": _uid,
     })
     data.append(entry)
     _write_birthdays(data)
@@ -5594,9 +5597,10 @@ async def api_birthday_create(body: dict):
 
 
 @app.put("/api/birthdays/{idx}")
-async def api_birthday_update(idx: int, payload: dict):
+async def api_birthday_update(idx: int, payload: dict, request: Request = None):
+    _uid = getattr(request.state, "uid", _ADMIN_USER_ID) if request is not None else _ADMIN_USER_ID
     data = _read_birthdays()
-    owner = _owner_bday_indices(data)
+    owner = _owner_bday_indices(data, _uid)
     if not (0 <= idx < len(owner)):
         return {"ok": False, "error": "not found"}
     cur = data[owner[idx]]
@@ -5610,15 +5614,16 @@ async def api_birthday_update(idx: int, payload: dict):
     cur["month"] = entry["month"]; cur["birth_year"] = entry["birth_year"]
     cur["reminder_text"] = _bday_reminder_text(entry["name"], entry["day"],
                                                entry["month"], entry["birth_year"])
-    cur["user_id"] = _ADMIN_USER_ID
+    cur["user_id"] = _uid
     _write_birthdays(data)
     return {"ok": True}
 
 
 @app.delete("/api/birthdays/{idx}")
-async def api_birthday_delete(idx: int):
+async def api_birthday_delete(idx: int, request: Request = None):
+    _uid = getattr(request.state, "uid", _ADMIN_USER_ID) if request is not None else _ADMIN_USER_ID
     data = _read_birthdays()
-    owner = _owner_bday_indices(data)
+    owner = _owner_bday_indices(data, _uid)
     if not (0 <= idx < len(owner)):
         return {"ok": False, "error": "not found"}
     del data[owner[idx]]
