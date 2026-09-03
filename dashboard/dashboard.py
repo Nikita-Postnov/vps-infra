@@ -4327,6 +4327,19 @@ async def api_reminders_list(request: Request = None):
     return {"items": _items}
 
 
+def _user_chat_or_owner(uid):
+    """chat_id получателя из реестра users.json; fallback — owner-чат.
+    Для доставки напоминаний/ДР в чат владельца записи."""
+    try:
+        d = _json.loads(open("/root/telegram_bot/Data/users.json", encoding="utf-8").read())
+        cid = d.get(str(int(uid)), {}).get("chat_id")
+        if cid is not None:
+            return int(cid)
+    except Exception:
+        pass
+    return ADMIN_CHAT_ID_FOR_REMINDERS
+
+
 @app.post("/api/reminders")
 async def api_reminders_create(body: _RemCreateBody, request: Request = None):
     """Create a one-off reminder."""
@@ -4351,7 +4364,7 @@ async def api_reminders_create(body: _RemCreateBody, request: Request = None):
             "enabled, created_at_utc_ts, source"
             ") VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, 'tg')",
             (
-                ADMIN_CHAT_ID_FOR_REMINDERS,
+                _user_chat_or_owner(_uid),
                 _uid,
                 ADMIN_THREAD_ID_FOR_REMINDERS,
                 text,
@@ -4974,11 +4987,14 @@ def _write_birthdays(data):
         _mjson.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def _owner_bday_context(data):
+def _owner_bday_context(data, uid=None):
+    _u = uid if uid is not None else _ADMIN_USER_ID
     for b in data:
-        if isinstance(b, dict) and b.get("user_id") == _ADMIN_USER_ID:
-            return b.get("chat_id"), b.get("thread_id")
-    return ADMIN_CHAT_ID_FOR_REMINDERS, None
+        if isinstance(b, dict) and b.get("user_id") == _u:
+            cid = b.get("chat_id")
+            if cid is not None:
+                return cid, b.get("thread_id")
+    return _user_chat_or_owner(_u), None
 
 
 def _bday_reminder_text(name, day, month, birth_year=None):
