@@ -2365,9 +2365,9 @@ async def api_radio(genre: str = "workout"):
 
 
 @app.get("/api/counts")
-async def api_counts():
-    """Сводка для бейджей вкладок — один лёгкий запрос при старте Mini App.
-    Считает ТО ЖЕ, что вкладки, иначе цифры прыгнут при открытии."""
+async def api_counts(request: Request = None):
+    """Сводка для бейджей вкладок."""
+    _uid = getattr(request.state, "uid", ADMIN_USER_ID_FOR_REMINDERS) if request is not None else ADMIN_USER_ID_FOR_REMINDERS
     res = {"reminders": 0, "notes": 0, "todos": 0,
            "checks": 0, "birthdays": 0, "shop": 0}
     # Напоминания: как на вкладке — БЕЗ дней рождения (торт 🎂 в тексте).
@@ -2386,14 +2386,14 @@ async def api_counts():
     try:
         notes = _read_json(_NOTES_PATH)
         if isinstance(notes, list):
-            res["notes"] = len(notes)
+            res["notes"] = sum(1 for n in notes if _note_owned(n, _uid))
     except Exception:
         pass
     try:
         todos = _read_json(_TODOS_PATH)
         if isinstance(todos, dict):
-            owner = todos.get(str(ADMIN_USER_ID_FOR_REMINDERS))
-            lists = owner if isinstance(owner, dict) else todos
+            owner = todos.get(str(_uid))
+            lists = owner if isinstance(owner, dict) else {}
             n = 0
             for v in lists.values():
                 if isinstance(v, list):
@@ -2412,7 +2412,7 @@ async def api_counts():
         if isinstance(b, list):
             res["birthdays"] = sum(
                 1 for x in b if isinstance(x, dict)
-                and x.get("user_id") == ADMIN_USER_ID_FOR_REMINDERS)
+                and x.get("user_id") == _uid)
     except Exception:
         pass
     try:
@@ -2972,8 +2972,9 @@ async def api_checks():
 
 
 @app.get("/api/search")
-async def api_search(q: str = ""):
-    """Единый поиск по заметкам, задачам, чек-листам и напоминаниям."""
+async def api_search(q: str = "", request: Request = None):
+    """Единый поиск."""
+    _uid = getattr(request.state, "uid", ADMIN_USER_ID_FOR_REMINDERS) if request is not None else ADMIN_USER_ID_FOR_REMINDERS
     q = (q or "").strip().lower().replace("ё", "е")
     res = {"q": q, "notes": [], "todos": [], "checks": [], "reminders": []}
     if len(q) < 2:
@@ -2981,6 +2982,8 @@ async def api_search(q: str = ""):
     notes = _read_json(_NOTES_PATH)
     if isinstance(notes, list):
         for n in notes:
+            if not _note_owned(n, _uid):
+                continue
             if not isinstance(n, dict):
                 continue
             hay = (str(n.get("text", "")) + " " + " ".join(n.get("tags") or [])).lower().replace("ё", "е")
@@ -2992,8 +2995,8 @@ async def api_search(q: str = ""):
                 })
     todos = _read_json(_TODOS_PATH)
     if isinstance(todos, dict):
-        owner = todos.get(str(ADMIN_USER_ID_FOR_REMINDERS))
-        lists = owner if isinstance(owner, dict) else todos
+        owner = todos.get(str(_uid))
+        lists = owner if isinstance(owner, dict) else {}
         for lname, items in lists.items():
             if not isinstance(items, list):
                 continue
@@ -3026,7 +3029,7 @@ async def api_search(q: str = ""):
         rows = conn.execute(
             "SELECT * FROM reminders WHERE user_id = ? AND enabled IN (?, ?) "
             "ORDER BY next_run_utc_ts ASC",
-            (ADMIN_USER_ID_FOR_REMINDERS, ENABLED_ACTIVE, ENABLED_PAUSED),
+            (_uid, ENABLED_ACTIVE, ENABLED_PAUSED),
         ).fetchall()
         conn.close()
         for r in rows:
@@ -4663,8 +4666,9 @@ async def api_reminders_delete(rid: int, request: Request = None):
 
 
 @app.get("/api/calendar/{year}/{month}")
-async def api_calendar(year: int, month: int):
-    """События за месяц: напоминания (active+paused) + дни рождения."""
+async def api_calendar(year: int, month: int, request: Request = None):
+    """События за месяц."""
+    _uid = getattr(request.state, "uid", ADMIN_USER_ID_FOR_REMINDERS) if request is not None else ADMIN_USER_ID_FOR_REMINDERS
     last_day = calendar.monthrange(year, month)[1]
     start_dt = datetime(year, month, 1, 0, 0, 0, tzinfo=MSK)
     end_dt   = datetime(year, month, last_day, 23, 59, 59, tzinfo=MSK)
@@ -4680,7 +4684,7 @@ async def api_calendar(year: int, month: int):
             "WHERE user_id = ? AND enabled IN (?, ?) "
             "AND next_run_utc_ts BETWEEN ? AND ? "
             "ORDER BY next_run_utc_ts ASC",
-            (ADMIN_USER_ID_FOR_REMINDERS, ENABLED_ACTIVE, ENABLED_PAUSED, start_ts, end_ts),
+            (_uid, ENABLED_ACTIVE, ENABLED_PAUSED, start_ts, end_ts),
         ).fetchall()
         for r in rows:
             local = datetime.fromtimestamp(r["next_run_utc_ts"], tz=MSK)
@@ -4699,6 +4703,8 @@ async def api_calendar(year: int, month: int):
     if bday_path.exists():
         try:
             for b in _mjson.loads(bday_path.read_text(encoding="utf-8")):
+                if b.get("user_id") != _uid:
+                    continue
                 if b.get("month") == month:
                     suffix = f" ({year - b['birth_year']})" if b.get("birth_year") else ""
                     days.setdefault(str(b["day"]), []).append({
@@ -4711,14 +4717,15 @@ async def api_calendar(year: int, month: int):
     return {"year": year, "month": month, "days": days}
 
 @app.get("/api/places")
-async def api_places():
-    """Список именованных мест пользователя для Mini App."""
+async def api_places(request: Request = None):
+    """Список мест."""
+    _uid = getattr(request.state, "uid", ADMIN_USER_ID_FOR_REMINDERS) if request is not None else ADMIN_USER_ID_FOR_REMINDERS
     import sqlite3
     conn = sqlite3.connect(DB_PATH)
     try:
         rows = conn.execute(
             "SELECT id, name, lat, lon, address FROM places WHERE user_id = ? ORDER BY name",
-            (ADMIN_USER_ID_FOR_REMINDERS,),
+            (_uid,),
         ).fetchall()
         return [
             {"id": r[0], "name": r[1], "lat": r[2], "lon": r[3], "address": r[4]}
@@ -5497,8 +5504,9 @@ async def api_map_route(body: dict):
 
 
 @app.get("/api/today")
-async def api_today():
-    """Сводка на сегодня: напоминания, задачи, дни рождения."""
+async def api_today(request: Request = None):
+    """Сводка на сегодня."""
+    _uid = getattr(request.state, "uid", ADMIN_USER_ID_FOR_REMINDERS) if request is not None else ADMIN_USER_ID_FOR_REMINDERS
     now = datetime.now(MSK)
     today = now.date()
     day_start = datetime(today.year, today.month, today.day, tzinfo=MSK)
@@ -5524,7 +5532,7 @@ async def api_today():
             "SELECT * FROM reminders WHERE user_id = ? AND enabled = ? "
             "AND next_run_utc_ts >= ? AND next_run_utc_ts < ? "
             "ORDER BY next_run_utc_ts ASC",
-            (ADMIN_USER_ID_FOR_REMINDERS, ENABLED_ACTIVE, ts_start, ts_end),
+            (_uid, ENABLED_ACTIVE, ts_start, ts_end),
         ).fetchall()
         conn.close()
         for r in rows:
@@ -5542,8 +5550,8 @@ async def api_today():
     try:
         todos = _read_json(_TODOS_PATH)
         if isinstance(todos, dict):
-            owner = todos.get(str(ADMIN_USER_ID_FOR_REMINDERS))
-            lists = owner if isinstance(owner, dict) else todos
+            owner = todos.get(str(_uid))
+            lists = owner if isinstance(owner, dict) else {}
             for lname, items in lists.items():
                 if not isinstance(items, list):
                     continue
@@ -5563,7 +5571,7 @@ async def api_today():
     # 3) Дни рождения сегодня
     try:
         data = _read_birthdays()
-        for fi in _owner_bday_indices(data):
+        for fi in _owner_bday_indices(data, _uid):
             b = data[fi]
             if b.get("day") == today.day and b.get("month") == today.month:
                 age = None
