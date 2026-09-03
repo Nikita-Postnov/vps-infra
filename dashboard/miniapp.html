@@ -609,6 +609,26 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
   <div style="font-size:12px;opacity:0.6;margin-top:6px;">Напоминания в этот период придут без звука</div>
   <div id="quiet-status" style="font-size:12px;opacity:0.6;margin-top:4px;min-height:14px;"></div>
 </div>
+<div id="time-calc-box" style="display:none;padding:14px 12px;margin-bottom:8px;border:1px solid rgba(255,255,255,0.16);border-radius:12px;">
+  <div style="font-size:14px;margin-bottom:8px;">🕑 Калькулятор времени</div>
+  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+    <span style="font-size:13px;opacity:0.7;">Исходное:</span>
+    <input id="tc-base" type="datetime-local" step="1" style="width:auto;">
+    <button class="sys-btn" onclick="_tcNow()" style="padding:5px 10px;">Сейчас</button>
+  </div>
+  <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+    <div style="display:flex;flex-direction:column;align-items:center;gap:2px;"><span style="font-size:11px;opacity:0.6;">год</span><input id="tc-years" type="number" value="0" style="width:56px;text-align:center;padding:5px;border-radius:7px;border:1px solid var(--border);background:var(--bg);color:var(--text);"></div>
+    <div style="display:flex;flex-direction:column;align-items:center;gap:2px;"><span style="font-size:11px;opacity:0.6;">мес</span><input id="tc-months" type="number" value="0" style="width:56px;text-align:center;padding:5px;border-radius:7px;border:1px solid var(--border);background:var(--bg);color:var(--text);"></div>
+    <div style="display:flex;flex-direction:column;align-items:center;gap:2px;"><span style="font-size:11px;opacity:0.6;">нед</span><input id="tc-weeks" type="number" value="0" style="width:56px;text-align:center;padding:5px;border-radius:7px;border:1px solid var(--border);background:var(--bg);color:var(--text);"></div>
+    <div style="display:flex;flex-direction:column;align-items:center;gap:2px;"><span style="font-size:11px;opacity:0.6;">день</span><input id="tc-days" type="number" value="0" style="width:56px;text-align:center;padding:5px;border-radius:7px;border:1px solid var(--border);background:var(--bg);color:var(--text);"></div>
+    <div style="display:flex;flex-direction:column;align-items:center;gap:2px;"><span style="font-size:11px;opacity:0.6;">час</span><input id="tc-hours" type="number" value="0" style="width:56px;text-align:center;padding:5px;border-radius:7px;border:1px solid var(--border);background:var(--bg);color:var(--text);"></div>
+    <div style="display:flex;flex-direction:column;align-items:center;gap:2px;"><span style="font-size:11px;opacity:0.6;">мин</span><input id="tc-minutes" type="number" value="0" style="width:56px;text-align:center;padding:5px;border-radius:7px;border:1px solid var(--border);background:var(--bg);color:var(--text);"></div>
+    <div style="display:flex;flex-direction:column;align-items:center;gap:2px;"><span style="font-size:11px;opacity:0.6;">сек</span><input id="tc-seconds" type="number" value="0" style="width:56px;text-align:center;padding:5px;border-radius:7px;border:1px solid var(--border);background:var(--bg);color:var(--text);"></div>
+  </div>
+  <div style="font-size:11px;opacity:0.55;margin-bottom:8px;">Отрицательные — вычитание</div>
+  <button class="btn-primary" onclick="_tcCalc()" style="width:100%;padding:9px;">Вычислить</button>
+  <div id="tc-result" style="font-size:15px;margin-top:10px;text-align:center;min-height:20px;font-weight:600;color:var(--link);"></div>
+</div>
 <div id="today-list" style="padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
 <div class="vc-bar" id="vc-bar-reminder" style="display:none"><button class="vc-btn" id="vc-btn-reminder" onclick="toggleVoiceCreate('reminder')">🎤 Голос</button></div>
 <div id="reminders-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
@@ -6102,6 +6122,31 @@ function _scrollToCard(elId, attempt, scrolled, deadline) {
   setTimeout(function () { _scrollToCard(elId, attempt + 1, scrolled, deadline); }, 100);
 }
 window.showTab = showTab;
+function _tcNow() {
+  var d = new Date();
+  var p = function(n){ return String(n).padStart(2,"0"); };
+  var v = d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+"T"+p(d.getHours())+":"+p(d.getMinutes())+":"+p(d.getSeconds());
+  var el = document.getElementById("tc-base"); if (el) el.value = v;
+}
+window._tcNow = _tcNow;
+function _tcCalc() {
+  var base = document.getElementById("tc-base").value;
+  if (!base) { _tcNow(); base = document.getElementById("tc-base").value; }
+  var d = new Date(base);
+  if (isNaN(d.getTime())) { document.getElementById("tc-result").textContent = "—"; return; }
+  var g = function(id){ var x = parseInt(document.getElementById("tc-"+id).value, 10); return isNaN(x) ? 0 : x; };
+  d.setFullYear(d.getFullYear() + g("years"));
+  d.setMonth(d.getMonth() + g("months"));
+  d.setDate(d.getDate() + g("weeks")*7 + g("days"));
+  d.setHours(d.getHours() + g("hours"));
+  d.setMinutes(d.getMinutes() + g("minutes"));
+  d.setSeconds(d.getSeconds() + g("seconds"));
+  var p = function(n){ return String(n).padStart(2,"0"); };
+  var DOW = ["вс","пн","вт","ср","чт","пт","сб"];
+  var out = p(d.getDate())+"."+p(d.getMonth()+1)+"."+d.getFullYear()+" "+p(d.getHours())+":"+p(d.getMinutes())+":"+p(d.getSeconds())+" ("+DOW[d.getDay()]+")";
+  document.getElementById("tc-result").textContent = out;
+}
+window._tcCalc = _tcCalc;
 function showTab(tab, focusId) {
   _clearCardFocus();
   try { window.dispatchEvent(new Event('scroll')); } catch (e) {}
@@ -6121,6 +6166,11 @@ function showTab(tab, focusId) {
   if (_qb) {
     _qb.style.display = (tab === 'today') ? '' : 'none';
     if (tab === 'today' && typeof _loadQuiet === 'function') _loadQuiet();
+  }
+  var _tcb = document.getElementById('time-calc-box');
+  if (_tcb) {
+    _tcb.style.display = (tab === 'today') ? '' : 'none';
+    if (tab === 'today' && typeof _tcNow === 'function' && !document.getElementById('tc-base').value) _tcNow();
   }
   var _ntb = document.getElementById('notify-time-box');
   if (_ntb) {
