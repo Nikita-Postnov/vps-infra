@@ -5601,7 +5601,7 @@ async def api_birthday_create(body: dict, request: Request = None):
     if err:
         return {"ok": False, "error": err}
     data = _read_birthdays()
-    chat_id, thread_id = _owner_bday_context(data)
+    chat_id, thread_id = _owner_bday_context(data, _uid)
     entry.update({
         "reminder_text": _bday_reminder_text(entry["name"], entry["day"],
                                              entry["month"], entry["birth_year"]),
