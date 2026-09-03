@@ -2208,7 +2208,7 @@ _USERS_OWNER_ID = 507121583
 _USERS_LEGACY_GUEST = 993665110
 # Должно совпадать с users_registry._ISOLATION_READY в боте.
 # Пока False — новые пользователи регистрируются, но НЕ активны (нет изоляции).
-_USERS_ISOLATION_READY = False
+_USERS_ISOLATION_READY = True
 
 def _users_read() -> dict:
     try:
