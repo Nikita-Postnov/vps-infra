@@ -4186,10 +4186,10 @@ async def api_rem_settings_set(body: dict):
 _DIGEST_CFG_PATH = Path("/root/telegram_bot/Data/digest_config.json")
 
 
-def _notify_time_read() -> str:
+def _notify_time_read(uid=None) -> str:
     try:
         cfg = _json.loads(_DIGEST_CFG_PATH.read_text(encoding="utf-8"))
-        t = cfg.get(str(_ADMIN_USER_ID), {}).get("time", "07:30")
+        t = cfg.get(str(uid if uid is not None else _ADMIN_USER_ID), {}).get("time", "07:30")
         hh, mm = map(int, t.split(":"))
         return f"{hh:02d}:{mm:02d}"
     except Exception:
@@ -4197,12 +4197,14 @@ def _notify_time_read() -> str:
 
 
 @app.get("/api/notify_time")
-async def api_notify_time_get():
-    return {"ok": True, "time": _notify_time_read()}
+async def api_notify_time_get(request: Request = None):
+    _uid = getattr(request.state, "uid", _ADMIN_USER_ID) if request is not None else _ADMIN_USER_ID
+    return {"ok": True, "time": _notify_time_read(_uid)}
 
 
 @app.post("/api/notify_time")
-async def api_notify_time_set(body: dict):
+async def api_notify_time_set(body: dict, request: Request = None):
+    _uid = getattr(request.state, "uid", _ADMIN_USER_ID) if request is not None else _ADMIN_USER_ID
     t = str(body.get("time", "")).strip()
     try:
         hh, mm = map(int, t.split(":"))
@@ -4216,7 +4218,7 @@ async def api_notify_time_set(body: dict):
             cfg = {}
     except Exception:
         cfg = {}
-    uid = str(_ADMIN_USER_ID)
+    uid = str(_uid)
     entry = cfg.get(uid, {"enabled": True})
     entry["time"] = t_norm
     cfg[uid] = entry
@@ -4230,10 +4232,10 @@ async def api_notify_time_set(body: dict):
 _QUIET_PATH = Path("/root/telegram_bot/Data/quiet_hours.json")
 
 
-def _quiet_read() -> dict:
+def _quiet_read(uid=None) -> dict:
     try:
         d = _json.loads(_QUIET_PATH.read_text(encoding="utf-8"))
-        e = d.get(str(_ADMIN_USER_ID))
+        e = d.get(str(uid if uid is not None else _ADMIN_USER_ID))
         if e and "start" in e and "end" in e:
             return {"enabled": True, "start": e["start"], "end": e["end"]}
     except Exception:
@@ -4242,13 +4244,15 @@ def _quiet_read() -> dict:
 
 
 @app.get("/api/quiet_hours")
-async def api_quiet_get():
-    r = _quiet_read()
+async def api_quiet_get(request: Request = None):
+    _uid = getattr(request.state, "uid", _ADMIN_USER_ID) if request is not None else _ADMIN_USER_ID
+    r = _quiet_read(_uid)
     return {"ok": True, **r}
 
 
 @app.post("/api/quiet_hours")
-async def api_quiet_set(body: dict):
+async def api_quiet_set(body: dict, request: Request = None):
+    _uid = getattr(request.state, "uid", _ADMIN_USER_ID) if request is not None else _ADMIN_USER_ID
     enabled = bool(body.get("enabled"))
     try:
         d = _json.loads(_QUIET_PATH.read_text(encoding="utf-8"))
@@ -4256,7 +4260,7 @@ async def api_quiet_set(body: dict):
             d = {}
     except Exception:
         d = {}
-    uid = str(_ADMIN_USER_ID)
+    uid = str(_uid)
     if not enabled:
         d.pop(uid, None)
     else:
