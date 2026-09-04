@@ -2106,6 +2106,17 @@ def _shop_load() -> list:
     return d if isinstance(d, list) else []
 
 
+def _shop_owned(i, uid) -> bool:
+    """Пункт свой (==uid) ИЛИ ничей (None) для owner."""
+    if not isinstance(i, dict):
+        return False
+    ou = i.get("user_id")
+    if ou == uid:
+        return True
+    if ou is None and uid == ADMIN_USER_ID_FOR_REMINDERS:
+        return True
+    return False
+
 def _shop_next_id(items) -> int:
     return max((i.get("id", 0) for i in items if isinstance(i, dict)), default=0) + 1
 
@@ -2416,16 +2427,17 @@ async def api_counts(request: Request = None):
     except Exception:
         pass
     try:
-        res["shop"] = sum(1 for i in _shop_load() if not i.get("done"))
+        res["shop"] = sum(1 for i in _shop_load() if not i.get("done") and _shop_owned(i, _uid))
     except Exception:
         pass
     return res
 
 
 @app.get("/api/shop")
-async def api_shop_list():
-    """Список покупок: сначала некупленные, потом купленные."""
-    items = _shop_load()
+async def api_shop_list(request: Request = None):
+    """Список покупок."""
+    _uid = getattr(request.state, "uid", ADMIN_USER_ID_FOR_REMINDERS) if request is not None else ADMIN_USER_ID_FOR_REMINDERS
+    items = [i for i in _shop_load() if _shop_owned(i, _uid)]
     active = [i for i in items if not i.get("done")]
     done = [i for i in items if i.get("done")]
     return {"ok": True, "items": active + done,
@@ -2433,7 +2445,8 @@ async def api_shop_list():
 
 
 @app.post("/api/shop")
-async def api_shop_create(body: dict):
+async def api_shop_create(body: dict, request: Request = None):
+    _uid = getattr(request.state, "uid", ADMIN_USER_ID_FOR_REMINDERS) if request is not None else ADMIN_USER_ID_FOR_REMINDERS
     text = (body.get("text") or "").strip()
     if not text:
         return {"ok": False, "error": "empty text"}
@@ -2442,6 +2455,7 @@ async def api_shop_create(body: dict):
         "id": _shop_next_id(items),
         "text": text,
         "done": False,
+        "user_id": _uid,
         "created_at": datetime.now(MSK).strftime("%Y-%m-%d %H:%M"),
     }
     items.append(item)
@@ -2450,11 +2464,12 @@ async def api_shop_create(body: dict):
 
 
 @app.patch("/api/shop/{item_id}")
-async def api_shop_toggle(item_id: int):
-    """Отметить купленным / вернуть в список."""
+async def api_shop_toggle(item_id: int, request: Request = None):
+    """Отметить купленным."""
+    _uid = getattr(request.state, "uid", ADMIN_USER_ID_FOR_REMINDERS) if request is not None else ADMIN_USER_ID_FOR_REMINDERS
     items = _shop_load()
     for i in items:
-        if isinstance(i, dict) and i.get("id") == item_id:
+        if isinstance(i, dict) and i.get("id") == item_id and _shop_owned(i, _uid):
             i["done"] = not i.get("done", False)
             if i["done"]:
                 i["done_at"] = datetime.now(MSK).strftime("%Y-%m-%d %H:%M")
@@ -2466,12 +2481,13 @@ async def api_shop_toggle(item_id: int):
 
 
 @app.delete("/api/shop/{item_id}")
-async def api_shop_delete(item_id: int):
+async def api_shop_delete(item_id: int, request: Request = None):
+    _uid = getattr(request.state, "uid", ADMIN_USER_ID_FOR_REMINDERS) if request is not None else ADMIN_USER_ID_FOR_REMINDERS
     items = _shop_load()
-    victim = next((i for i in items if isinstance(i, dict) and i.get("id") == item_id), None)
+    victim = next((i for i in items if isinstance(i, dict) and i.get("id") == item_id and _shop_owned(i, _uid)), None)
     if not victim:
         return {"ok": False, "error": "not found"}
-    items = [i for i in items if not (isinstance(i, dict) and i.get("id") == item_id)]
+    items = [i for i in items if not (isinstance(i, dict) and i.get("id") == item_id and _shop_owned(i, _uid))]
     _write_json(_SHOP_PATH, items)
     _undo_record("shop_delete", {"item": victim},
                  "покупка «" + str(victim.get("text", ""))[:40] + "»")
@@ -2479,13 +2495,14 @@ async def api_shop_delete(item_id: int):
 
 
 @app.post("/api/shop/clear_done")
-async def api_shop_clear_done():
-    """Убрать все купленные."""
+async def api_shop_clear_done(request: Request = None):
+    """Убрать свои купленные."""
+    _uid = getattr(request.state, "uid", ADMIN_USER_ID_FOR_REMINDERS) if request is not None else ADMIN_USER_ID_FOR_REMINDERS
     items = _shop_load()
-    done = [i for i in items if isinstance(i, dict) and i.get("done")]
+    done = [i for i in items if isinstance(i, dict) and i.get("done") and _shop_owned(i, _uid)]
     if not done:
         return {"ok": False, "error": "нечего убирать"}
-    left = [i for i in items if not (isinstance(i, dict) and i.get("done"))]
+    left = [i for i in items if not (isinstance(i, dict) and i.get("done") and _shop_owned(i, _uid))]
     _write_json(_SHOP_PATH, left)
     _undo_record("shop_clear", {"items": done}, "куплено: " + str(len(done)))
     return {"ok": True, "count": len(done)}
@@ -2527,7 +2544,8 @@ async def api_pos_rrn(rrn: str = ""):
 
 
 @app.post("/api/bulk/delete")
-async def api_bulk_delete(body: dict):
+async def api_bulk_delete(body: dict, request: Request = None):
+    _uid = getattr(request.state, "uid", ADMIN_USER_ID_FOR_REMINDERS) if request is not None else ADMIN_USER_ID_FOR_REMINDERS
     """Массовое удаление: {"type": "note|todo|reminder", "ids": [1,2,3]}."""
     kind = (body.get("type") or "").strip()
     ids = body.get("ids") or []
@@ -2551,7 +2569,7 @@ async def api_bulk_delete(body: dict):
 
     if kind == "todo":
         data = _read_json(_TODOS_PATH)
-        cont = _todos_container(data)
+        cont = _todos_container(data, _uid)
         victims = []
         for lname, items in list(cont.items()):
             if not isinstance(items, list):
@@ -2569,10 +2587,11 @@ async def api_bulk_delete(body: dict):
 
     if kind == "shop":
         items = _shop_load()
-        victims = [i for i in items if isinstance(i, dict) and i.get("id") in ids]
+        victims = [i for i in items if isinstance(i, dict) and i.get("id") in ids and _shop_owned(i, _uid)]
         if not victims:
             return {"ok": False, "error": "not found"}
-        items = [i for i in items if not (isinstance(i, dict) and i.get("id") in ids)]
+        _vids = {v.get("id") for v in victims}
+        items = [i for i in items if not (isinstance(i, dict) and i.get("id") in _vids)]
         _write_json(_SHOP_PATH, items)
         _undo_record("shop_delete_bulk", {"items": victims},
                      "покупок: " + str(len(victims)))
@@ -2585,13 +2604,13 @@ async def api_bulk_delete(body: dict):
             q = ",".join("?" * len(ids))
             rows = conn.execute(
                 "SELECT id, enabled FROM reminders WHERE id IN (" + q + ") AND user_id = ?",
-                (*ids, ADMIN_USER_ID_FOR_REMINDERS),
+                (*ids, _uid),
             ).fetchall()
             prev = [{"id": r["id"], "enabled": r["enabled"]} for r in rows]
             cur = conn.execute(
                 "UPDATE reminders SET enabled = ? WHERE id IN (" + q + ") "
                 "AND user_id = ? AND enabled IN (?, ?)",
-                (ENABLED_DISABLED, *ids, ADMIN_USER_ID_FOR_REMINDERS,
+                (ENABLED_DISABLED, *ids, _uid,
                  ENABLED_ACTIVE, ENABLED_PAUSED),
             )
             conn.commit()
@@ -2607,13 +2626,14 @@ async def api_bulk_delete(body: dict):
 
 
 @app.post("/api/bulk/todo_done")
-async def api_bulk_todo_done(body: dict):
+async def api_bulk_todo_done(body: dict, request: Request = None):
+    _uid = getattr(request.state, "uid", ADMIN_USER_ID_FOR_REMINDERS) if request is not None else ADMIN_USER_ID_FOR_REMINDERS
     """Массовая отметка задач выполненными."""
     ids = [int(i) for i in (body.get("ids") or [])]
     if not ids:
         return {"ok": False, "error": "empty ids"}
     data = _read_json(_TODOS_PATH)
-    cont = _todos_container(data)
+    cont = _todos_container(data, _uid)
     now = datetime.now(MSK).strftime("%Y-%m-%d %H:%M")
     n = 0
     for items in cont.values():
@@ -2630,7 +2650,8 @@ async def api_bulk_todo_done(body: dict):
 
 
 @app.post("/api/bulk/shop_bought")
-async def api_bulk_shop_bought(body: dict):
+async def api_bulk_shop_bought(body: dict, request: Request = None):
+    _uid = getattr(request.state, "uid", ADMIN_USER_ID_FOR_REMINDERS) if request is not None else ADMIN_USER_ID_FOR_REMINDERS
     """Массово отметить покупки купленными."""
     ids = [int(i) for i in (body.get("ids") or [])]
     if not ids:
@@ -2639,7 +2660,7 @@ async def api_bulk_shop_bought(body: dict):
     now = datetime.now(MSK).strftime("%Y-%m-%d %H:%M")
     n = 0
     for i in items:
-        if isinstance(i, dict) and i.get("id") in ids and not i.get("done"):
+        if isinstance(i, dict) and i.get("id") in ids and not i.get("done") and _shop_owned(i, _uid):
             i["done"] = True
             i["done_at"] = now
             n += 1
@@ -2649,7 +2670,8 @@ async def api_bulk_shop_bought(body: dict):
 
 
 @app.post("/api/bulk/rem_pause")
-async def api_bulk_rem_pause(body: dict):
+async def api_bulk_rem_pause(body: dict, request: Request = None):
+    _uid = getattr(request.state, "uid", ADMIN_USER_ID_FOR_REMINDERS) if request is not None else ADMIN_USER_ID_FOR_REMINDERS
     """Массовая пауза напоминаний."""
     ids = [int(i) for i in (body.get("ids") or [])]
     if not ids:
@@ -2660,7 +2682,7 @@ async def api_bulk_rem_pause(body: dict):
         cur = conn.execute(
             "UPDATE reminders SET enabled = ? WHERE id IN (" + q + ") "
             "AND user_id = ? AND enabled = ?",
-            (ENABLED_PAUSED, *ids, ADMIN_USER_ID_FOR_REMINDERS, ENABLED_ACTIVE),
+            (ENABLED_PAUSED, *ids, _uid, ENABLED_ACTIVE),
         )
         conn.commit()
         affected = cur.rowcount
