@@ -15,6 +15,20 @@
   --link: var(--tg-theme-link-color, #62a3ff);
   --btn: var(--tg-theme-button-color, #5288c1);
   --btn-text: var(--tg-theme-button-text-color, #ffffff);
+  --border: var(--tg-theme-hint-color, #3a3a3a);
+  --overlay: rgba(128,128,128,0.14);
+  --overlay-soft: rgba(128,128,128,0.07);
+  --overlay-strong: rgba(128,128,128,0.22);
+  --card: var(--tg-theme-secondary-bg-color, #1c1e26);
+  --sep: var(--overlay-strong);
+  --input-bg: var(--tg-theme-secondary-bg-color, #1e1e1e);
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --overlay: rgba(0,0,0,0.08);
+    --overlay-soft: rgba(0,0,0,0.04);
+    --overlay-strong: rgba(0,0,0,0.14);
+  }
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 body {
@@ -31,13 +45,13 @@ body {
   gap: 2px; min-height: 48px; line-height: 1.2;
   background: var(--secondary); font-size: 13px; font-weight: 600;
   cursor: pointer; color: var(--hint);
-  border: 1px solid rgba(255,255,255,0.16);
+  border: 1px solid var(--overlay-strong);
 }
 .tab.active { background: var(--btn); color: var(--btn-text);
-  border-color: rgba(255,255,255,0.38); }
+  border-color: var(--overlay-strong); }
 .counter {
   display: inline-block; margin: 0; padding: 0 6px;
-  background: rgba(255,255,255,0.15); border-radius: 8px;
+  background: var(--overlay-strong); border-radius: 8px;
   font-size: 11px; font-weight: 700;
 }
 .card {
@@ -50,7 +64,7 @@ body {
 .card { display: flex; flex-direction: column; }
 .card .actions {
   order: 99; display: flex; flex-direction: row; gap: 6px; margin-top: 10px;
-  padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.06);
+  padding-top: 8px; border-top: 1px solid var(--overlay-soft);
   justify-content: flex-end;
 }
 .card .actions button { font-size: 18px; }
@@ -58,13 +72,13 @@ body {
   background: none; border: none; color: var(--text);
   padding: 4px 6px; font-size: 20px; cursor: pointer; line-height: 1;
 }
-.card .actions button:hover { background: rgba(255,255,255,0.08); border-radius: 6px; }
+.card .actions button:hover { background: var(--overlay); border-radius: 6px; }
 .card .actions button.btn-del { /* dimmed delete */ color: #ff6b6b; opacity: 0.4; filter: grayscale(0.5); transition: opacity .12s, filter .12s; }
 .card .actions button.btn-del:hover, .card .actions button.btn-del:active { opacity: 1; filter: none; }
 .icon-btn { width:34px; height:34px; display:inline-flex; align-items:center; justify-content:center;
   background:none; border:none; cursor:pointer; border-radius:8px; color:var(--hint);
   transition:background .12s, color .12s; padding:0; }
-.icon-btn:hover { background:rgba(255,255,255,0.08); color:var(--link); }
+.icon-btn:hover { background:var(--overlay); color:var(--link); }
 .icon-btn.del { color:inherit; opacity:0.55; transition:opacity .12s, color .12s, background .12s; }
 .icon-btn.del:hover, .icon-btn.del:active { opacity:1; filter:none; color:#fff; }
 .icon-btn.del:hover svg, .icon-btn.del:active svg { fill:#fff; stroke:#fff; }
@@ -75,10 +89,10 @@ body {
 .icon-btn.pinned { color:var(--link); }
 .rem-snooze { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
 .rem-snooze button {
-  background: rgba(255,255,255,0.06); border: none; color: var(--text);
+  background: var(--overlay-soft); border: none; color: var(--text);
   padding: 5px 10px; font-size: 13px; border-radius: 6px; cursor: pointer; line-height: 1;
 }
-.rem-snooze button:hover { background: rgba(255,255,255,0.12); }
+.rem-snooze button:hover { background: var(--overlay); }
 .tag { display: inline-block; background: rgba(98,163,255,0.15);
   color: var(--link); padding: 2px 8px; border-radius: 6px; font-size: 11px;
   margin-right: 4px; }
@@ -88,11 +102,11 @@ body {
   border: 1px solid transparent; user-select:none; }
 .note-chip.active { background: rgba(98,163,255,0.28); border-color: var(--link); font-weight:500; }
 .note-chip .cnt { font-size:11px; opacity:0.65; }
-#tags-toggle, #tpl-btn { margin-top:10px; padding:7px 14px; border-radius:8px; border:1px solid #3a3a3a; background:#1e1e1e; color:#eee; font-size:14px; cursor:pointer; display:inline-flex; align-items:center; gap:6px; }
+#tags-toggle, #tpl-btn { margin-top:10px; padding:7px 14px; border-radius:8px; border:1px solid var(--border); background:var(--input-bg); color:var(--text); font-size:14px; cursor:pointer; display:inline-flex; align-items:center; gap:6px; }
 #tags-toggle:hover, #tpl-btn:hover { background:#2a2a2a; }
 #notes-filter { margin-bottom: 12px; }
-#notes-filter select { padding:7px 10px; border-radius:8px; border:1px solid #3a3a3a;
-  background:#1e1e1e; color:#eee; font-size:14px; }
+#notes-filter select { padding:7px 10px; border-radius:8px; border:1px solid var(--border);
+  background:var(--input-bg); color:var(--text); font-size:14px; }
 #notes-chips { display:flex; flex-wrap:wrap; margin-top:10px; }
 .note-grp { font-size:12px; font-weight:500; color:var(--hint); margin:14px 0 7px; }
 #conn-badge { position: fixed; top: 0; right: 44px; z-index: 999;
@@ -104,7 +118,7 @@ body {
 #conn-badge.offline { color: #ff6b6b; }
 @keyframes connpulse { 0%,100% { opacity:1; } 50% { opacity:0.35; } }
 #conn-pop { position: fixed; top: 26px; right: 44px; z-index: 999; display: none;
-  background: #1e1e1e; border: 1px solid #3a3a3a; border-radius: 10px;
+  background: var(--input-bg); border: 1px solid var(--border); border-radius: 10px;
   padding: 9px 12px; font-size: 12px; color: var(--text); max-width: 240px;
   box-shadow: 0 4px 14px rgba(0,0,0,0.5); }
 #conn-pop.show { display: block; }
@@ -164,7 +178,7 @@ body {
   margin-bottom: 4px; }
 .modal input, .modal textarea {
   width: 100%; background: var(--bg); color: var(--text);
-  border: 1px solid rgba(255,255,255,0.1); border-radius: 8px;
+  border: 1px solid var(--overlay); border-radius: 8px;
   padding: 10px; font-size: 14px; margin-bottom: 12px;
   font-family: inherit; resize: vertical;
 }
@@ -180,7 +194,7 @@ body {
   font-size: 14px; font-weight: 600; cursor: pointer;
 }
 .btn-primary { background: var(--btn); color: var(--btn-text); }
-.btn-secondary { background: rgba(255,255,255,0.08); color: var(--text); }
+.btn-secondary { background: var(--overlay); color: var(--text); }
 .toast {
   position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%);
   background: var(--secondary); color: var(--text);
@@ -204,14 +218,14 @@ body {
 .help-sec-hd span { color: var(--hint); font-size: 12px; }
 .help-sec-body { padding: 6px 0 6px 4px; }
 .help-cmd { padding: 8px 10px; margin: 4px 0; border-radius: 8px; cursor: pointer;
-  background: rgba(255,255,255,0.03); transition: background .12s; }
+  background: var(--overlay-soft); transition: background .12s; }
 .help-cmd:hover, .help-cmd:active { background: rgba(98,163,255,0.12); }
 .help-cmd code { color: var(--link); font-size: 13px; display: block; }
 .help-cmd-desc { color: var(--hint); font-size: 12px; display: block; margin-top: 3px; }
 .help-text { color: var(--hint); font-size: 12px; padding: 3px 10px; line-height: 1.4; }
 .qa-topics { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 16px; }
-.qa-topic { padding: 8px 13px; border-radius: 16px; border: 1px solid #3a3a3a;
-  background: var(--secondary); color: #eee; font-size: 13px; cursor: pointer; }
+.qa-topic { padding: 8px 13px; border-radius: 16px; border: 1px solid var(--border);
+  background: var(--secondary); color: var(--text); font-size: 13px; cursor: pointer; }
 .qa-topic:hover, .qa-topic:active { background: rgba(98,163,255,0.15); border-color: var(--link); }
 .qa-answer-box { background: rgba(140,110,255,0.07); border: 1px solid rgba(140,110,255,0.25);
   border-radius: 12px; padding: 12px 14px; margin: 14px 0 18px; }
@@ -219,7 +233,7 @@ body {
   margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid rgba(140,110,255,0.18); }
 .vault-lock { text-align: center; padding: 30px 16px; }
 .vault-lock input { width: 100%; max-width: 320px; padding: 11px 13px; margin: 10px 0;
-  border-radius: 9px; border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 9px; border: 1px solid var(--overlay);
   background: var(--secondary); color: var(--text); font-size: 15px; box-sizing: border-box; }
 .vault-hint { font-size: 12px; opacity: 0.55; margin-top: 10px; }
 .vault-item { background: var(--secondary); border-radius: 11px; padding: 11px 13px; margin-bottom: 8px; }
@@ -230,7 +244,7 @@ body {
   background: rgba(0,0,0,0.25); padding: 8px 10px; border-radius: 7px; margin-top: 8px; }
 .vault-warn { font-size: 12px; opacity: 0.5; padding: 10px 2px; line-height: 1.45; }
 .pos-sec { margin-top: 20px; border-top: 1px solid #2a2a2a; padding-top: 16px; }
-.pos-hd { font-size: 15px; font-weight: 500; margin-bottom: 10px; color: #eee; }
+.pos-hd { font-size: 15px; font-weight: 500; margin-bottom: 10px; color: var(--text); }
 .qa-content { background: var(--secondary); border-radius: 12px; padding: 14px 16px; margin-top: 4px; }
 .qa-content h4 { color: var(--link); font-size: 15px; margin: 14px 0 6px; }
 .qa-content h4:first-child { margin-top: 0; }
@@ -238,20 +252,20 @@ body {
 .qa-content li { font-size: 14px; line-height: 1.5; margin: 3px 0; }
 .qa-content p { font-size: 14px; line-height: 1.5; margin: 8px 0; }
 .qa-content b { color: #fff; }
-.qa-content code { background: rgba(255,255,255,0.08); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+.qa-content code { background: var(--overlay); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
 .qa-more { width: 100%; margin-top: 12px; padding: 10px; border-radius: 8px; border: 1px solid var(--link);
   background: rgba(98,163,255,0.12); color: var(--link); font-size: 14px; cursor: pointer; }
 .qa-more:hover, .qa-more:active { background: rgba(98,163,255,0.22); }
 .qa-notes-sec { margin-top: 24px; border-top: 1px solid #2a2a2a; padding-top: 16px; }
 .qa-tool { background: var(--secondary); border-radius: 10px; padding: 12px; margin-bottom: 8px; }
-.qa-tool-hd { font-size: 14px; font-weight: 600; color: #eee; margin-bottom: 3px; }
+.qa-tool-hd { font-size: 14px; font-weight: 600; color: var(--text); margin-bottom: 3px; }
 .qa-tool-desc { font-size: 11px; color: var(--hint); margin-bottom: 8px; }
 .pw-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 4px; }
-.pw-table th, .pw-table td { border: 1px solid #3a3a3a; padding: 5px 7px; text-align: left; }
-.pw-table th { background: rgba(255,255,255,0.05); font-weight: 600; }
+.pw-table th, .pw-table td { border: 1px solid var(--border); padding: 5px 7px; text-align: left; }
+.pw-table th { background: var(--overlay-soft); font-weight: 600; }
 .pw-info { font-size: 12px; color: var(--hint); margin: 6px 0; }
 .sec-mark { display: inline-block; width: 14px; font-size: 12px; opacity: 0.6; }
-.qa-notes-hd { font-size: 15px; font-weight: 500; margin-bottom: 10px; color: #eee; }
+.qa-notes-hd { font-size: 15px; font-weight: 500; margin-bottom: 10px; color: var(--text); }
 .qa-note { background: var(--secondary); border-radius: 10px; padding: 11px 13px; margin-bottom: 8px;
   font-size: 14px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; }
 .qa-note-date { display: block; margin-top: 6px; font-size: 11px; color: var(--hint); }
@@ -277,7 +291,7 @@ body {
 .qa-note-btn { padding: 6px 14px; border-radius: 8px; font-size: 13px; cursor: pointer; background: transparent; }
 .qa-note-copy { border: 1px solid var(--btn); color: var(--btn); }
 .qa-note-del { border: 1px solid #c0392b; color: #e74c3c; }
-.today-head { font-size: 17px; font-weight: 600; margin: 4px 0 14px; color: #eee; }
+.today-head { font-size: 17px; font-weight: 600; margin: 4px 0 14px; color: var(--text); }
 .today-sec { margin-bottom: 18px; }
 .today-sec-hd { font-size: 14px; font-weight: 500; opacity: 0.7; margin-bottom: 8px; }
 .today-card { background: var(--secondary); border-radius: 10px; padding: 11px 13px; margin-bottom: 7px;
@@ -288,16 +302,16 @@ body {
 .map-hit { background: var(--card); border-radius: 8px; padding: 8px 10px; margin-bottom: 4px; font-size: 13px; cursor: pointer; }
 .tm-box { background: var(--card); border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; }
 .tm-run { display: flex; align-items: center; gap: 8px; }
-.tm-run input { flex: 1; min-width: 0; padding: 8px 10px; border-radius: 8px; border: 1px solid #3a3a3a; background: #1e1e1e; color: #eee; font-size: 14px; font-family: inherit; }
+.tm-run input { flex: 1; min-width: 0; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--input-bg); color: var(--text); font-size: 14px; font-family: inherit; }
 .tm-clock { font-size: 20px; font-variant-numeric: tabular-nums; }
 .tm-modes { display: flex; gap: 6px; margin-bottom: 6px; }
 .tm-mode { flex: 1; padding: 6px 8px; border-radius: 8px; font-size: 13px; cursor: pointer;
-  background: var(--secondary); color: var(--hint); border: 1px solid rgba(255,255,255,0.16); }
-.tm-mode.on { background: var(--btn); color: var(--btn-text); border-color: rgba(255,255,255,0.38); }
+  background: var(--secondary); color: var(--hint); border: 1px solid var(--overlay-strong); }
+.tm-mode.on { background: var(--btn); color: var(--btn-text); border-color: var(--overlay-strong); }
 .tm-min { width: 64px; text-align: center; }
 .tm-quick { display: flex; gap: 6px; margin-top: 6px; }
 .tm-q { flex: 1; padding: 5px 0; border-radius: 8px; font-size: 12px; cursor: pointer;
-  background: var(--secondary); color: var(--hint); border: 1px solid rgba(255,255,255,0.12); }
+  background: var(--secondary); color: var(--hint); border: 1px solid var(--overlay); }
 .tm-timer .tm-clock { color: #ffb74d; }
 .tm-ring { animation: tmring 0.6s ease-in-out 8; border-radius: 8px; }
 @keyframes tmring { 0%,100% { background: transparent } 50% { background: rgba(230,80,60,0.55) } }
@@ -361,7 +375,7 @@ body {
   animation: recPulse 1.2s infinite; }
 .vc-btn:disabled { opacity: 0.5; }
 .shop-add { display: flex; gap: 7px; margin-bottom: 12px; }
-.shop-add input { flex: 1; background: var(--secondary); border: 1px solid rgba(255,255,255,0.1);
+.shop-add input { flex: 1; background: var(--secondary); border: 1px solid var(--overlay);
   color: var(--text); border-radius: 9px; padding: 10px 12px; font-size: 15px; }
 .shop-add button { background: var(--btn); color: var(--btn-text); border: none; border-radius: 9px;
   width: 46px; font-size: 22px; cursor: pointer; }
@@ -520,7 +534,7 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
 .cal-dot { width:6px; height:6px; border-radius:50%; }
 .cal-dot-reminder { background:#ff9500; }
 .cal-dot-birthday { background:#ff6b9d; }
-.cal-event-item { padding:8px 10px; margin-bottom:6px; background:rgba(255,255,255,0.05); border-radius:6px; font-size:14px; }
+.cal-event-item { padding:8px 10px; margin-bottom:6px; background:var(--overlay-soft); border-radius:6px; font-size:14px; }
 </style>
 <style>
 .fab-popover-backdrop {
@@ -571,7 +585,7 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
 
 <button id="fs-btn" onclick="_fsToggle()" title="Полный экран"
   style="display:none;position:fixed;top:0;left:4px;z-index:999;width:34px;height:26px;
-  border:none;border-radius:7px;background:rgba(255,255,255,0.10);color:#cfd8e3;
+  border:none;border-radius:7px;background:rgba(255,255,255,0.10);color:var(--text);
   font-size:13px;line-height:1;cursor:pointer;">\u26f6</button>
 <div id="conn-badge" onclick="_connTogglePop()"><span id="conn-dot"></span><span id="conn-label"></span></div>
 <div id="conn-pop"></div>
@@ -595,7 +609,7 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
   <button class="tab" data-tab="game" onclick="openGame()">🎮 Игра</button>
 </div>
 
-<div id="quiet-box" style="display:none;padding:14px 12px;margin-bottom:8px;border:1px solid rgba(255,255,255,0.16);border-radius:12px;">
+<div id="quiet-box" style="display:none;padding:14px 12px;margin-bottom:8px;border:1px solid var(--overlay-strong);border-radius:12px;">
   <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:14px;margin-bottom:8px;">
     <input type="checkbox" id="quiet-on" onchange="_saveQuiet()" style="width:18px;height:18px;">
     🔕 Тихий час (без звука)
@@ -609,7 +623,7 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
   <div style="font-size:12px;opacity:0.6;margin-top:6px;">Напоминания в этот период придут без звука</div>
   <div id="quiet-status" style="font-size:12px;opacity:0.6;margin-top:4px;min-height:14px;"></div>
 </div>
-<div id="time-calc-box" style="display:none;padding:14px 12px;margin-bottom:8px;border:1px solid rgba(255,255,255,0.16);border-radius:12px;">
+<div id="time-calc-box" style="display:none;padding:14px 12px;margin-bottom:8px;border:1px solid var(--overlay-strong);border-radius:12px;">
   <div style="font-size:14px;margin-bottom:8px;">🕑 Калькулятор времени</div>
   <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
     <span style="font-size:13px;opacity:0.7;">Исходное:</span>
@@ -647,7 +661,7 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
   <div style="background:var(--secondary);border-radius:14px;max-width:420px;width:100%;max-height:70vh;overflow:auto;padding:14px;">
     <div style="font-size:15px;font-weight:600;margin-bottom:10px;">📋 Выбери шаблон</div>
     <div id="tpl-list"></div>
-    <button onclick="closeTemplatePicker()" style="margin-top:12px;width:100%;padding:9px;border-radius:9px;border:none;background:rgba(255,255,255,0.08);color:var(--text);font-size:14px;cursor:pointer;">Закрыть</button>
+    <button onclick="closeTemplatePicker()" style="margin-top:12px;width:100%;padding:9px;border-radius:9px;border:none;background:var(--overlay);color:var(--text);font-size:14px;cursor:pointer;">Закрыть</button>
   </div>
 </div>
 <div class="vc-bar" id="vc-bar-note" style="display:none"><button class="vc-btn" id="vc-btn-note" onclick="toggleVoiceCreate('note')">🎤 Голос</button></div>
@@ -655,7 +669,7 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
 <div class="vc-bar" id="vc-bar-todo" style="display:none"><button class="vc-btn" id="vc-btn-todo" onclick="toggleVoiceCreate('todo')">🎤 Голос</button></div>
 <div id="todos-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
 <div id="checks-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
-<div id="notify-time-box" style="display:none;padding:14px 12px;margin-bottom:8px;border:1px solid rgba(255,255,255,0.16);border-radius:12px;">
+<div id="notify-time-box" style="display:none;padding:14px 12px;margin-bottom:8px;border:1px solid var(--overlay-strong);border-radius:12px;">
   <label for="notify-time" style="display:block;font-size:14px;margin-bottom:6px;">⏰ Время утренних уведомлений (дайджест + ДР)</label>
   <input id="notify-time" type="time" style="width:auto;" onchange="_saveNotifyTime()">
   <div id="notify-time-status" style="font-size:12px;opacity:0.6;margin-top:4px;min-height:14px;"></div>
@@ -665,7 +679,7 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
 <div id="qa-list" style="display:none"></div>
 <div id="system-list" style="display:none"><div class="loading">Загрузка...</div></div>
 
-<div id="map-list" style="display:none;padding-bottom:88px;"><div id="map-panel"></div><div id="map-canvas" style="height:52vh;border-radius:12px;overflow:hidden;margin-top:8px"></div><div id="nav-panel" style="display:none;margin-top:8px;padding:12px;border-radius:12px;background:var(--secondary);border:1px solid rgba(255,255,255,0.16)"><div id="nav-main" style="font-size:17px;font-weight:600;line-height:1.25"></div><div id="nav-sub" style="font-size:14px;color:var(--link);margin-top:2px"></div><div style="display:flex;align-items:center;gap:8px;margin-top:8px"><div id="nav-rest" style="flex:1;font-size:13px;color:var(--hint)"></div><button onclick="mapNavStop()" style="padding:7px 14px;border-radius:8px;border:none;background:#c0392b;color:#fff;cursor:pointer">⏹ Стоп</button></div><div style="font-size:11px;opacity:.55;margin-top:6px">Без пробок. Работает, пока экран открыт.</div></div><div id="map-info" style="font-size:13px;color:var(--hint);margin-top:8px"></div></div>
+<div id="map-list" style="display:none;padding-bottom:88px;"><div id="map-panel"></div><div id="map-canvas" style="height:52vh;border-radius:12px;overflow:hidden;margin-top:8px"></div><div id="nav-panel" style="display:none;margin-top:8px;padding:12px;border-radius:12px;background:var(--secondary);border:1px solid var(--overlay-strong)"><div id="nav-main" style="font-size:17px;font-weight:600;line-height:1.25"></div><div id="nav-sub" style="font-size:14px;color:var(--link);margin-top:2px"></div><div style="display:flex;align-items:center;gap:8px;margin-top:8px"><div id="nav-rest" style="flex:1;font-size:13px;color:var(--hint)"></div><button onclick="mapNavStop()" style="padding:7px 14px;border-radius:8px;border:none;background:#c0392b;color:#fff;cursor:pointer">⏹ Стоп</button></div><div style="font-size:11px;opacity:.55;margin-top:6px">Без пробок. Работает, пока экран открыт.</div></div><div id="map-info" style="font-size:13px;color:var(--hint);margin-top:8px"></div></div>
 <div id="shop-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
 <div id="vault-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
 <div id="gpt-list" style="display:none;padding-bottom:12px;">
@@ -690,7 +704,7 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
       /* Выпадающий список рисуется системно и берёт СВОЙ фон (обычно
          белый), а цвет текста оставляет наш — светлое на светлом.
          Задаём цвета пунктам явно. */
-      #gpt-model option { background: #1e1e1e; color: #eee; }
+      #gpt-model option { background: var(--input-bg); color: var(--text); }
     </style>
     <button onclick="gptNewChat()" style="background:none;border:none;color:var(--link);font-size:12px;cursor:pointer;">＋ Новый</button>
     <button id="gpt-chats-toggle" onclick="gptToggleChatList()" style="background:none;border:none;color:var(--hint);font-size:12px;cursor:pointer;">💬 Чаты</button>
@@ -698,7 +712,7 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
 </div>
 <div id="search-list" style="display:none">
   <div style="padding:8px 4px;">
-    <input id="search-input" type="text" placeholder="Поиск: заметки, задачи, чек-листы, напоминания" oninput="onSearchInput()" style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid #3a3a3a;background:#1e1e1e;color:#eee;font-size:15px;">
+    <input id="search-input" type="text" placeholder="Поиск: заметки, задачи, чек-листы, напоминания" oninput="onSearchInput()" style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--input-bg);color:var(--text);font-size:15px;">
   </div>
   <div id="search-results"></div>
 </div>
@@ -724,7 +738,7 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
     <h3>📋 Списки задач</h3>
     <div id="lm-content" style="margin:12px 0;"></div>
     <div style="display:flex;justify-content:flex-end;gap:8px;">
-      <button onclick="closeListsManager()" style="background:rgba(255,255,255,0.08);color:var(--text);border:none;padding:8px 14px;border-radius:6px;cursor:pointer;">Закрыть</button>
+      <button onclick="closeListsManager()" style="background:var(--overlay);color:var(--text);border:none;padding:8px 14px;border-radius:6px;cursor:pointer;">Закрыть</button>
     </div>
   </div>
 </div>
@@ -747,7 +761,7 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
       <label for="qc-tags">Теги (через запятую)</label>
       <div style="position:relative;">
         <input id="qc-tags" type="text" placeholder="пример: работа, важное" autocomplete="off" oninput="_tagAutocomplete()" onkeydown="_tagAcKey(event)" onblur="setTimeout(_tagAcHide,150)">
-        <div id="qc-tags-ac" style="display:none;position:absolute;left:0;right:0;top:100%;z-index:50;background:var(--secondary);border:1px solid rgba(255,255,255,0.16);border-radius:8px;margin-top:2px;max-height:180px;overflow-y:auto;box-shadow:0 4px 12px rgba(0,0,0,0.4);"></div>
+        <div id="qc-tags-ac" style="display:none;position:absolute;left:0;right:0;top:100%;z-index:50;background:var(--secondary);border:1px solid var(--overlay-strong);border-radius:8px;margin-top:2px;max-height:180px;overflow-y:auto;box-shadow:0 4px 12px rgba(0,0,0,0.4);"></div>
       </div>
     </div>
     <div id="qc-attach-sec" style="display:none; margin-top:12px;">
@@ -848,9 +862,9 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
     <label for="rem-time" style="display:block;font-size:13px;opacity:0.7;margin-bottom:4px;">Время</label>
     <input id="rem-time" type="time" style="width:auto;" onchange="_calOnTime()">
     <div id="rem-dow" style="font-size:13px;opacity:0.7;margin-top:4px;min-height:16px;"></div>
-    <button type="button" onclick="closeRemModalToRecurring()" style="margin-top:8px;background:rgba(255,255,255,0.08);color:var(--text);border:none;padding:8px 12px;border-radius:8px;cursor:pointer;font-size:14px;">🔁 Сделать повторяющимся…</button>
-    <button type="button" id="rem-add-time-btn" onclick="_toggleSecondTime()" style="margin-top:8px;background:rgba(255,255,255,0.08);color:var(--text);border:none;padding:8px 12px;border-radius:8px;cursor:pointer;font-size:14px;">➕ Добавить ещё время</button>
-    <div id="rem-time2-box" style="display:none;margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.12);">
+    <button type="button" onclick="closeRemModalToRecurring()" style="margin-top:8px;background:var(--overlay);color:var(--text);border:none;padding:8px 12px;border-radius:8px;cursor:pointer;font-size:14px;">🔁 Сделать повторяющимся…</button>
+    <button type="button" id="rem-add-time-btn" onclick="_toggleSecondTime()" style="margin-top:8px;background:var(--overlay);color:var(--text);border:none;padding:8px 12px;border-radius:8px;cursor:pointer;font-size:14px;">➕ Добавить ещё время</button>
+    <div id="rem-time2-box" style="display:none;margin-top:10px;padding-top:10px;border-top:1px solid var(--overlay);">
       <label style="display:block;font-size:13px;opacity:0.7;margin-bottom:4px;">Второе время (отдельное напоминание)</label>
       <input id="rem-datetime2" type="hidden">
       <div id="rem-cal2" style="margin-bottom:8px;"></div>
@@ -1018,11 +1032,11 @@ const tg = window.Telegram?.WebApp;
 
     var hint = document.createElement('div');
     hint.textContent = '\u041d\u0430 \u0442\u0435\u043b\u0435\u0444\u043e\u043d\u0435 \u043c\u043e\u0436\u043d\u043e \u0437\u0430\u0436\u0430\u0442\u044c \u043a\u0430\u0440\u0442\u0438\u043d\u043a\u0443';
-    hint.style.cssText = 'color:rgba(255,255,255,0.55);font-size:12px;margin-top:10px;';
+    hint.style.cssText = 'color:var(--hint);font-size:12px;margin-top:10px;';
 
     var cl = document.createElement('button');
     cl.textContent = '\u2716 \u0417\u0430\u043a\u0440\u044b\u0442\u044c';
-    cl.style.cssText = 'background:rgba(255,255,255,0.15);color:#fff;border:none;border-radius:10px;padding:10px 22px;font-size:14px;cursor:pointer;margin-top:12px;';
+    cl.style.cssText = 'background:var(--overlay-strong);color:var(--text);border:none;border-radius:10px;padding:10px 22px;font-size:14px;cursor:pointer;margin-top:12px;';
     cl.onclick = function () { ov.remove(); };
 
     var bar = document.createElement('div');
@@ -1030,7 +1044,7 @@ const tg = window.Telegram?.WebApp;
     var mkBtn = function (label) {
       var b = document.createElement('button');
       b.textContent = label;
-      b.style.cssText = 'background:rgba(255,255,255,0.15);color:#fff;border:none;'
+      b.style.cssText = 'background:var(--overlay-strong);color:var(--text);border:none;'
         + 'border-radius:10px;padding:10px 18px;font-size:14px;cursor:pointer;';
       return b;
     };
@@ -1463,7 +1477,7 @@ async function loadChecks() {
     const bar = '<div class="rem-toolbar" style="display:flex;gap:6px;margin-bottom:10px;">'
       + '<input id="new-check-name" placeholder="Новый чек-лист..." style="flex:1;padding:8px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);">'
       + '<button onclick="createCheck()" style="background:var(--btn);color:var(--btn-text);border:none;padding:8px 14px;border-radius:6px;cursor:pointer;">＋</button>'
-      + '<button onclick="openCheckTemplatePicker()" title="\u0418\u0437 \u0448\u0430\u0431\u043b\u043e\u043d\u0430" style="background:transparent;border:1px solid #3a3a3a;color:var(--text);padding:8px 12px;border-radius:6px;cursor:pointer;">\u2b50</button></div>';
+      + '<button onclick="openCheckTemplatePicker()" title="\u0418\u0437 \u0448\u0430\u0431\u043b\u043e\u043d\u0430" style="background:transparent;border:1px solid var(--border);color:var(--text);padding:8px 12px;border-radius:6px;cursor:pointer;">\u2b50</button></div>';
     if (!window._checksCache.length) { el.innerHTML = bar + '<div class="empty">Чек-листов нет</div>'; return; }
     el.innerHTML = bar + window._checksCache.map((cl, li) => {
       const items = cl.items || [];
@@ -1868,7 +1882,7 @@ function renderHelp() {
   if (!el) return;
   let box = document.getElementById('help-sections');
   if (!box) {
-    el.innerHTML = '<input id="help-search" placeholder="Поиск команды..." oninput="renderHelp()" style="width:100%;padding:9px 12px;border-radius:8px;border:1px solid #3a3a3a;background:#1e1e1e;color:#eee;font-size:14px;margin-bottom:12px;box-sizing:border-box;"><div id="help-sections"></div>';
+    el.innerHTML = '<input id="help-search" placeholder="Поиск команды..." oninput="renderHelp()" style="width:100%;padding:9px 12px;border-radius:8px;border:1px solid var(--border);background:var(--input-bg);color:var(--text);font-size:14px;margin-bottom:12px;box-sizing:border-box;"><div id="help-sections"></div>';
     box = document.getElementById('help-sections');
   }
   const sections = _parseHelp();
@@ -2296,7 +2310,7 @@ function dtGenerate() {
   h += '<tr><td style="text-align:left;font-weight:600;">\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u0435</td>';
   for (var k = 0; k < cols; k++) {
     h += '<td class="dt-act" data-col="' + k + '" contenteditable="true" '
-      + 'style="min-width:70px;color:#eee;cursor:text;outline:none;"></td>';
+      + 'style="min-width:70px;color:var(--text);cursor:text;outline:none;"></td>';
   }
   h += '</tr></tbody></table>';
   h += '<div class="pw-info">' + n + ' \u0443\u0441\u043b\u043e\u0432\u0438\u0439 \u2192 ' + cols + ' \u043f\u0440\u0430\u0432\u0438\u043b. \u0417\u0430\u043f\u043e\u043b\u043d\u0438 \u0441\u0442\u0440\u043e\u043a\u0443 \xab\u0414\u0435\u0439\u0441\u0442\u0432\u0438\u0435\xbb.</div>';
@@ -2386,7 +2400,7 @@ function loadQA() {
   if (!el) return;
   if (el.dataset.built) { setTimeout(_initCollapsibles, 0); return; }
   let html = '<input id="qa-input" placeholder="Своя тема по QA..." ' +
-    'style="width:100%;padding:9px 12px;border-radius:8px;border:1px solid #3a3a3a;background:#1e1e1e;color:#eee;font-size:14px;margin-bottom:6px;box-sizing:border-box;">' +
+    'style="width:100%;padding:9px 12px;border-radius:8px;border:1px solid var(--border);background:var(--input-bg);color:var(--text);font-size:14px;margin-bottom:6px;box-sizing:border-box;">' +
     '<button onclick="qaAsk(document.getElementById(\'qa-input\').value)" ' +
     'style="width:100%;padding:9px;border-radius:8px;border:none;background:var(--btn);color:var(--btn-text);font-size:14px;cursor:pointer;margin-bottom:14px;">📚 Изучить</button>' +
     '<div class="qa-topics">';
@@ -2402,7 +2416,7 @@ function loadQA() {
         '<div class="qa-tool-hd">Pairwise (\u043f\u043e\u043f\u0430\u0440\u043d\u043e\u0435)</div>' +
         '<div class="qa-tool-desc">\u041f\u0430\u0440\u0430\u043c\u0435\u0442\u0440\u044b \u043f\u043e\u0441\u0442\u0440\u043e\u0447\u043d\u043e: \u0438\u043c\u044f: \u0437\u043d1, \u0437\u043d2, \u0437\u043d3</div>' +
         '<textarea id="pw-input" rows="4" placeholder="\u0411\u0440\u0430\u0443\u0437\u0435\u0440: Chrome, Firefox, Safari\n\u041e\u0421: Windows, macOS, Linux\n\u0420\u043e\u043b\u044c: admin, user, guest" ' +
-          'style="width:100%;padding:9px 12px;border-radius:8px;border:1px solid #3a3a3a;background:#1e1e1e;color:#eee;font-size:13px;font-family:monospace;box-sizing:border-box;resize:vertical;"></textarea>' +
+          'style="width:100%;padding:9px 12px;border-radius:8px;border:1px solid var(--border);background:var(--input-bg);color:var(--text);font-size:13px;font-family:monospace;box-sizing:border-box;resize:vertical;"></textarea>' +
         '<button onclick="pwGenerate()" ' +
           'style="width:100%;padding:9px;margin-top:6px;border-radius:8px;border:none;background:var(--btn);color:var(--btn-text);font-size:14px;cursor:pointer;">\u26a1 \u0421\u0433\u0435\u043d\u0435\u0440\u0438\u0440\u043e\u0432\u0430\u0442\u044c</button>' +
         '<div id="pw-result" style="margin-top:10px;"></div>' +
@@ -2411,7 +2425,7 @@ function loadQA() {
         '<div class="qa-tool-hd">BVA (\u0433\u0440\u0430\u043d\u0438\u0447\u043d\u044b\u0435 \u0437\u043d\u0430\u0447\u0435\u043d\u0438\u044f)</div>' +
         '<div class="qa-tool-desc">\u0414\u0438\u0430\u043f\u0430\u0437\u043e\u043d\u044b \u043f\u043e\u0441\u0442\u0440\u043e\u0447\u043d\u043e: \u0438\u043c\u044f: min..max</div>' +
         '<textarea id="bva-input" rows="3" placeholder="\u0412\u043e\u0437\u0440\u0430\u0441\u0442: 18..60\n\u0421\u0443\u043c\u043c\u0430: 1..100000" ' +
-          'style="width:100%;padding:9px 12px;border-radius:8px;border:1px solid #3a3a3a;background:#1e1e1e;color:#eee;font-size:13px;font-family:monospace;box-sizing:border-box;resize:vertical;"></textarea>' +
+          'style="width:100%;padding:9px 12px;border-radius:8px;border:1px solid var(--border);background:var(--input-bg);color:var(--text);font-size:13px;font-family:monospace;box-sizing:border-box;resize:vertical;"></textarea>' +
         '<button onclick="bvaGenerate()" ' +
           'style="width:100%;padding:9px;margin-top:6px;border-radius:8px;border:none;background:var(--btn);color:var(--btn-text);font-size:14px;cursor:pointer;">\u26a1 \u0421\u0433\u0435\u043d\u0435\u0440\u0438\u0440\u043e\u0432\u0430\u0442\u044c</button>' +
         '<div id="bva-result" style="margin-top:10px;"></div>' +
@@ -2420,7 +2434,7 @@ function loadQA() {
         '<div class="qa-tool-hd">\u041a\u043b\u0430\u0441\u0441\u044b \u044d\u043a\u0432\u0438\u0432\u0430\u043b\u0435\u043d\u0442\u043d\u043e\u0441\u0442\u0438</div>' +
         '<div class="qa-tool-desc">\u0422\u0438\u043f \u043f\u043e\u043b\u044f \u2192 \u0432\u0430\u043b\u0438\u0434\u043d\u044b\u0435/\u043d\u0435\u0432\u0430\u043b\u0438\u0434\u043d\u044b\u0435 \u043a\u043b\u0430\u0441\u0441\u044b</div>' +
         '<select id="ec-type" onchange="ecOnType()" ' +
-          'style="width:100%;padding:9px 12px;border-radius:8px;border:1px solid #3a3a3a;background:#1e1e1e;color:#eee;font-size:14px;box-sizing:border-box;margin-bottom:6px;">' +
+          'style="width:100%;padding:9px 12px;border-radius:8px;border:1px solid var(--border);background:var(--input-bg);color:var(--text);font-size:14px;box-sizing:border-box;margin-bottom:6px;">' +
           '<option value="email">Email</option>' +
           '<option value="phone">\u0422\u0435\u043b\u0435\u0444\u043e\u043d \u0420\u0424</option>' +
           '<option value="number">\u0427\u0438\u0441\u043b\u043e</option>' +
@@ -2428,12 +2442,12 @@ function loadQA() {
           '<option value="date">\u0414\u0430\u0442\u0430</option>' +
         '</select>' +
         '<div id="ec-num-fields" style="display:none;gap:6px;margin-bottom:6px;">' +
-          '<input id="ec-min" type="number" placeholder="min" style="width:50%;padding:8px;border-radius:8px;border:1px solid #3a3a3a;background:#1e1e1e;color:#eee;font-size:13px;box-sizing:border-box;">' +
-          '<input id="ec-max" type="number" placeholder="max" style="width:50%;padding:8px;border-radius:8px;border:1px solid #3a3a3a;background:#1e1e1e;color:#eee;font-size:13px;box-sizing:border-box;">' +
+          '<input id="ec-min" type="number" placeholder="min" style="width:50%;padding:8px;border-radius:8px;border:1px solid var(--border);background:var(--input-bg);color:var(--text);font-size:13px;box-sizing:border-box;">' +
+          '<input id="ec-max" type="number" placeholder="max" style="width:50%;padding:8px;border-radius:8px;border:1px solid var(--border);background:var(--input-bg);color:var(--text);font-size:13px;box-sizing:border-box;">' +
         '</div>' +
         '<div id="ec-str-fields" style="display:none;gap:6px;margin-bottom:6px;">' +
-          '<input id="ec-minlen" type="number" placeholder="min \u0434\u043b\u0438\u043d\u0430" style="width:50%;padding:8px;border-radius:8px;border:1px solid #3a3a3a;background:#1e1e1e;color:#eee;font-size:13px;box-sizing:border-box;">' +
-          '<input id="ec-maxlen" type="number" placeholder="max \u0434\u043b\u0438\u043d\u0430" style="width:50%;padding:8px;border-radius:8px;border:1px solid #3a3a3a;background:#1e1e1e;color:#eee;font-size:13px;box-sizing:border-box;">' +
+          '<input id="ec-minlen" type="number" placeholder="min \u0434\u043b\u0438\u043d\u0430" style="width:50%;padding:8px;border-radius:8px;border:1px solid var(--border);background:var(--input-bg);color:var(--text);font-size:13px;box-sizing:border-box;">' +
+          '<input id="ec-maxlen" type="number" placeholder="max \u0434\u043b\u0438\u043d\u0430" style="width:50%;padding:8px;border-radius:8px;border:1px solid var(--border);background:var(--input-bg);color:var(--text);font-size:13px;box-sizing:border-box;">' +
         '</div>' +
         '<button onclick="ecGenerate()" ' +
           'style="width:100%;padding:9px;border-radius:8px;border:none;background:var(--btn);color:var(--btn-text);font-size:14px;cursor:pointer;">\u26a1 \u0421\u0433\u0435\u043d\u0435\u0440\u0438\u0440\u043e\u0432\u0430\u0442\u044c</button>' +
@@ -2443,7 +2457,7 @@ function loadQA() {
         '<div class="qa-tool-hd">\u0413\u0435\u043d\u0435\u0440\u0430\u0442\u043e\u0440 \u0442\u0435\u0441\u0442-\u0434\u0430\u043d\u043d\u044b\u0445</div>' +
         '<div class="qa-tool-desc">\u0417\u043b\u044b\u0435 \u0437\u043d\u0430\u0447\u0435\u043d\u0438\u044f \u043f\u043e \u043a\u0430\u0442\u0435\u0433\u043e\u0440\u0438\u044f\u043c \u2014 \u043a\u043e\u043f\u0438\u0440\u0443\u0439 \u0432 \u043f\u043e\u043b\u0435</div>' +
         '<select id="td-cat" ' +
-          'style="width:100%;padding:9px 12px;border-radius:8px;border:1px solid #3a3a3a;background:#1e1e1e;color:#eee;font-size:14px;box-sizing:border-box;margin-bottom:6px;">' +
+          'style="width:100%;padding:9px 12px;border-radius:8px;border:1px solid var(--border);background:var(--input-bg);color:var(--text);font-size:14px;box-sizing:border-box;margin-bottom:6px;">' +
           '<option value="attack">\u0421\u0442\u0440\u043e\u043a\u0438-\u0430\u0442\u0430\u043a\u0438</option>' +
           '<option value="number">\u0427\u0438\u0441\u043b\u0430-\u0433\u0440\u0430\u043d\u0438\u0446\u044b</option>' +
           '<option value="email">Email</option>' +
@@ -2458,7 +2472,7 @@ function loadQA() {
         '<div class="qa-tool-hd">\u0422\u0430\u0431\u043b\u0438\u0446\u0430 \u0440\u0435\u0448\u0435\u043d\u0438\u0439</div>' +
         '<div class="qa-tool-desc">\u0423\u0441\u043b\u043e\u0432\u0438\u044f \u043f\u043e\u0441\u0442\u0440\u043e\u0447\u043d\u043e \u2192 \u0432\u0441\u0435 \u043a\u043e\u043c\u0431\u0438\u043d\u0430\u0446\u0438\u0438 \u0414\u0430/\u041d\u0435\u0442</div>' +
         '<textarea id="dt-input" rows="3" placeholder="\u0410\u0432\u0442\u043e\u0440\u0438\u0437\u043e\u0432\u0430\u043d\n\u0415\u0441\u0442\u044c \u043f\u043e\u0434\u043f\u0438\u0441\u043a\u0430\n\u041e\u043f\u043b\u0430\u0447\u0435\u043d\u043e" ' +
-          'style="width:100%;padding:9px 12px;border-radius:8px;border:1px solid #3a3a3a;background:#1e1e1e;color:#eee;font-size:13px;font-family:monospace;box-sizing:border-box;resize:vertical;"></textarea>' +
+          'style="width:100%;padding:9px 12px;border-radius:8px;border:1px solid var(--border);background:var(--input-bg);color:var(--text);font-size:13px;font-family:monospace;box-sizing:border-box;resize:vertical;"></textarea>' +
         '<button onclick="dtGenerate()" ' +
           'style="width:100%;padding:9px;margin-top:6px;border-radius:8px;border:none;background:var(--btn);color:var(--btn-text);font-size:14px;cursor:pointer;">\u26a1 \u041f\u043e\u0441\u0442\u0440\u043e\u0438\u0442\u044c</button>' +
         '<div id="dt-result" style="margin-top:10px;overflow-x:auto;"></div>' +
@@ -2469,7 +2483,7 @@ function loadQA() {
     '<div class="qa-notes-hd">📒 Мои заметки по QA</div>' +
     '<div style="display:flex;gap:6px;margin-bottom:8px;">' +
     '<input id="qa-note-search" placeholder="🔍 Поиск..." oninput="renderQANotes()" ' +
-    'style="flex:1;padding:8px 11px;border-radius:8px;border:1px solid #3a3a3a;background:#1e1e1e;color:#eee;font-size:14px;box-sizing:border-box;">' +
+    'style="flex:1;padding:8px 11px;border-radius:8px;border:1px solid var(--border);background:var(--input-bg);color:var(--text);font-size:14px;box-sizing:border-box;">' +
     '<button onclick="qaNoteAdd()" style="padding:8px 14px;border-radius:8px;border:none;background:var(--btn);color:var(--btn-text);font-size:18px;cursor:pointer;">+</button>' +
     '</div><div id="qa-notes-list"></div></div>';
   el.innerHTML = html;
@@ -2649,7 +2663,7 @@ function _mdHtml(escaped) {
   out = out.replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>');
   out = out.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<i>$2</i>');
   out = out.replace(/\u0000C(\d+)\u0000/g, function (_, i) {
-    return '<code style="background:rgba(255,255,255,.08);padding:1px 4px;'
+    return '<code style="background:var(--overlay);padding:1px 4px;'
       + 'border-radius:4px;font-size:.92em;">' + codes[Number(i)] + '</code>';
   });
   return out;
@@ -4109,13 +4123,13 @@ function _vaultExportFallback(text, name) {
     ov.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,0.85);'
       + 'display:flex;flex-direction:column;padding:16px;box-sizing:border-box;';
     var hint = document.createElement('div');
-    hint.style.cssText = 'color:#eee;font-size:13px;margin-bottom:8px;';
+    hint.style.cssText = 'color:var(--text);font-size:13px;margin-bottom:8px;';
     hint.textContent = 'Скопируй текст и сохрани вручную (' + name + '):';
     var ta = document.createElement('textarea');
     ta.value = text;
     ta.readOnly = true;
-    ta.style.cssText = 'flex:1;width:100%;box-sizing:border-box;background:#1e1e1e;'
-      + 'color:#eee;border:1px solid #3a3a3a;border-radius:8px;padding:10px;'
+    ta.style.cssText = 'flex:1;width:100%;box-sizing:border-box;background:var(--input-bg);'
+      + 'color:var(--text);border:1px solid var(--border);border-radius:8px;padding:10px;'
       + 'font-size:13px;font-family:monospace;';
     var row = document.createElement('div');
     row.style.cssText = 'display:flex;gap:8px;margin-top:8px;';
@@ -4132,8 +4146,8 @@ function _vaultExportFallback(text, name) {
     };
     var close = document.createElement('button');
     close.textContent = 'Закрыть';
-    close.style.cssText = 'flex:1;padding:10px;border:1px solid #3a3a3a;border-radius:8px;'
-      + 'background:transparent;color:#eee;font-size:14px;cursor:pointer;';
+    close.style.cssText = 'flex:1;padding:10px;border:1px solid var(--border);border-radius:8px;'
+      + 'background:transparent;color:var(--text);font-size:14px;cursor:pointer;';
     close.onclick = function () { document.body.removeChild(ov); };
     row.appendChild(copy); row.appendChild(close);
     ov.appendChild(hint); ov.appendChild(ta); ov.appendChild(row);
@@ -4255,8 +4269,8 @@ function renderVault(keepFocus) {
     + ' spellcheck="false" placeholder="Поиск: название, логин, пароль"'
     + ' value="' + escHtml(_vaultQuery) + '"'
     + ' oninput="vaultSearchInput(this.value)"'
-    + ' style="width:100%;padding:9px 12px;border-radius:8px;border:1px solid #3a3a3a;'
-    + 'background:#1e1e1e;color:#eee;font-size:14px;margin-bottom:10px;box-sizing:border-box;">';
+    + ' style="width:100%;padding:9px 12px;border-radius:8px;border:1px solid var(--border);'
+    + 'background:var(--input-bg);color:var(--text);font-size:14px;margin-bottom:10px;box-sizing:border-box;">';
   let _shown = 0;
   if (!_vaultItems.length) {
     html += '<div class="empty">Пусто</div>';
@@ -4274,7 +4288,7 @@ function renderVault(keepFocus) {
       if (!_m.hit) return;
       _shown++;
       const _bs = 'flex:0 0 auto;font-size:11px;padding:2px 7px;border-radius:6px;'
-        + 'background:#3a3a3a;color:#bbb;align-self:center;';
+        + 'background:var(--border);color:#bbb;align-self:center;';
       const _badge = _m.where.indexOf('pass') !== -1
         ? '<span style="' + _bs + '">пароль</span>'
         : (_m.where.indexOf('login') !== -1
@@ -4780,7 +4794,7 @@ function _renderSystem(d) {
   function _bar(p) {
     if (p == null) return '';
     var c = _pctColor(p);
-    return '<div class="sys-bar" style="height:4px;border-radius:3px;background:rgba(255,255,255,0.08);margin-top:5px;overflow:hidden;">' +
+    return '<div class="sys-bar" style="height:4px;border-radius:3px;background:var(--overlay);margin-top:5px;overflow:hidden;">' +
       '<div style="height:100%;width:' + Math.min(100, Math.max(0, p)) + '%;background:' + c + ';"></div></div>';
   }
   var _pcts = { 'CPU': sys.cpu_pct, 'RAM': sys.mem_pct, 'Диск': sys.disk_pct };
@@ -5356,20 +5370,20 @@ function loadMap() {
     p.innerHTML =
       '<div style="display:flex;gap:6px;margin-bottom:6px">' +
       '<input id="map-q" placeholder="Адрес или место…" autocomplete="off" ' +
-      'style="flex:1;min-width:0;padding:9px 12px;border-radius:10px;border:1px solid #3a3a3a;background:#1e1e1e;color:#eee;font-size:14px" ' +
+      'style="flex:1;min-width:0;padding:9px 12px;border-radius:10px;border:1px solid var(--border);background:var(--input-bg);color:var(--text);font-size:14px" ' +
       'onkeydown="if(event.key===\'Enter\')mapSearch()" oninput="_mapQInput()">' +
       '<button onclick="mapSearch()" style="padding:9px 14px;border:none;border-radius:10px;background:var(--btn);color:var(--btn-text);cursor:pointer">🔍</button></div>' +
       '<div id="map-res"></div>' +
       '<div id="map-pts" style="font-size:13px;margin:6px 0"></div>' +
       '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
-      '<select id="map-prof" style="flex:1;padding:8px;border-radius:8px;border:1px solid #3a3a3a;background:#1e1e1e;color:#eee">' +
+      '<select id="map-prof" style="flex:1;padding:8px;border-radius:8px;border:1px solid var(--border);background:var(--input-bg);color:var(--text)">' +
       '<option value="driving-car">🚗 Авто</option>' +
       '<option value="foot-walking">🚶 Пешком</option>' +
       '<option value="cycling-regular">🚲 Вело</option></select>' +
       '<button onclick="mapRoute()" style="padding:8px 14px;border:none;border-radius:8px;background:var(--btn);color:var(--btn-text);cursor:pointer">Маршрут</button>' +
       '<button onclick="mapHere()" style="padding:8px 14px;border:none;border-radius:8px;background:var(--btn);color:var(--btn-text);cursor:pointer">📍</button>' +
-      '<button onclick="mapReverse()" style="padding:8px 14px;border-radius:8px;border:1px solid #3a3a3a;background:transparent;color:var(--hint);cursor:pointer">⇔ Развернуть</button>' +
-      '<button onclick="mapClear()" style="padding:8px 14px;border-radius:8px;border:1px solid #3a3a3a;background:transparent;color:var(--hint);cursor:pointer">Сброс</button></div>';
+      '<button onclick="mapReverse()" style="padding:8px 14px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--hint);cursor:pointer">⇔ Развернуть</button>' +
+      '<button onclick="mapClear()" style="padding:8px 14px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--hint);cursor:pointer">Сброс</button></div>';
     p.dataset.built = '1';
   }
   _placesLoad();
@@ -5772,7 +5786,7 @@ window.mapPickRoute = function (i) {
           var rm = Math.round((rt.duration || 0) / 60);
           var on = (j === i);
           return '<button onclick="mapPickRoute(' + j + ')" style="flex:1;min-width:90px;padding:7px;border-radius:8px;border:'
-            + (on ? '2px solid var(--btn)' : '1px solid #3a3a3a') + ';background:'
+            + (on ? '2px solid var(--btn)' : '1px solid var(--border)') + ';background:'
             + (on ? 'rgba(91,140,255,0.15)' : 'transparent') + ';color:var(--text);cursor:pointer;font-size:12px">'
             + '\u0412\u0430\u0440\u0438\u0430\u043d\u0442 ' + (j + 1) + '<br>' + rk + ' \u043a\u043c \u00b7 ' + rm + ' \u043c\u0438\u043d</button>';
         }).join('')
@@ -5839,7 +5853,7 @@ window.mapRoute = async function () {
             var rm = Math.round((rt.duration || 0) / 60);
             var on = (i === _mapActiveRoute);
             return '<button onclick="mapPickRoute(' + i + ')" style="flex:1;min-width:90px;padding:7px;border-radius:8px;border:'
-              + (on ? '2px solid var(--btn)' : '1px solid #3a3a3a') + ';background:'
+              + (on ? '2px solid var(--btn)' : '1px solid var(--border)') + ';background:'
               + (on ? 'rgba(91,140,255,0.15)' : 'transparent') + ';color:var(--text);cursor:pointer;font-size:12px">'
               + '\u0412\u0430\u0440\u0438\u0430\u043d\u0442 ' + (i + 1) + '<br>' + rk + ' \u043a\u043c \u00b7 ' + rm + ' \u043c\u0438\u043d</button>';
           }).join('')
@@ -5853,7 +5867,7 @@ window.mapRoute = async function () {
       + '<button onclick="mapOpenNav(\'ya\')" style="flex:1;min-width:120px;padding:9px;border:none;border-radius:8px;background:var(--btn);color:var(--btn-text);cursor:pointer">\u042f\u043d\u0434\u0435\u043a\u0441.\u041a\u0430\u0440\u0442\u044b</button>'
       + '<button onclick="mapOpenNav(\'gis\')" style="flex:1;min-width:120px;padding:9px;border:none;border-radius:8px;background:var(--btn);color:var(--btn-text);cursor:pointer">Google Maps</button>'
       + '<button onclick="mapNavStart()" style="flex:1;min-width:120px;padding:9px;border:none;border-radius:8px;background:#00a86b;color:#fff;cursor:pointer">\u25b6 \u0412\u0435\u0441\u0442\u0438</button>'
-      + '<button id="map-panel-toggle" onclick="mapTogglePanel()" style="padding:9px 12px;border-radius:8px;border:1px solid #3a3a3a;background:transparent;color:var(--hint);cursor:pointer">\u2303 \u0421\u0432\u0435\u0440\u043d\u0443\u0442\u044c</button>'
+      + '<button id="map-panel-toggle" onclick="mapTogglePanel()" style="padding:9px 12px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--hint);cursor:pointer">\u2303 \u0421\u0432\u0435\u0440\u043d\u0443\u0442\u044c</button>'
       + '</div>';
     // После построения — прокрутить к панели, чтобы варианты и инфо были видны сразу.
     setTimeout(function () {
@@ -7029,7 +7043,7 @@ function _srChips(d) {
     items.filter(function (it) { return it[2] > 0 || it[0] === 'all'; }).map(function (it) {
       var on = (f === it[0]);
       return '<button onclick="setSearchFilter(\'' + it[0] + '\')" style="padding:6px 11px;border-radius:16px;font-size:13px;cursor:pointer;' +
-        'border:1px solid ' + (on ? 'var(--btn)' : '#3a3a3a') + ';' +
+        'border:1px solid ' + (on ? 'var(--btn)' : 'var(--border)') + ';' +
         'background:' + (on ? 'var(--btn)' : 'transparent') + ';' +
         'color:' + (on ? '#fff' : 'var(--text)') + ';">' + it[1] + ' ' + it[2] + '</button>';
     }).join('') + '</div>';
@@ -7125,8 +7139,8 @@ function _renderRemTplBtn() {
   var b = document.createElement('button');
   b.id = 'rem-tpl-btn';
   b.textContent = '\u2b50 \u0418\u0437 \u0448\u0430\u0431\u043b\u043e\u043d\u0430';
-  b.style.cssText = 'margin-bottom:10px;padding:7px 14px;border-radius:8px;border:1px solid #3a3a3a;' +
-    'background:#1e1e1e;color:#eee;font-size:14px;cursor:pointer;';
+  b.style.cssText = 'margin-bottom:10px;padding:7px 14px;border-radius:8px;border:1px solid var(--border);' +
+    'background:var(--input-bg);color:var(--text);font-size:14px;cursor:pointer;';
   b.onclick = function () { if (typeof openRemTemplatePicker === 'function') openRemTemplatePicker(); };
   list.parentNode.insertBefore(b, list);
 }
@@ -7147,7 +7161,7 @@ function _renderEscSettings() {
         '</label>' +
         '<span style="font-size:14px;opacity:0.8;">\u043a\u0430\u0436\u0434\u044b\u0435</span>' +
         '<input type="number" id="esc-min" min="1" max="120" value="10" ' +
-          'style="width:64px;padding:6px 8px;border-radius:8px;border:1px solid rgba(255,255,255,0.15);background:var(--bg);color:var(--text);font-size:14px;text-align:center;">' +
+          'style="width:64px;padding:6px 8px;border-radius:8px;border:1px solid var(--overlay-strong);background:var(--bg);color:var(--text);font-size:14px;text-align:center;">' +
         '<span style="font-size:14px;opacity:0.8;">\u043c\u0438\u043d</span>' +
         '<button onclick="_escSave()" style="margin-left:auto;background:var(--btn);color:var(--btn-text);border:none;border-radius:8px;padding:7px 14px;font-size:14px;cursor:pointer;">\u0421\u043e\u0445\u0440\u0430\u043d\u0438\u0442\u044c</button>' +
       '</div>' +
@@ -7385,15 +7399,15 @@ function _calRender(){
   var startDow = (first.getDay()+6)%7;
   var dim = new Date(_calY, _calM, 0).getDate();
   var h = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">';
-  h += '<button type="button" onclick="_calShiftMonth(-1)" style="background:rgba(255,255,255,0.08);border:none;color:var(--text);border-radius:8px;padding:4px 14px;cursor:pointer;font-size:16px;">\u2039</button>';
+  h += '<button type="button" onclick="_calShiftMonth(-1)" style="background:var(--overlay);border:none;color:var(--text);border-radius:8px;padding:4px 14px;cursor:pointer;font-size:16px;">\u2039</button>';
   h += '<span style="font-size:14px;font-weight:500;">'+_MON_FULL[_calM-1]+' '+_calY+'</span>';
-  h += '<button type="button" onclick="_calShiftMonth(1)" style="background:rgba(255,255,255,0.08);border:none;color:var(--text);border-radius:8px;padding:4px 14px;cursor:pointer;font-size:16px;">\u203a</button>';
+  h += '<button type="button" onclick="_calShiftMonth(1)" style="background:var(--overlay);border:none;color:var(--text);border-radius:8px;padding:4px 14px;cursor:pointer;font-size:16px;">\u203a</button>';
   h += '</div><div style="display:grid;grid-template-columns:repeat(7,1fr);gap:3px;">';
   for(var i=0;i<7;i++){ h += '<div style="text-align:center;font-size:11px;opacity:0.5;padding:2px 0;">'+_DOW_SHORT[i]+'</div>'; }
   for(var s=0;s<startDow;s++){ h += '<div></div>'; }
   for(var d=1;d<=dim;d++){
     var sel = (d===_calD);
-    var bg = sel ? "var(--btn)" : "rgba(255,255,255,0.06)";
+    var bg = sel ? "var(--btn)" : "var(--overlay-soft)";
     var col = sel ? "var(--btn-text)" : "var(--text)";
     h += '<button type="button" onclick="_calPickDay('+d+')" style="background:'+bg+';color:'+col+';border:none;border-radius:8px;padding:8px 0;cursor:pointer;font-size:14px;">'+d+'</button>';
   }
@@ -7584,15 +7598,15 @@ function _cal2Render(){
   var startDow = (first.getDay()+6)%7;
   var dim = new Date(_cal2Y, _cal2M, 0).getDate();
   var h = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">';
-  h += '<button type="button" onclick="_cal2ShiftMonth(-1)" style="background:rgba(255,255,255,0.08);border:none;color:var(--text);border-radius:8px;padding:4px 14px;cursor:pointer;font-size:16px;">\u2039</button>';
+  h += '<button type="button" onclick="_cal2ShiftMonth(-1)" style="background:var(--overlay);border:none;color:var(--text);border-radius:8px;padding:4px 14px;cursor:pointer;font-size:16px;">\u2039</button>';
   h += '<span style="font-size:14px;font-weight:500;">'+_MON_FULL[_cal2M-1]+' '+_cal2Y+'</span>';
-  h += '<button type="button" onclick="_cal2ShiftMonth(1)" style="background:rgba(255,255,255,0.08);border:none;color:var(--text);border-radius:8px;padding:4px 14px;cursor:pointer;font-size:16px;">\u203a</button>';
+  h += '<button type="button" onclick="_cal2ShiftMonth(1)" style="background:var(--overlay);border:none;color:var(--text);border-radius:8px;padding:4px 14px;cursor:pointer;font-size:16px;">\u203a</button>';
   h += '</div><div style="display:grid;grid-template-columns:repeat(7,1fr);gap:3px;">';
   for(var i=0;i<7;i++){ h += '<div style="text-align:center;font-size:11px;opacity:0.5;padding:2px 0;">'+_DOW_SHORT[i]+'</div>'; }
   for(var s=0;s<startDow;s++){ h += '<div></div>'; }
   for(var d=1;d<=dim;d++){
     var sel = (d===_cal2D);
-    var bg = sel ? "var(--btn)" : "rgba(255,255,255,0.06)";
+    var bg = sel ? "var(--btn)" : "var(--overlay-soft)";
     var col = sel ? "var(--btn-text)" : "var(--text)";
     h += '<button type="button" onclick="_cal2PickDay('+d+')" style="background:'+bg+';color:'+col+';border:none;border-radius:8px;padding:8px 0;cursor:pointer;font-size:14px;">'+d+'</button>';
   }
@@ -8176,7 +8190,7 @@ function _tagAcKey(e){
   else if(e.key === "Enter" && _tagAcIdx >= 0){ e.preventDefault(); _tagPick(_tagAcIdx); return; }
   else if(e.key === "Escape"){ _tagAcHide(); return; }
   else return;
-  for(var i=0;i<items.length;i++){ items[i].style.background = (i===_tagAcIdx) ? "rgba(255,255,255,0.1)" : ""; }
+  for(var i=0;i<items.length;i++){ items[i].style.background = (i===_tagAcIdx) ? "var(--overlay)" : ""; }
 }
 function _noteTagFreq() {
   const m = {};
@@ -8476,7 +8490,7 @@ async function openListsManager() {
       const delBtn = isSystem ? '<span style="width:34px;display:inline-block;" title="Системный, нельзя удалить"></span>' :
         `<button class="lm-del icon-btn del" title="Удалить" data-name="${safe}" data-count="${n}">${_icon('trash')}</button>`;
       const sysLabel = isSystem ? ' <span style="font-size:10px;color:var(--hint);">· системный</span>' : '';
-      return `<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,0.08);">
+      return `<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--overlay);">
         <div style="flex:1;">
           <div>${safeLabel}${sysLabel}</div>
           <div style="font-size:11px;color:var(--hint);">${n} задач</div>
@@ -8522,7 +8536,7 @@ async function deleteList(name, count) {
   // Непустой — показываем выбор в lm-content
   const lm = document.getElementById('lm-content');
   const safe = escHtml(name);
-  const btnStyle = 'width:100%;text-align:left;background:rgba(255,255,255,0.06);color:var(--text);border:none;padding:12px;border-radius:8px;cursor:pointer;font-size:14px;';
+  const btnStyle = 'width:100%;text-align:left;background:var(--overlay-soft);color:var(--text);border:none;padding:12px;border-radius:8px;cursor:pointer;font-size:14px;';
   lm.innerHTML = `
     <div style="padding:14px;background:rgba(255,107,107,0.08);border-radius:8px;">
       <div style="margin-bottom:12px;">Список "<b>${safe}</b>" содержит <b>${count}</b> задач. Что сделать?</div>
@@ -9524,12 +9538,12 @@ function convertRecord(fromType, id) {
   modal.id = 'conv-modal';
   modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:1000;display:flex;align-items:center;justify-content:center;';
   modal.innerHTML = `
-    <div style="background:var(--bg,#1e1e1e);border-radius:14px;padding:20px;width:84%;max-width:360px;">
+    <div style="background:var(--bg,var(--input-bg));border-radius:14px;padding:20px;width:84%;max-width:360px;">
       <div style="font-size:17px;margin-bottom:12px;">Перенести в:</div>
       ${btns}
       <button onclick="closeConvModal()"
         style="display:block;width:100%;margin-top:10px;padding:10px;border:none;border-radius:8px;
-               background:rgba(255,255,255,0.08);color:var(--text);font-size:15px;cursor:pointer;">Отмена</button>
+               background:var(--overlay);color:var(--text);font-size:15px;cursor:pointer;">Отмена</button>
     </div>`;
   modal.onclick = function(e){ if (e.target === modal) closeConvModal(); };
   document.body.appendChild(modal);
@@ -9687,7 +9701,7 @@ function openRecurringModal() {
     <label for="rec-text">Текст</label>
     <textarea id="rec-text" rows="4" placeholder="Что напомнить?"></textarea>
     ${recurringFieldsHTML('rec')}
-    <button type="button" onclick="closeRecurringModalToOnce()" style="margin-top:8px;background:rgba(255,255,255,0.08);color:var(--text);border:none;padding:8px 12px;border-radius:8px;cursor:pointer;font-size:14px;">⏰ Сделать разовым…</button>
+    <button type="button" onclick="closeRecurringModalToOnce()" style="margin-top:8px;background:var(--overlay);color:var(--text);border:none;padding:8px 12px;border-radius:8px;cursor:pointer;font-size:14px;">⏰ Сделать разовым…</button>
     <div style="display:flex; gap:8px; margin-top:12px; justify-content:flex-end">
       <button onclick="closeRecurringModal()">Отмена</button>
       <button class="btn-primary" onclick="saveRecurring()">Создать</button>
@@ -9730,7 +9744,7 @@ function _showDatetimePicker(fromType, id) {
     </div>
     <div id="conv-once">
       <input type="datetime-local" id="conv-dt" value="${def}"
-        style="width:100%;padding:12px;border-radius:8px;border:1px solid rgba(255,255,255,0.15);
+        style="width:100%;padding:12px;border-radius:8px;border:1px solid var(--overlay-strong);
                background:var(--card,#2a2a2a);color:var(--text);font-size:16px;margin-bottom:12px;">
     </div>
     <div id="conv-rec" style="display:none;margin-bottom:12px;">
@@ -9741,7 +9755,7 @@ function _showDatetimePicker(fromType, id) {
              background:var(--btn,#5b8cff);color:var(--btn-text,#fff);font-size:16px;cursor:pointer;">Создать напоминание</button>
     <button onclick="closeConvModal()"
       style="display:block;width:100%;margin-top:8px;padding:10px;border:none;border-radius:8px;
-             background:rgba(255,255,255,0.08);color:var(--text);font-size:15px;cursor:pointer;">Отмена</button>`;
+             background:var(--overlay);color:var(--text);font-size:15px;cursor:pointer;">Отмена</button>`;
 }
 function onConvModeChange() {
   const mode = document.querySelector('input[name="conv-mode"]:checked').value;
