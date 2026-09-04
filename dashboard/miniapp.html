@@ -103,7 +103,7 @@ body {
 .note-chip.active { background: rgba(98,163,255,0.28); border-color: var(--link); font-weight:500; }
 .note-chip .cnt { font-size:11px; opacity:0.65; }
 #tags-toggle, #tpl-btn { margin-top:10px; padding:7px 14px; border-radius:8px; border:1px solid var(--border); background:var(--input-bg); color:var(--text); font-size:14px; cursor:pointer; display:inline-flex; align-items:center; gap:6px; }
-#tags-toggle:hover, #tpl-btn:hover { background:#2a2a2a; }
+#tags-toggle:hover, #tpl-btn:hover { background:var(--overlay); }
 #notes-filter { margin-bottom: 12px; }
 #notes-filter select { padding:7px 10px; border-radius:8px; border:1px solid var(--border);
   background:var(--input-bg); color:var(--text); font-size:14px; }
@@ -243,7 +243,7 @@ body {
 .vault-body { font-family: monospace; font-size: 13px; word-break: break-all;
   background: rgba(0,0,0,0.25); padding: 8px 10px; border-radius: 7px; margin-top: 8px; }
 .vault-warn { font-size: 12px; opacity: 0.5; padding: 10px 2px; line-height: 1.45; }
-.pos-sec { margin-top: 20px; border-top: 1px solid #2a2a2a; padding-top: 16px; }
+.pos-sec { margin-top: 20px; border-top: 1px solid var(--sep); padding-top: 16px; }
 .pos-hd { font-size: 15px; font-weight: 500; margin-bottom: 10px; color: var(--text); }
 .qa-content { background: var(--secondary); border-radius: 12px; padding: 14px 16px; margin-top: 4px; }
 .qa-content h4 { color: var(--link); font-size: 15px; margin: 14px 0 6px; }
@@ -251,12 +251,12 @@ body {
 .qa-content ul { margin: 6px 0; padding-left: 20px; }
 .qa-content li { font-size: 14px; line-height: 1.5; margin: 3px 0; }
 .qa-content p { font-size: 14px; line-height: 1.5; margin: 8px 0; }
-.qa-content b { color: #fff; }
+.qa-content b { color: var(--text); }
 .qa-content code { background: var(--overlay); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
 .qa-more { width: 100%; margin-top: 12px; padding: 10px; border-radius: 8px; border: 1px solid var(--link);
   background: rgba(98,163,255,0.12); color: var(--link); font-size: 14px; cursor: pointer; }
 .qa-more:hover, .qa-more:active { background: rgba(98,163,255,0.22); }
-.qa-notes-sec { margin-top: 24px; border-top: 1px solid #2a2a2a; padding-top: 16px; }
+.qa-notes-sec { margin-top: 24px; border-top: 1px solid var(--sep); padding-top: 16px; }
 .qa-tool { background: var(--secondary); border-radius: 10px; padding: 12px; margin-bottom: 8px; }
 .qa-tool-hd { font-size: 14px; font-weight: 600; color: var(--text); margin-bottom: 3px; }
 .qa-tool-desc { font-size: 11px; color: var(--hint); margin-bottom: 8px; }
@@ -355,7 +355,7 @@ body {
 .sys-ts { font-size: 12px; opacity: 0.5; text-align: center; padding: 8px 0 20px; }
 .sys-ts a { color: var(--btn); }
 #undo-bar { position: fixed; left: 12px; right: 12px; bottom: -80px; z-index: 900;
-  background: #2c2c2e; color: #fff; border-radius: 12px; padding: 12px 16px;
+  background: var(--secondary); color: #fff; border-radius: 12px; padding: 12px 16px;
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   box-shadow: 0 4px 20px rgba(0,0,0,0.4); transition: bottom 0.28s ease; font-size: 14px; }
 #undo-bar.show { bottom: 16px; }
@@ -402,7 +402,7 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
 .attach-add-btn { padding: 5px 12px; border-radius: 8px; border: 1px solid var(--btn); background: transparent; color: var(--btn); font-size: 13px; cursor: pointer; }
 .attach-add-btn.rec-active { border-color: #e74c3c; color: #e74c3c; animation: recPulse 1.2s infinite; }
 @keyframes recPulse { 0%,100% { opacity: 1; } 50% { opacity: 0.55; } }
-.attach-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid #2a2a2a; }
+.attach-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--overlay-strong); }
 .attach-thumb { width: 36px; height: 36px; object-fit: cover; border-radius: 6px; }
 .attach-ic { font-size: 24px; width: 36px; text-align: center; }
 .attach-name { flex: 1; font-size: 13px; color: var(--link); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -9745,7 +9745,7 @@ function _showDatetimePicker(fromType, id) {
     <div id="conv-once">
       <input type="datetime-local" id="conv-dt" value="${def}"
         style="width:100%;padding:12px;border-radius:8px;border:1px solid var(--overlay-strong);
-               background:var(--card,#2a2a2a);color:var(--text);font-size:16px;margin-bottom:12px;">
+               background:var(--card,var(--overlay-strong));color:var(--text);font-size:16px;margin-bottom:12px;">
     </div>
     <div id="conv-rec" style="display:none;margin-bottom:12px;">
       ${recurringFieldsHTML('convrec')}
