@@ -625,12 +625,17 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
 </div>
 <div id="time-calc-box" style="display:none;padding:14px 12px;margin-bottom:8px;border:1px solid var(--overlay-strong);border-radius:12px;">
   <div style="font-size:14px;margin-bottom:8px;">🕑 Калькулятор времени</div>
+  <div style="display:flex;gap:6px;margin-bottom:10px;">
+    <button id="tc-mode-add" type="button" onclick="_tcSetMode('add')" class="sys-btn" style="flex:1;padding:6px;background:var(--btn);color:var(--btn-text);">➕ Интервал</button>
+    <button id="tc-mode-until" type="button" onclick="_tcSetMode('until')" class="sys-btn" style="flex:1;padding:6px;">⏳ До даты</button>
+  </div>
   <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
     <span style="font-size:13px;opacity:0.7;">Исходное:</span>
     <input id="tc-base" type="datetime-local" step="1" style="width:auto;">
     <button class="sys-btn" onclick="_tcNow()" style="padding:5px 10px;">Сейчас</button>
   </div>
   <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+    <div id="tc-interval-fields" style="display:contents;">
     <div style="display:flex;flex-direction:column;align-items:center;gap:2px;"><span style="font-size:11px;opacity:0.6;">год</span><input id="tc-years" type="number" value="0" style="width:56px;text-align:center;padding:5px;border-radius:7px;border:1px solid var(--border);background:var(--bg);color:var(--text);"></div>
     <div style="display:flex;flex-direction:column;align-items:center;gap:2px;"><span style="font-size:11px;opacity:0.6;">мес</span><input id="tc-months" type="number" value="0" style="width:56px;text-align:center;padding:5px;border-radius:7px;border:1px solid var(--border);background:var(--bg);color:var(--text);"></div>
     <div style="display:flex;flex-direction:column;align-items:center;gap:2px;"><span style="font-size:11px;opacity:0.6;">нед</span><input id="tc-weeks" type="number" value="0" style="width:56px;text-align:center;padding:5px;border-radius:7px;border:1px solid var(--border);background:var(--bg);color:var(--text);"></div>
@@ -638,6 +643,7 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
     <div style="display:flex;flex-direction:column;align-items:center;gap:2px;"><span style="font-size:11px;opacity:0.6;">час</span><input id="tc-hours" type="number" value="0" style="width:56px;text-align:center;padding:5px;border-radius:7px;border:1px solid var(--border);background:var(--bg);color:var(--text);"></div>
     <div style="display:flex;flex-direction:column;align-items:center;gap:2px;"><span style="font-size:11px;opacity:0.6;">мин</span><input id="tc-minutes" type="number" value="0" style="width:56px;text-align:center;padding:5px;border-radius:7px;border:1px solid var(--border);background:var(--bg);color:var(--text);"></div>
     <div style="display:flex;flex-direction:column;align-items:center;gap:2px;"><span style="font-size:11px;opacity:0.6;">сек</span><input id="tc-seconds" type="number" value="0" style="width:56px;text-align:center;padding:5px;border-radius:7px;border:1px solid var(--border);background:var(--bg);color:var(--text);"></div>
+    </div>
   </div>
   <div style="font-size:11px;opacity:0.55;margin-bottom:8px;">Отрицательные — вычитание</div>
   <button class="btn-primary" onclick="_tcCalc()" style="width:100%;padding:9px;">Вычислить</button>
@@ -6148,6 +6154,7 @@ function _tcNow() {
 }
 window._tcNow = _tcNow;
 function _tcCalc() {
+  if (window._tcMode === "until") { _tcCountdown(); return; }
   var base = document.getElementById("tc-base").value;
   if (!base) { _tcNow(); base = document.getElementById("tc-base").value; }
   var d = new Date(base);
@@ -6165,6 +6172,52 @@ function _tcCalc() {
   document.getElementById("tc-result").textContent = out;
 }
 window._tcCalc = _tcCalc;
+window._tcSetMode = _tcSetMode;
+function _tcSetMode(m){
+  window._tcMode = m;
+  var fields = document.getElementById("tc-interval-fields");
+  var bAdd = document.getElementById("tc-mode-add");
+  var bUntil = document.getElementById("tc-mode-until");
+  var on = "var(--btn)", onT = "var(--btn-text)", off = "var(--overlay)", offT = "var(--text)";
+  if (m === "until") {
+    if (fields) fields.style.display = "none";
+    if (bAdd){ bAdd.style.background=off; bAdd.style.color=offT; }
+    if (bUntil){ bUntil.style.background=on; bUntil.style.color=onT; }
+  } else {
+    if (fields) fields.style.display = "contents";
+    if (bAdd){ bAdd.style.background=on; bAdd.style.color=onT; }
+    if (bUntil){ bUntil.style.background=off; bUntil.style.color=offT; }
+  }
+  document.getElementById("tc-result").textContent = "";
+}
+function _tcCountdown(){
+  var base = document.getElementById("tc-base").value;
+  if (!base){ document.getElementById("tc-result").textContent = "—"; return; }
+  var target = new Date(base);
+  if (isNaN(target.getTime())){ document.getElementById("tc-result").textContent = "—"; return; }
+  var now = new Date();
+  var past = target < now;
+  var a = past ? target : now, b = past ? now : target;
+  // Разложение разницы на годы/месяцы/дни/часы/минуты по календарю.
+  var yy = b.getFullYear()-a.getFullYear();
+  var mm = b.getMonth()-a.getMonth();
+  var dd = b.getDate()-a.getDate();
+  var hh = b.getHours()-a.getHours();
+  var mi = b.getMinutes()-a.getMinutes();
+  if (mi<0){ mi+=60; hh--; }
+  if (hh<0){ hh+=24; dd--; }
+  if (dd<0){ var pm=new Date(b.getFullYear(), b.getMonth(), 0).getDate(); dd+=pm; mm--; }
+  if (mm<0){ mm+=12; yy--; }
+  var parts=[];
+  if (yy>0) parts.push(yy+" г");
+  if (mm>0) parts.push(mm+" мес");
+  if (dd>0) parts.push(dd+" дн");
+  if (hh>0) parts.push(hh+" ч");
+  if (mi>0) parts.push(mi+" мин");
+  if (!parts.length) parts.push("меньше минуты");
+  var txt = (past ? "Прошло: " : "Осталось: ") + parts.join(" ");
+  document.getElementById("tc-result").textContent = txt;
+}
 function showTab(tab, focusId) {
   _clearCardFocus();
   try { window.dispatchEvent(new Event('scroll')); } catch (e) {}
