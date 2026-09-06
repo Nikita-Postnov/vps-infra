@@ -2424,7 +2424,7 @@ async def api_counts(request: Request = None):
     except Exception:
         pass
     try:
-        _, u = _read_checks()
+        _, u = _read_checks(_uid)
         res["checks"] = sum(1 for v in u.values() if isinstance(v, list))
     except Exception:
         pass
@@ -2856,7 +2856,8 @@ _CHECKS_PATH = "/root/telegram_bot/Data/checklists.json"
 _CHECKS_UID = "507121583"
 
 
-def _read_checks():
+def _read_checks(uid=None):
+    _key = str(uid) if uid is not None else _CHECKS_UID
     try:
         with open(_CHECKS_PATH, "r", encoding="utf-8") as f:
             d = _mjson.load(f)
@@ -2864,14 +2865,15 @@ def _read_checks():
         d = {}
     if not isinstance(d, dict):
         d = {}
-    u = d.get(_CHECKS_UID)
+    u = d.get(_key)
     if not isinstance(u, dict):
         u = {}
     return d, u
 
 
-def _write_checks(d, u):
-    d[_CHECKS_UID] = u
+def _write_checks(d, u, uid=None):
+    _key = str(uid) if uid is not None else _CHECKS_UID
+    d[_key] = u
     _write_json(_CHECKS_PATH, d)
 
 
@@ -2991,8 +2993,9 @@ def _chk_sync_parent(it):
 
 
 @app.get("/api/checks")
-async def api_checks():
-    _, u = _read_checks()
+async def api_checks(request: Request = None):
+    _uid = getattr(request.state, "uid", _CHECKS_UID) if request is not None else _CHECKS_UID
+    _, u = _read_checks(_uid)
     _chk_tpls = _tpl_ids("check")
     result = []
     for name, items in u.items():
@@ -3042,7 +3045,7 @@ async def api_search(q: str = "", request: Request = None):
                         "list": lname,
                     })
     try:
-        _, u = _read_checks()
+        _, u = _read_checks(_uid)
         for name, items in u.items():
             if not isinstance(items, list):
                 continue
@@ -3082,14 +3085,15 @@ async def api_search(q: str = "", request: Request = None):
 
 
 @app.post("/api/checks/copy")
-async def api_checks_copy(body: dict):
+async def api_checks_copy(body: dict, request: Request = None):
+    _uid = getattr(request.state, "uid", _CHECKS_UID) if request is not None else _CHECKS_UID
     """Глубокая копия чек-листа: сохраняет подпункты (s), все отметки сбрасывает.
     Раньше копирование собиралось во фронте через /add и теряло подпункты."""
     src = (body.get("from") or "").strip()
     dst = (body.get("to") or "").strip()
     if not src or not dst:
         return {"ok": False, "error": "empty"}
-    d, u = _read_checks()
+    d, u = _read_checks(_uid)
     items = u.get(src)
     if not isinstance(items, list):
         return {"ok": False, "error": "not found"}
@@ -3106,30 +3110,32 @@ async def api_checks_copy(body: dict):
                        for sb in subs if isinstance(sb, dict)]
         new_items.append(ni)
     u[dst] = new_items
-    _write_checks(d, u)
+    _write_checks(d, u, _uid)
     return {"ok": True, "count": len(new_items)}
 
 
 @app.post("/api/checks/create")
-async def api_checks_create(body: dict):
+async def api_checks_create(body: dict, request: Request = None):
+    _uid = getattr(request.state, "uid", _CHECKS_UID) if request is not None else _CHECKS_UID
     name = (body.get("name") or "").strip()
     if not name:
         return {"ok": False, "error": "empty name"}
-    d, u = _read_checks()
+    d, u = _read_checks(_uid)
     if name not in u:
         u[name] = []
-    _write_checks(d, u)
+    _write_checks(d, u, _uid)
     return {"ok": True}
 
 
 @app.post("/api/checks/remind")
-async def api_checks_remind(body: dict):
+async def api_checks_remind(body: dict, request: Request = None):
+    _uid = getattr(request.state, "uid", _CHECKS_UID) if request is not None else _CHECKS_UID
     """Создать напоминание-чек-лист (cl_ref) из Mini App."""
     name = (body.get("name") or "").strip()
     dt_str = (body.get("datetime") or "").strip()
     if not name or not dt_str:
         return {"ok": False, "error": "empty"}
-    _, u = _read_checks()
+    _, u = _read_checks(_uid)
     if name not in u:
         return {"ok": False, "error": "checklist not found"}
     now_ts = int(time.time())
@@ -3210,14 +3216,15 @@ async def api_checks_remind(body: dict):
 
 
 @app.post("/api/checks/sub_add")
-async def api_checks_sub_add(body: dict):
+async def api_checks_sub_add(body: dict, request: Request = None):
+    _uid = getattr(request.state, "uid", _CHECKS_UID) if request is not None else _CHECKS_UID
     """Добавить подпункт к пункту чек-листа."""
     name = (body.get("name") or "").strip()
     idx = body.get("idx")
     text = (body.get("text") or "").strip()
     if not name or not text:
         return {"ok": False, "error": "empty"}
-    d, u = _read_checks()
+    d, u = _read_checks(_uid)
     items = u.get(name)
     if isinstance(items, list) and isinstance(idx, int) and 0 <= idx < len(items):
         it = items[idx]
@@ -3227,18 +3234,19 @@ async def api_checks_sub_add(body: dict):
             it["s"] = subs
         subs.append({"t": text, "d": False})
         _chk_sync_parent(it)
-        _write_checks(d, u)
+        _write_checks(d, u, _uid)
         return {"ok": True}
     return {"ok": False, "error": "not found"}
 
 
 @app.post("/api/checks/sub_toggle")
-async def api_checks_sub_toggle(body: dict):
+async def api_checks_sub_toggle(body: dict, request: Request = None):
+    _uid = getattr(request.state, "uid", _CHECKS_UID) if request is not None else _CHECKS_UID
     """Переключить подпункт; родитель пересчитывается автоматически."""
     name = (body.get("name") or "").strip()
     idx = body.get("idx")
     sidx = body.get("sidx")
-    d, u = _read_checks()
+    d, u = _read_checks(_uid)
     items = u.get(name)
     if isinstance(items, list) and isinstance(idx, int) and 0 <= idx < len(items):
         it = items[idx]
@@ -3246,13 +3254,14 @@ async def api_checks_sub_toggle(body: dict):
         if isinstance(subs, list) and isinstance(sidx, int) and 0 <= sidx < len(subs):
             subs[sidx]["d"] = not subs[sidx].get("d", False)
             _chk_sync_parent(it)
-            _write_checks(d, u)
+            _write_checks(d, u, _uid)
             return {"ok": True}
     return {"ok": False, "error": "not found"}
 
 
 @app.post("/api/checks/sub_edit")
-async def api_checks_sub_edit(body: dict):
+async def api_checks_sub_edit(body: dict, request: Request = None):
+    _uid = getattr(request.state, "uid", _CHECKS_UID) if request is not None else _CHECKS_UID
     """Изменить текст подпункта."""
     name = (body.get("name") or "").strip()
     idx = body.get("idx")
@@ -3260,25 +3269,26 @@ async def api_checks_sub_edit(body: dict):
     text = (body.get("text") or "").strip()
     if not text:
         return {"ok": False, "error": "empty text"}
-    d, u = _read_checks()
+    d, u = _read_checks(_uid)
     items = u.get(name)
     if isinstance(items, list) and isinstance(idx, int) and 0 <= idx < len(items):
         it = items[idx]
         subs = it.get("s")
         if isinstance(subs, list) and isinstance(sidx, int) and 0 <= sidx < len(subs):
             subs[sidx]["t"] = text
-            _write_checks(d, u)
+            _write_checks(d, u, _uid)
             return {"ok": True}
     return {"ok": False, "error": "not found"}
 
 
 @app.post("/api/checks/sub_delete")
-async def api_checks_sub_delete(body: dict):
+async def api_checks_sub_delete(body: dict, request: Request = None):
+    _uid = getattr(request.state, "uid", _CHECKS_UID) if request is not None else _CHECKS_UID
     """Удалить подпункт."""
     name = (body.get("name") or "").strip()
     idx = body.get("idx")
     sidx = body.get("sidx")
-    d, u = _read_checks()
+    d, u = _read_checks(_uid)
     items = u.get(name)
     if isinstance(items, list) and isinstance(idx, int) and 0 <= idx < len(items):
         it = items[idx]
@@ -3289,18 +3299,19 @@ async def api_checks_sub_delete(body: dict):
                 it.pop("s", None)
             else:
                 _chk_sync_parent(it)
-            _write_checks(d, u)
+            _write_checks(d, u, _uid)
             return {"ok": True}
     return {"ok": False, "error": "not found"}
 
 
 @app.post("/api/checks/add")
-async def api_checks_add(body: dict):
+async def api_checks_add(body: dict, request: Request = None):
+    _uid = getattr(request.state, "uid", _CHECKS_UID) if request is not None else _CHECKS_UID
     name = (body.get("name") or "").strip()
     text = (body.get("text") or "").strip()
     if not name or not text:
         return {"ok": False, "error": "empty"}
-    d, u = _read_checks()
+    d, u = _read_checks(_uid)
     # Синтаксис «Отжимания: 15, 15, 15» → пункт с подпунктами.
     subs = []
     if ":" in text:
@@ -3314,18 +3325,19 @@ async def api_checks_add(body: dict):
     if subs:
         item["s"] = subs
     u.setdefault(name, []).append(item)
-    _write_checks(d, u)
+    _write_checks(d, u, _uid)
     return {"ok": True}
 
 
 @app.post("/api/checks/rename")
-async def api_checks_rename(body: dict):
+async def api_checks_rename(body: dict, request: Request = None):
+    _uid = getattr(request.state, "uid", _CHECKS_UID) if request is not None else _CHECKS_UID
     """Переименовать чек-лист + обновить cl_ref в напоминаниях."""
     old = (body.get("old") or "").strip()
     new = (body.get("new") or "").strip()
     if not old or not new:
         return {"ok": False, "error": "empty"}
-    d, u = _read_checks()
+    d, u = _read_checks(_uid)
     if old not in u:
         return {"ok": False, "error": "not found"}
     if new in u and new != old:
@@ -3333,7 +3345,7 @@ async def api_checks_rename(body: dict):
     new_u = {}
     for k, v in u.items():
         new_u[new if k == old else k] = v
-    _write_checks(d, new_u)
+    _write_checks(d, new_u, _uid)
     try:
         conn = sqlite3.connect(DB_PATH)
         rows = conn.execute("SELECT id, checklist FROM reminders WHERE checklist LIKE '%cl_ref%'").fetchall()
@@ -3354,30 +3366,32 @@ async def api_checks_rename(body: dict):
 
 
 @app.post("/api/checks/edit")
-async def api_checks_edit(body: dict):
+async def api_checks_edit(body: dict, request: Request = None):
+    _uid = getattr(request.state, "uid", _CHECKS_UID) if request is not None else _CHECKS_UID
     """Изменить текст пункта чек-листа."""
     name = (body.get("name") or "").strip()
     idx = body.get("idx")
     text = (body.get("text") or "").strip()
     if not name or not text:
         return {"ok": False, "error": "empty"}
-    d, u = _read_checks()
+    d, u = _read_checks(_uid)
     items = u.get(name)
     if isinstance(items, list) and isinstance(idx, int) and 0 <= idx < len(items):
         items[idx]["t"] = text
-        _write_checks(d, u)
+        _write_checks(d, u, _uid)
         return {"ok": True}
     return {"ok": False, "error": "not found"}
 
 
 @app.post("/api/checks/reset")
-async def api_checks_reset(body: dict):
+async def api_checks_reset(body: dict, request: Request = None):
+    _uid = getattr(request.state, "uid", _CHECKS_UID) if request is not None else _CHECKS_UID
     """Снять или проставить отметки у всех пунктов и подпунктов листа."""
     name = (body.get("name") or "").strip()
     done = bool(body.get("done"))
     if not name:
         return {"ok": False, "error": "empty name"}
-    d, u = _read_checks()
+    d, u = _read_checks(_uid)
     items = u.get(name)
     if not isinstance(items, list):
         return {"ok": False, "error": "not found"}
@@ -3390,15 +3404,16 @@ async def api_checks_reset(body: dict):
             for sb in subs:
                 if isinstance(sb, dict):
                     sb["d"] = done
-    _write_checks(d, u)
+    _write_checks(d, u, _uid)
     return {"ok": True}
 
 
 @app.post("/api/checks/toggle")
-async def api_checks_toggle(body: dict):
+async def api_checks_toggle(body: dict, request: Request = None):
+    _uid = getattr(request.state, "uid", _CHECKS_UID) if request is not None else _CHECKS_UID
     name = (body.get("name") or "").strip()
     idx = body.get("idx")
-    d, u = _read_checks()
+    d, u = _read_checks(_uid)
     items = u.get(name)
     if isinstance(items, list) and isinstance(idx, int) and 0 <= idx < len(items):
         _it = items[idx]
@@ -3409,30 +3424,32 @@ async def api_checks_toggle(body: dict):
             for _sb in _subs:
                 if isinstance(_sb, dict):
                     _sb["d"] = _new
-        _write_checks(d, u)
+        _write_checks(d, u, _uid)
         return {"ok": True}
     return {"ok": False, "error": "not found"}
 
 
 @app.post("/api/checks/delete")
-async def api_checks_delete(body: dict):
+async def api_checks_delete(body: dict, request: Request = None):
+    _uid = getattr(request.state, "uid", _CHECKS_UID) if request is not None else _CHECKS_UID
     name = (body.get("name") or "").strip()
     idx = body.get("idx")
-    d, u = _read_checks()
+    d, u = _read_checks(_uid)
     items = u.get(name)
     if isinstance(items, list) and isinstance(idx, int) and 0 <= idx < len(items):
         items.pop(idx)
-        _write_checks(d, u)
+        _write_checks(d, u, _uid)
         return {"ok": True}
     return {"ok": False, "error": "not found"}
 
 
 @app.delete("/api/checks")
-async def api_checks_drop(name: str):
-    d, u = _read_checks()
+async def api_checks_drop(name: str, request: Request = None):
+    _uid = getattr(request.state, "uid", _CHECKS_UID) if request is not None else _CHECKS_UID
+    d, u = _read_checks(_uid)
     if name in u:
         del u[name]
-        _write_checks(d, u)
+        _write_checks(d, u, _uid)
     return {"ok": True}
 
 
