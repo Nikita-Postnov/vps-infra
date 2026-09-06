@@ -627,7 +627,7 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
   <div style="font-size:14px;margin-bottom:8px;">🕑 Калькулятор времени</div>
   <div style="display:flex;gap:6px;margin-bottom:10px;">
     <button id="tc-mode-add" type="button" onclick="_tcSetMode('add')" class="sys-btn" style="flex:1;padding:6px;background:var(--btn);color:var(--btn-text);">➕ Интервал</button>
-    <button id="tc-mode-until" type="button" onclick="_tcSetMode('until')" class="sys-btn" style="flex:1;padding:6px;">⏳ До даты</button>
+    <button id="tc-mode-until" type="button" onclick="_tcSetMode('until')" class="sys-btn" style="flex:1;padding:6px;">⏳ Прошло/осталось</button>
   </div>
   <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
     <span style="font-size:13px;opacity:0.7;">Исходное:</span>
@@ -645,7 +645,7 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
     <div style="display:flex;flex-direction:column;align-items:center;gap:2px;"><span style="font-size:11px;opacity:0.6;">сек</span><input id="tc-seconds" type="number" value="0" style="width:56px;text-align:center;padding:5px;border-radius:7px;border:1px solid var(--border);background:var(--bg);color:var(--text);"></div>
     </div>
   </div>
-  <div style="font-size:11px;opacity:0.55;margin-bottom:8px;">Отрицательные — вычитание</div>
+  <div id="tc-neg-hint" style="font-size:11px;opacity:0.55;margin-bottom:8px;">Отрицательные — вычитание</div>
   <button class="btn-primary" onclick="_tcCalc()" style="width:100%;padding:9px;">Вычислить</button>
   <div id="tc-result" style="font-size:15px;margin-top:10px;text-align:center;min-height:20px;font-weight:600;color:var(--link);"></div>
 </div>
@@ -6179,12 +6179,15 @@ function _tcSetMode(m){
   var bAdd = document.getElementById("tc-mode-add");
   var bUntil = document.getElementById("tc-mode-until");
   var on = "var(--btn)", onT = "var(--btn-text)", off = "var(--overlay)", offT = "var(--text)";
+  var hint = document.getElementById("tc-neg-hint");
   if (m === "until") {
     if (fields) fields.style.display = "none";
+    if (hint) hint.style.display = "none";
     if (bAdd){ bAdd.style.background=off; bAdd.style.color=offT; }
     if (bUntil){ bUntil.style.background=on; bUntil.style.color=onT; }
   } else {
     if (fields) fields.style.display = "contents";
+    if (hint) hint.style.display = "";
     if (bAdd){ bAdd.style.background=on; bAdd.style.color=onT; }
     if (bUntil){ bUntil.style.background=off; bUntil.style.color=offT; }
   }
