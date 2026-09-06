@@ -4397,10 +4397,23 @@ def _user_chat_or_owner(uid):
     return ADMIN_CHAT_ID_FOR_REMINDERS
 
 
+def _user_chat_thread(uid):
+    """Согласованная пара (chat_id, thread_id) для доставки напоминаний.
+    Owner -> групповой топик «Напоминания» (837). Остальные -> их личка
+    (thread None; bot_poller обнулит thread при chat_id>=0)."""
+    try:
+        if int(uid) == ADMIN_USER_ID_FOR_REMINDERS:
+            return ADMIN_CHAT_ID_FOR_REMINDERS, ADMIN_THREAD_ID_FOR_REMINDERS
+    except Exception:
+        pass
+    return _user_chat_or_owner(uid), None
+
+
 @app.post("/api/reminders")
 async def api_reminders_create(body: _RemCreateBody, request: Request = None):
     """Create a one-off reminder."""
     _uid = getattr(request.state, "uid", ADMIN_USER_ID_FOR_REMINDERS) if request is not None else ADMIN_USER_ID_FOR_REMINDERS
+    _rem_chat, _rem_thread = _user_chat_thread(_uid)
     text = (body.text or "").strip()
     if not text:
         return {"ok": False, "error": "empty text"}
@@ -4421,9 +4434,9 @@ async def api_reminders_create(body: _RemCreateBody, request: Request = None):
             "enabled, created_at_utc_ts, source"
             ") VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, 'tg')",
             (
-                _user_chat_or_owner(_uid),
+                _rem_chat,
                 _uid,
-                ADMIN_THREAD_ID_FOR_REMINDERS,
+                _rem_thread,
                 text,
                 body.kind or "once",
                 next_ts,
