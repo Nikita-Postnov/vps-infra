@@ -8636,7 +8636,7 @@ async function loadTodos() {
     todos.sort(function (a, b) {
       return window._todosSortDir === 'asc' ? (a.id - b.id) : (b.id - a.id);
     });
-    el.innerHTML = toolbar + todos.map(t => {
+    const _renderTodoCard = t => {
       const text = t.text || '';
       const isDone = !!t.done;
       const pr = t.priority ? 'priority-' + t.priority : '';
@@ -8659,7 +8659,24 @@ async function loadTodos() {
           </div>
         </div>
       </div>`;
-    }).join('');
+    };
+    // Группировка по спискам: default первым, остальные по порядку появления.
+    const _groups = {};
+    const _order = [];
+    todos.forEach(t => {
+      const lst = t.list || 'default';
+      if (!(lst in _groups)) { _groups[lst] = []; _order.push(lst); }
+      _groups[lst].push(t);
+    });
+    _order.sort((a, b) => (a === 'default' ? -1 : b === 'default' ? 1 : 0));
+    let _body = '';
+    _order.forEach(lst => {
+      const items = _groups[lst];
+      if (!items.length) return;
+      _body += `<div class="todo-group-hd" style="font-size:13px;font-weight:600;opacity:0.7;margin:14px 0 6px;padding-left:2px;">${escHtml(listLabel(lst))} · ${items.length}</div>`;
+      _body += items.map(_renderTodoCard).join('');
+    });
+    el.innerHTML = toolbar + _body;
   } catch (e) {
     el.innerHTML = '<div class="empty">Ошибка загрузки</div>';
   }
