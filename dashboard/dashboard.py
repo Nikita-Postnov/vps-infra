@@ -943,7 +943,7 @@ def _qa_groq(topic: str, detail: bool, mode: str = "qa") -> str:
         with httpx.Client(proxy=proxy, timeout=45) as c:
             r = c.post("https://api.groq.com/openai/v1/chat/completions",
                 headers={"Authorization": f"Bearer {key}"},
-                json={"model": "llama-3.3-70b-versatile",
+                json={"model": "openai/gpt-oss-120b",
                       "messages": [{"role": "system", "content": sys_p},
                                    {"role": "user", "content": topic}],
                       "max_tokens": max_t, "temperature": 0.4})
@@ -1034,7 +1034,7 @@ async def _gpt_stream_gen(messages: list, model: str = ""):
              "Отвечай ясно и по делу на русском. "
              "Можешь использовать Markdown.")
     full = [{"role": "system", "content": sys_p}] + messages
-    use = model or "llama-3.3-70b-versatile"
+    use = model or "openai/gpt-oss-120b"
     got = False
     try:
         async with httpx.AsyncClient(proxy=_groq_proxy_url(), timeout=90) as c:
@@ -1097,7 +1097,7 @@ def _gpt_call(messages: list, model: str = "") -> dict:
         key = open(_GROQ_KEY_PATH, encoding="utf-8").read().strip()
     except Exception:
         return {"content": "Ошибка: нет ключа Groq", "model": ""}
-    use = model or "llama-3.3-70b-versatile"
+    use = model or "openai/gpt-oss-120b"
     try:
         with httpx.Client(proxy=_groq_proxy_url(), timeout=60) as c:
             r = c.post("https://api.groq.com/openai/v1/chat/completions",
@@ -1156,13 +1156,13 @@ def _gpt_models_list() -> list:
                 items.append({"id": mid, "label": mid})
             items.sort(key=lambda x: x["id"])
             # Основная модель — первой в списке (она же дефолт).
-            _pref = "llama-3.3-70b-versatile"
+            _pref = "openai/gpt-oss-120b"
             items.sort(key=lambda x: 0 if x["id"] == _pref else 1)
     except Exception:
         pass
     if not items:
-        items = [{"id": "llama-3.3-70b-versatile",
-                  "label": "llama-3.3-70b-versatile"}]
+        items = [{"id": "openai/gpt-oss-120b",
+                  "label": "openai/gpt-oss-120b"}]
     items.append({"id": "openrouter", "label": "OpenRouter nemotron"})
     _GPT_MODELS_CACHE["items"] = items
     _GPT_MODELS_CACHE["ts"] = now
@@ -1828,7 +1828,7 @@ def _groq_parse_when(text: str) -> dict:
                 "https://api.groq.com/openai/v1/chat/completions",
                 headers={"Authorization": f"Bearer {key}"},
                 json={
-                    "model": "llama-3.3-70b-versatile",
+                    "model": "openai/gpt-oss-120b",
                     "messages": [{"role": "user", "content": prompt}],
                     "temperature": 0,
                     "response_format": {"type": "json_object"},
@@ -1837,7 +1837,18 @@ def _groq_parse_when(text: str) -> dict:
         if r.status_code != 200:
             return {}
         content = r.json()["choices"][0]["message"]["content"]
-        return _json.loads(content)
+        try:
+            return _json.loads(content)
+        except Exception:
+            # gpt-oss (reasoning): JSON может быть обёрнут в текст/```json
+            import re as _re
+            _cands = _re.findall(r"\{[^{}]*\}", content)
+            for _c in reversed(_cands):
+                try:
+                    return _json.loads(_c)
+                except Exception:
+                    continue
+            return {}
     except Exception:
         return {}
 
