@@ -7421,6 +7421,7 @@ function openCreateModal() {
   var _ras = document.getElementById('rem-attach-sec');
   if (_ras) _ras.style.display = 'none';
   document.getElementById('modal-title').textContent = 'Новое напоминание';
+  if (window._stHide) window._stHide();
   document.getElementById('rem-text').value = '';
   document.getElementById('rem-datetime').value = _localNowDatetime();
   _updateRemDow();
@@ -7439,6 +7440,7 @@ function openCreateModal() {
 function openEditModal(r) {
   editingRemId = r.id;
   document.getElementById('modal-title').textContent = 'Изменить';
+  if (window._stHide) window._stHide();
   document.getElementById('rem-text').value = r.text;
   document.getElementById('rem-datetime').value = r.datetime_local;
   _updateRemDow();
@@ -7552,6 +7554,7 @@ window.remDeleteAttach = async function(attId) {
 
 function closeModal() {
   document.getElementById('modal-overlay').classList.remove('show');
+  if (window._stShow) window._stShow();
   _kbReset();
   editingRemId = null;
 }
@@ -8435,6 +8438,7 @@ function editNote(id) {
   document.getElementById('qc-overlay').classList.add('show');
   _kbReset();
   _focusField('qc-text');
+  if (window._stHide) window._stHide();
 }
 window.editNote = editNote;
 
@@ -8472,6 +8476,7 @@ async function editTodo(id) {
   document.getElementById('qc-overlay').classList.add('show');
   _kbReset();
   _focusField('qc-text');
+  if (window._stHide) window._stHide();
 
 }
 window.editTodo = editTodo;
@@ -9130,6 +9135,7 @@ function escCal(s) {
   window.qcOpen = qcOpen;
   window.qcClose = function() {
     document.getElementById('qc-overlay').classList.remove('show');
+    if (window._stShow) window._stShow();
     _kbReset();
     // Без сброса повторное редактирование той же записи не открывалось.
     window._qcEditTodoId = null;
@@ -9829,6 +9835,7 @@ function closeRecurringModalToOnce() {
   var btn = document.getElementById('scroll-top');
   if (btn === null) return;
   function upd() {
+    if (window._stModalOpen) { btn.style.display = 'none'; return; }
     var y = window.scrollY || document.documentElement.scrollTop || 0;
     var _noTop = ['gpt', 'qa'];
     // У самого низа кнопка не нужна и перекрывает контент (например
@@ -9840,6 +9847,9 @@ function closeRecurringModalToOnce() {
     btn.style.display = (y > 300 && _tabOk && !_atBottom) ? 'block' : 'none';
   }
   window.addEventListener('scroll', upd, { passive: true });
+  window._stRefresh = upd;
+  window._stHide = function () { window._stModalOpen = true; upd(); };
+  window._stShow = function () { window._stModalOpen = false; upd(); };
   upd();
 })();
 </script>
