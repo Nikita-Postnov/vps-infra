@@ -7394,6 +7394,12 @@ function _calShiftMonth(delta){
 }
 window._calPickDay = _calPickDay;
 function _calPickDay(d){ _calD = d; _calBuildVal(); _calRender(); }
+window._calToday = _calToday;
+function _calToday(){
+  var n = new Date();
+  _calY = n.getFullYear(); _calM = n.getMonth()+1; _calD = n.getDate();
+  _calBuildVal(); _calRender();
+}
 window._calOnTime = _calOnTime;
 function _calOnTime(){ _calBuildVal(); }
 function _calRender(){
@@ -7406,7 +7412,9 @@ function _calRender(){
   h += '<button type="button" onclick="_calShiftMonth(-1)" style="background:var(--overlay);border:none;color:var(--text);border-radius:8px;padding:4px 14px;cursor:pointer;font-size:16px;">\u2039</button>';
   h += '<span style="font-size:14px;font-weight:500;">'+_MON_FULL[_calM-1]+' '+_calY+'</span>';
   h += '<button type="button" onclick="_calShiftMonth(1)" style="background:var(--overlay);border:none;color:var(--text);border-radius:8px;padding:4px 14px;cursor:pointer;font-size:16px;">\u203a</button>';
-  h += '</div><div style="display:grid;grid-template-columns:repeat(7,1fr);gap:3px;">';
+  h += '</div>';
+  h += '<div style="text-align:center;margin-bottom:6px;"><button type="button" onclick="_calToday()" style="background:var(--overlay);border:none;color:var(--text);border-radius:8px;padding:4px 16px;cursor:pointer;font-size:13px;">Сегодня</button></div>';
+  h += '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:3px;">';
   for(var i=0;i<7;i++){ h += '<div style="text-align:center;font-size:11px;opacity:0.5;padding:2px 0;">'+_DOW_SHORT[i]+'</div>'; }
   for(var s=0;s<startDow;s++){ h += '<div></div>'; }
   for(var d=1;d<=dim;d++){
@@ -7596,6 +7604,12 @@ function _cal2ShiftMonth(delta){
 }
 window._cal2PickDay = _cal2PickDay;
 function _cal2PickDay(d){ _cal2D = d; _cal2BuildVal(); _cal2Render(); }
+window._cal2Today = _cal2Today;
+function _cal2Today(){
+  var n = new Date();
+  _cal2Y = n.getFullYear(); _cal2M = n.getMonth()+1; _cal2D = n.getDate();
+  _cal2BuildVal(); _cal2Render();
+}
 window._cal2OnTime = _cal2OnTime;
 function _cal2OnTime(){ _cal2BuildVal(); }
 function _cal2Render(){
@@ -7608,7 +7622,9 @@ function _cal2Render(){
   h += '<button type="button" onclick="_cal2ShiftMonth(-1)" style="background:var(--overlay);border:none;color:var(--text);border-radius:8px;padding:4px 14px;cursor:pointer;font-size:16px;">\u2039</button>';
   h += '<span style="font-size:14px;font-weight:500;">'+_MON_FULL[_cal2M-1]+' '+_cal2Y+'</span>';
   h += '<button type="button" onclick="_cal2ShiftMonth(1)" style="background:var(--overlay);border:none;color:var(--text);border-radius:8px;padding:4px 14px;cursor:pointer;font-size:16px;">\u203a</button>';
-  h += '</div><div style="display:grid;grid-template-columns:repeat(7,1fr);gap:3px;">';
+  h += '</div>';
+  h += '<div style="text-align:center;margin-bottom:6px;"><button type="button" onclick="_cal2Today()" style="background:var(--overlay);border:none;color:var(--text);border-radius:8px;padding:4px 16px;cursor:pointer;font-size:13px;">Сегодня</button></div>';
+  h += '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:3px;">';
   for(var i=0;i<7;i++){ h += '<div style="text-align:center;font-size:11px;opacity:0.5;padding:2px 0;">'+_DOW_SHORT[i]+'</div>'; }
   for(var s=0;s<startDow;s++){ h += '<div></div>'; }
   for(var d=1;d<=dim;d++){
