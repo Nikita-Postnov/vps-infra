@@ -8432,7 +8432,7 @@ function editNote(id) {
   if (_asec) { _asec.style.display = ''; if (typeof renderAttachList === 'function') renderAttachList(); }
   document.getElementById('qc-overlay').classList.add('show');
   _kbReset();
-
+  _focusField('qc-text');
 }
 window.editNote = editNote;
 
