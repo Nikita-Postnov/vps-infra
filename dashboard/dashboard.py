@@ -286,6 +286,21 @@ async def get_system() -> dict:
             "cpu_pct": cpu_pct, "mem_pct": mem_pct, "disk_pct": disk_pct}
 
 
+@app.post("/api/doctor/fix")
+async def api_doctor_fix(request: Request = None):
+    """Проксирует Doctor-проверку+починку боту (127.0.0.1:9102/doctor_fix).
+    Логика Doctor живёт в боте (все импорты там); dashboard только показывает отчёт."""
+    import httpx
+    try:
+        async with httpx.AsyncClient(timeout=30) as c:
+            r = await c.post("http://127.0.0.1:9102/doctor_fix")
+        if r.status_code == 200:
+            return r.json()
+        return {"ok": False, "error": f"bot returned {r.status_code}"}
+    except Exception as e:
+        return {"ok": False, "error": f"bot unreachable: {str(e)[:200]}"}
+
+
 def get_healthchecks() -> dict:
     now = int(time.time())
     result = {}
