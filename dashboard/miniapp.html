@@ -4734,6 +4734,34 @@ window.delGuest = async function (gid) {
     loadGuests();
   } catch (e) { toast('\u0421\u0431\u043e\u0439 \u0441\u0435\u0442\u0438'); }
 };
+window.doctorFix = doctorFix;
+async function doctorFix() {
+  var box = document.getElementById("doctor-result");
+  if (box) box.textContent = "🩺 Проверяю…";
+  try {
+    var r = await fetch("/api/doctor/fix", { method: "POST" });
+    var d = await r.json();
+    if (!d || d.ok === false) {
+      if (box) box.textContent = "Ошибка: " + ((d && d.error) || "нет ответа");
+      return;
+    }
+    var out = d.report || "";
+    var f = d.fixed || {};
+    var total = (f.tags || 0) + (f.notes_user || 0) + (f.todos_shape || 0);
+    if (total > 0) {
+      out += "\n\n🔧 Починено: теги " + (f.tags || 0)
+           + ", заметки " + (f.notes_user || 0)
+           + ", задачи " + (f.todos_shape || 0);
+    } else {
+      out += "\n\n🔧 Чинить нечего — всё в порядке.";
+    }
+    if (box) box.textContent = out;
+    if (typeof toast === "function") toast("Проверка завершена");
+  } catch (e) {
+    if (box) box.textContent = "Ошибка запроса: " + e;
+  }
+}
+
 async function loadSystem() {
   var box = document.getElementById('system-list');
   if (!box) return;
@@ -4832,6 +4860,10 @@ function _renderSystem(d) {
   html += '<div class="sys-sec"><div class="sys-hd">📦 Кэш</div>'
     + '<div class="sys-row"><span class="sys-name">Офлайн-данные</span>'
     + '<button class="sys-btn" onclick="cacheClearAll();loadSystem()">Очистить</button></div></div>';
+  html += '<div class="sys-sec"><div class="sys-hd">🩺 Проверка целостности</div>'
+    + '<div class="sys-row"><span class="sys-name">Doctor</span>'
+    + '<button class="sys-btn" onclick="doctorFix()">Проверить и починить</button></div>'
+    + '<div id="doctor-result" style="font-size:12px;white-space:pre-wrap;margin-top:8px;opacity:0.85;"></div></div>';
   html += '<div class="sys-sec"><div class="sys-hd">\ud83d\udcca \u041c\u0435\u0442\u0440\u0438\u043a\u0438 (24\u0447)</div>'
     + '<div id="metrics-chart"><div class="loading" style="padding:8px">\u0417\u0430\u0433\u0440\u0443\u0437\u043a\u0430\u2026</div></div></div>';
   html += '<div class="sys-sec"><div class="sys-hd">📖 Справка по вкладкам</div>'
