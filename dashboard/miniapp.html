@@ -4735,6 +4735,31 @@ window.delGuest = async function (gid) {
   } catch (e) { toast('\u0421\u0431\u043e\u0439 \u0441\u0435\u0442\u0438'); }
 };
 window.doctorFix = doctorFix;
+window._loadMonitor = _loadMonitor;
+async function _loadMonitor() {
+  try {
+    var r = await fetch('/api/monitor');
+    var d = await r.json();
+    var t = document.getElementById('monitor-toggle');
+    var s = document.getElementById('monitor-status');
+    if (t) t.checked = !!d.enabled;
+    if (s) s.textContent = d.enabled
+      ? '\u2705 \u0412\u043a\u043b\u044e\u0447\u0435\u043d\u043e \u2014 \u043e\u043f\u043e\u0432\u0435\u0449\u0430\u0435\u0442 \u0432 \u0442\u043e\u043f\u0438\u043a \u0438 VK'
+      : '\u23f8 \u0412\u044b\u043a\u043b\u044e\u0447\u0435\u043d\u043e';
+  } catch (e) {}
+}
+window._saveMonitor = _saveMonitor;
+async function _saveMonitor() {
+  var t = document.getElementById('monitor-toggle');
+  if (!t) return;
+  try {
+    await fetch('/api/monitor', { method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled: t.checked }) });
+    if (typeof toast === 'function') toast(t.checked ? '\u041c\u043e\u043d\u0438\u0442\u043e\u0440\u0438\u043d\u0433 \u0432\u043a\u043b' : '\u041c\u043e\u043d\u0438\u0442\u043e\u0440\u0438\u043d\u0433 \u0432\u044b\u043a\u043b');
+  } catch (e) {}
+  _loadMonitor();
+}
 async function doctorFix() {
   var box = document.getElementById("doctor-result");
   if (box) box.textContent = "🩺 Проверяю…";
@@ -4773,6 +4798,7 @@ async function loadSystem() {
     loadUsers();
     loadGuests();
     _loadMetricsChart();   // секция гостей: loadSystem перерисовывает контейнер целиком
+    _loadMonitor();
   } catch (e) {
     box.innerHTML = '<div class="empty">Ошибка загрузки</div>';
   }
@@ -4864,6 +4890,10 @@ function _renderSystem(d) {
     + '<div class="sys-row"><span class="sys-name">Doctor</span>'
     + '<button class="sys-btn" onclick="doctorFix()">Проверить и починить</button></div>'
     + '<div id="doctor-result" style="font-size:12px;white-space:pre-wrap;margin-top:8px;opacity:0.85;"></div></div>';
+  html += '<div class="sys-sec"><div class="sys-hd">\ud83d\udce8 \u041c\u043e\u043d\u0438\u0442\u043e\u0440\u0438\u043d\u0433 \u0432\u0445\u043e\u0434\u044f\u0449\u0438\u0445 \u041b\u0421</div>'
+    + '<div class="sys-row"><span class="sys-name">\u041e\u043f\u043e\u0432\u0435\u0449\u0430\u0442\u044c \u043e \u043d\u043e\u0432\u044b\u0445 \u041b\u0421</span>'
+    + '<input type="checkbox" id="monitor-toggle" onchange="_saveMonitor()" style="width:20px;height:20px;"></div>'
+    + '<div id="monitor-status" style="font-size:12px;margin-top:6px;opacity:0.75;"></div></div>';
   html += '<div class="sys-sec"><div class="sys-hd">\ud83d\udcca \u041c\u0435\u0442\u0440\u0438\u043a\u0438 (24\u0447)</div>'
     + '<div id="metrics-chart"><div class="loading" style="padding:8px">\u0417\u0430\u0433\u0440\u0443\u0437\u043a\u0430\u2026</div></div></div>';
   html += '<div class="sys-sec"><div class="sys-hd">📖 Справка по вкладкам</div>'
@@ -5005,13 +5035,20 @@ async function _tmLoad() {
   _tmPaint();
 }
 
-var _tmMode = 'watch';
+var _tmMode = (function () {
+  try { var v = localStorage.getItem('tm_mode_v1'); return (v === 'timer' || v === 'watch') ? v : 'watch'; }
+  catch (e) { return 'watch'; }
+})();
 var _tmMin = (function () { try { var v = parseInt(localStorage.getItem('tm_last_min'), 10); return isNaN(v) ? 25 : v; } catch (e) { return 25; } })();
 var _tmSec = (function () { try { var v = parseInt(localStorage.getItem('tm_last_sec'), 10); return isNaN(v) ? 0 : v; } catch (e) { return 0; } })();
 function _tmSaveLast() { try { localStorage.setItem('tm_last_min', _tmMin); localStorage.setItem('tm_last_sec', _tmSec); } catch (e) {} }
 var _tmTimer = null;   // {label, end, remId}
 var _tmDone = false;
-window.tmSetMode = function (m) { _tmMode = m; _tmPaint(); };
+window.tmSetMode = function (m) {
+  _tmMode = m;
+  try { localStorage.setItem('tm_mode_v1', m); } catch (e) {}
+  _tmPaint();
+};
 window.tmQuick = function (totalSec) {
   // Принимает СЕКУНДЫ: пресеты на Тренировке короткие (30с, 1м30).
   _tmMin = Math.floor(totalSec / 60);
@@ -6056,7 +6093,34 @@ function _renderToday(d) {
       ' \u00b7 \u2705 ' + todos.length +
       (bdays.length ? ' \u00b7 \ud83c\udf82 ' + bdays.length : '') + '</div>';
   }
-  function _ratesLine(r) {
+  function _wxIcon(code) {
+  code = Number(code);
+  if (code === 0) return '\u2600\ufe0f';
+  if (code >= 1 && code <= 2) return '\u26c5';
+  if (code === 3) return '\u2601\ufe0f';
+  if (code >= 45 && code <= 48) return '\u{1f32b}\ufe0f';
+  if (code >= 51 && code <= 57) return '\u{1f327}\ufe0f';
+  if (code >= 61 && code <= 67) return '\u{1f327}\ufe0f';
+  if (code >= 71 && code <= 77) return '\u2744\ufe0f';
+  if (code >= 80 && code <= 82) return '\u{1f326}\ufe0f';
+  if (code >= 85 && code <= 86) return '\u{1f328}\ufe0f';
+  if (code >= 95) return '\u26c8\ufe0f';
+  return '\u{1f321}\ufe0f';
+}
+function _wxForecastHtml(w) {
+  var fc = (w && w.forecast) || [];
+  if (!fc.length) return '';
+  var cells = fc.map(function (f) {
+    return '<div style="flex:0 0 auto;text-align:center;min-width:42px;padding:2px 0;">'
+      + '<div style="font-size:11px;opacity:.6;">' + escHtml(String(f.dow || '')) + '</div>'
+      + '<div style="font-size:17px;line-height:1.4;">' + _wxIcon(f.code) + '</div>'
+      + '<div style="font-size:12px;font-weight:600;">' + escHtml(String(f.max)) + '\u00b0</div>'
+      + '<div style="font-size:11px;opacity:.5;">' + escHtml(String(f.min)) + '\u00b0</div>'
+      + '</div>';
+  }).join('');
+  return '<div style="display:flex;gap:4px;overflow-x:auto;margin-top:8px;padding-bottom:2px;-webkit-overflow-scrolling:touch;">' + cells + '</div>';
+}
+function _ratesLine(r) {
   if (!r) return '';
   var parts = [];
   if (r.USD) parts.push('$ ' + r.USD.toFixed(2));
@@ -6076,6 +6140,7 @@ function _renderToday(d) {
       '<div style="font-size:20px;font-weight:600;">' + escHtml(String(w.temp)) + '\u00b0C' +
       '<span style="font-size:13px;opacity:.6;font-weight:400;margin-left:8px;">' + escHtml(String(w.desc || '')) + '</span></div>' +
       '<div style="font-size:12px;opacity:.55;margin-top:3px;">' + _wt + '</div>'
+      + _wxForecastHtml(w)
       + _ratesLine(d.rates) + '</div>';
   } else if (d.rates) {
     // Погоды нет — курс показываем отдельной карточкой.
@@ -7982,6 +8047,24 @@ async function loadBirthdays() {
   }
 }
 
+function _bdayAge(day, month, year) {
+  // сколько человеку СЕЙЧАС полных лет; null если год не задан
+  if (!year || year < 1900) return null;
+  var now = new Date();
+  var age = now.getFullYear() - year;
+  // если ДР в этом году ещё не наступил — минус год
+  var m = now.getMonth() + 1, d = now.getDate();
+  if (month > m || (month === m && day > d)) age -= 1;
+  return age >= 0 && age < 150 ? age : null;
+}
+function _bdayYearWord(n) {
+  // склонение: 1 год, 2-4 года, 5+ лет (с учётом 11-14)
+  var a = Math.abs(n) % 100, b = a % 10;
+  if (a > 10 && a < 20) return '\u043b\u0435\u0442';
+  if (b === 1) return '\u0433\u043e\u0434';
+  if (b >= 2 && b <= 4) return '\u0433\u043e\u0434\u0430';
+  return '\u043b\u0435\u0442';
+}
 function renderBirthdays() {
   const el = document.getElementById('birthdays-list');
   const addBtn = `<div style="padding:4px 4px 10px;">
@@ -8008,10 +8091,12 @@ function renderBirthdays() {
     const du = _daysUntil(b.day, b.month);
     const when = du === 0 ? 'сегодня \u{1F389}' : du === 1 ? 'завтра' : ('через ' + du + ' дн.');
     const dateShort = b.day + ' ' + (MON_SH[b.month] || '');
+    const _age = _bdayAge(b.day, b.month, b.birth_year);
+    const _ageStr = _age !== null ? ' \u00b7 ' + _age + ' ' + _bdayYearWord(_age) : '';
     out += '<div class="bday-row' + (i === 0 ? ' soon' : '') +
       '" onclick="editBirthday(' + b.idx + ')">' +
       '<div class="bday-name">' + escHtml(b.name) + '</div>' +
-      '<div class="bday-when">' + dateShort + ' \u00b7 ' + when + '</div>' +
+      '<div class="bday-when">' + dateShort + ' \u00b7 ' + when + _ageStr + '</div>' +
       '<button class="icon-btn del" title="Удалить" ' +
         'onclick="event.stopPropagation();delBirthday(' + b.idx + ')">' + _icon('trash') + '</button>' +
       '</div>';
@@ -8226,6 +8311,15 @@ async function loadNotes() {
       return;
     }
     window._notesCache = notes;
+    try {
+      var _sr = await fetch('/api/notes/sort');
+      var _sd = await _sr.json();
+      if (_sd && _sd.ok && _sd.sort && _sd.sort !== _noteSort) {
+        _noteSort = _sd.sort;
+        try { localStorage.setItem(_NOTE_SORT_KEY, _noteSort); } catch (e) {}
+        _restoreNotesSort();
+      }
+    } catch (e) {}
     renderNoteChips();
     renderNotes();
   } catch (e) {
@@ -8371,7 +8465,7 @@ function _noteSorted(arr) {
   const dt = n => n.created_at || (n.ts ? _tsToIso(n.ts) : '');
   if (_noteSort === 'new') a.sort((x, y) => dt(y).localeCompare(dt(x)));
   else if (_noteSort === 'old') a.sort((x, y) => dt(x).localeCompare(dt(y)));
-  else if (_noteSort === 'pin') a.sort((x, y) => (y.pinned ? 1 : 0) - (x.pinned ? 1 : 0) || dt(y).localeCompare(dt(x)));
+  else if (_noteSort === 'pin') a.sort((x, y) => (y.pinned ? 1 : 0) - (x.pinned ? 1 : 0) || ((x.pinned && y.pinned) ? ((x.pin_order || 1e9) - (y.pin_order || 1e9)) : 0) || dt(y).localeCompare(dt(x)));
   else if (_noteSort === 'tag') a.sort((x, y) => (((x.tags || [])[0]) || '\uffff').localeCompare(((y.tags || [])[0]) || '\uffff') || dt(y).localeCompare(dt(x)));
   return a;
 }
@@ -8435,6 +8529,45 @@ function _toggleClamp(btn) {
     btn.textContent = '\u25be \u041f\u043e\u043a\u0430\u0437\u0430\u0442\u044c \u043f\u043e\u043b\u043d\u043e\u0441\u0442\u044c\u044e';
   }
 }
+// Чекбоксы-подзадачи: строки '- [ ] текст' / '- [x] текст' → кликабельный чекбокс.
+// idx — порядковый номер чекбокса в заметке (по вхождениям), для точного тогла.
+function _subtaskHtml(html, noteId) {
+  var idx = -1;
+  // html уже экранирован escHtml: '- [ ]' → '- [ ]' (скобки целы), в начале строки.
+  return String(html).replace(/(^|<br>|\n)\s*-\s*\[( |x|X)\]\s?/g, function (m, pre, mark) {
+    idx++;
+    var on = (mark === 'x' || mark === 'X');
+    var box = on ? '\u2611' : '\u2610';
+    var st = on ? 'opacity:.55;' : '';
+    return pre + '<span class="subtask" data-ni="' + noteId + '" data-li="' + idx
+      + '" onclick="_toggleSubtask(this,event)" style="cursor:pointer;user-select:none;'
+      + st + '">' + box + ' </span>';
+  });
+}
+window._toggleSubtask = _toggleSubtask;
+async function _toggleSubtask(el, ev) {
+  if (ev) { ev.stopPropagation(); ev.preventDefault(); }
+  var id = parseInt(el.getAttribute('data-ni'), 10);
+  var li = parseInt(el.getAttribute('data-li'), 10);
+  var note = (window._notesCache || []).find(function (x) { return x.id === id; });
+  if (!note) return;
+  // переключаем li-й чекбокс в исходном тексте
+  var k = -1;
+  var newText = String(note.text || '').replace(/-\s*\[( |x|X)\]/g, function (m, mark) {
+    k++;
+    if (k !== li) return m;
+    var on = (mark === 'x' || mark === 'X');
+    return on ? '- [ ]' : '- [x]';
+  });
+  if (newText === note.text) return;
+  note.text = newText;  // оптимистично в кэше
+  renderNotes();
+  try {
+    await fetch('/api/notes/' + id, { method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: newText, tags: note.tags || [] }) });
+  } catch (e) { if (typeof toast === 'function') toast('\u041e\u0448\u0438\u0431\u043a\u0430'); }
+}
 function _noteCard(n) {
   const tags = (n.tags || []).map(t => '<span class="tag">#' + escHtml(t) + '</span>').join('');
   const _cr = n.created_at || (n.ts ? _tsToIso(n.ts) : '');
@@ -8443,6 +8576,7 @@ function _noteCard(n) {
   const ed = n.edited_at ? ' \u00b7 \u270f\ufe0f ' + n.edited_at.replace('T', ' ').slice(0, 16) : '';
   const actions = '<div class="actions">' +
     '<button class="icon-btn' + (n.pinned ? ' pinned' : '') + '" onclick="togglePin(' + n.id + ')" title="\u0417\u0430\u043a\u0440\u0435\u043f\u0438\u0442\u044c">' + _icon('pin') + '</button>' +
+    _pinMoveBtns(n) +
     '<button class="icon-btn" onclick="editNote(' + n.id + ')" title="\u0418\u0437\u043c\u0435\u043d\u0438\u0442\u044c">' + _icon('edit') + '</button>' +
     '<button class="icon-btn" onclick="dupNote(' + n.id + ')" title="\u0414\u0443\u0431\u043b\u0438\u0440\u043e\u0432\u0430\u0442\u044c">\u29c9</button>' +
     '<button class="icon-btn' + (_remTextsSync.has(String(n.text || '').trim()) ? ' bell-on' : '') + '" data-t="' + escHtml(String(n.text || '')) + '" onclick="remindAbout(this.dataset.t)" title="\u041d\u0430\u043f\u043e\u043c\u043d\u0438\u0442\u044c">' + _icon('bell') + '</button>' +
@@ -8451,7 +8585,7 @@ function _noteCard(n) {
     '<button class="icon-btn del" onclick="delNote(' + n.id + ')" title="\u0423\u0434\u0430\u043b\u0438\u0442\u044c">' + _icon('trash') + '</button>' +
     '</div>';
   var _nt = String(n.text || '');
-  var _nInner = (n.pinned ? '\ud83d\udccc ' : '') + _mdHtml(escHtml(_nt));
+  var _nInner = (n.pinned ? '\ud83d\udccc ' : '') + _subtaskHtml(_mdHtml(escHtml(_nt)), n.id);
   return '<div class="card" id="note-' + n.id + '">' +
     _collapsibleText(_nInner, _nt.length, 'onclick="editNote(' + n.id + ')"') +
     (tags ? '<div class="tags">' + tags + '</div>' : '') +
@@ -8499,6 +8633,9 @@ function _renderNotesInner() {
 function onNotesSort() {
   _noteSort = document.getElementById('notes-sort').value;
   try { localStorage.setItem(_NOTE_SORT_KEY, _noteSort); } catch (e) {}
+  try { fetch('/api/notes/sort', { method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sort: _noteSort }) }); } catch (e) {}
   renderNotes();
 }
 
@@ -8507,6 +8644,34 @@ function _restoreNotesSort() {
   if (sel && sel.value !== _noteSort) sel.value = _noteSort;
 }
 
+function _pinMoveBtns(n) {
+  if (!n.pinned || _noteSort !== 'pin') return '';
+  var pinned = (window._notesCache || []).filter(function (x) { return x.pinned; });
+  pinned.sort(function (a, b) { return (a.pin_order || 1e9) - (b.pin_order || 1e9); });
+  var i = pinned.findIndex(function (x) { return x.id === n.id; });
+  var up = '', down = '';
+  if (i > 0) {
+    up = '<button class="icon-btn" data-pm="' + n.id + ':up" onclick="pinMoveEv(this)" title="\u0412\u0432\u0435\u0440\u0445">\u2191</button>';
+  }
+  if (i >= 0 && i < pinned.length - 1) {
+    down = '<button class="icon-btn" data-pm="' + n.id + ':down" onclick="pinMoveEv(this)" title="\u0412\u043d\u0438\u0437">\u2193</button>';
+  }
+  return up + down;
+}
+window.pinMoveEv = pinMoveEv;
+function pinMoveEv(btn) {
+  var v = String(btn.getAttribute('data-pm') || '').split(':');
+  if (v.length === 2) pinMove(parseInt(v[0], 10), v[1]);
+}
+window.pinMove = pinMove;
+async function pinMove(id, dir) {
+  try {
+    var r = await fetch('/api/notes/' + id + '/pin_move', { method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dir: dir }) });
+    var d = await r.json();
+    if (d.ok) { await loadNotes(); }
+  } catch (e) { if (typeof toast === 'function') toast('\u041e\u0448\u0438\u0431\u043a\u0430'); }
+}
 async function togglePin(id) {
   try {
     const r = await fetch('/api/notes/' + id + '/pin', { method: 'PATCH' });
