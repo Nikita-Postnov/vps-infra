@@ -3680,8 +3680,70 @@ async def api_note_toggle_pin(note_id: int, request: Request = None):
     if not note:
         return {"ok": False, "error": "not found"}
     note["pinned"] = not note.get("pinned", False)
+    if note["pinned"] and "pin_order" not in note:
+        # новому закреплённому — порядковый номер в конец группы
+        _mx = max([(n.get("pin_order") or 0) for n in notes if n.get("pinned")] + [0])
+        note["pin_order"] = _mx + 1
     _write_json(_NOTES_PATH, notes)
     return {"ok": True, "id": note_id, "pinned": note["pinned"]}
+
+
+@app.patch("/api/notes/{note_id}/pin_move")
+async def api_note_pin_move(note_id: int, body: dict, request: Request = None):
+    """Двигает закреплённую заметку вверх/вниз среди закреплённых (swap pin_order)."""
+    _uid = getattr(request.state, "uid", _ADMIN_USER_ID) if request is not None else _ADMIN_USER_ID
+    direction = str(body.get("dir", "")).strip()
+    if direction not in ("up", "down"):
+        return {"ok": False, "error": "bad dir"}
+    notes = _read_json(_NOTES_PATH)
+    if not isinstance(notes, list):
+        return {"ok": False, "error": "notes.json corrupted"}
+    # закреплённые владельца, отсортированные по текущему pin_order
+    pinned = [n for n in notes if n.get("pinned") and _note_owned(n, _uid)]
+    # нормализуем pin_order (у кого нет — по текущему порядку в файле)
+    pinned_sorted = sorted(pinned, key=lambda n: n.get("pin_order") if n.get("pin_order") is not None else 1e9)
+    for i, n in enumerate(pinned_sorted):
+        n["pin_order"] = i + 1
+    idx = next((i for i, n in enumerate(pinned_sorted) if n.get("id") == note_id), None)
+    if idx is None:
+        return {"ok": False, "error": "not found or not pinned"}
+    swap = idx - 1 if direction == "up" else idx + 1
+    if swap < 0 or swap >= len(pinned_sorted):
+        return {"ok": True, "id": note_id, "moved": False}  # уже с краю
+    a, b = pinned_sorted[idx], pinned_sorted[swap]
+    a["pin_order"], b["pin_order"] = b["pin_order"], a["pin_order"]
+    _write_json(_NOTES_PATH, notes)
+    return {"ok": True, "id": note_id, "moved": True}
+
+
+# ── Режим сортировки заметок (per-uid, между устройствами) ────────────
+_UIPREFS_PATH = "/root/telegram_bot/Data/ui_prefs.json"
+
+
+@app.get("/api/notes/sort")
+async def api_notes_sort_get(request: Request = None):
+    _uid = getattr(request.state, "uid", _ADMIN_USER_ID) if request is not None else _ADMIN_USER_ID
+    prefs = _read_json(_UIPREFS_PATH)
+    if not isinstance(prefs, dict):
+        prefs = {}
+    val = (prefs.get(str(_uid)) or {}).get("notes_sort", "new")
+    return {"ok": True, "sort": val}
+
+
+@app.post("/api/notes/sort")
+async def api_notes_sort_set(body: dict, request: Request = None):
+    _uid = getattr(request.state, "uid", _ADMIN_USER_ID) if request is not None else _ADMIN_USER_ID
+    val = str(body.get("sort", "")).strip()
+    if val not in ("new", "old", "pin", "tag"):
+        return {"ok": False, "error": "bad sort"}
+    prefs = _read_json(_UIPREFS_PATH)
+    if not isinstance(prefs, dict):
+        prefs = {}
+    entry = prefs.get(str(_uid), {})
+    entry["notes_sort"] = val
+    prefs[str(_uid)] = entry
+    _write_json(_UIPREFS_PATH, prefs)
+    return {"ok": True, "sort": val}
 
 
 def _cleanup_orphan_attachments() -> int:
@@ -4270,6 +4332,39 @@ async def api_notify_time_set(body: dict, request: Request = None):
         _json.dump(cfg, f, ensure_ascii=False)
     os.replace(tmp, str(_DIGEST_CFG_PATH))
     return {"ok": True, "time": t_norm}
+
+
+# ── Мониторинг входящих ЛС (userbot on/off через флаг-файл) ────────────
+_MONITOR_FLAG = Path("/root/tg_userbot/Data/monitor_disabled")
+
+
+def _monitor_enabled() -> bool:
+    # наличие файла = ВЫКЛ; нет файла = ВКЛ (дефолт — оповещать)
+    return not _MONITOR_FLAG.exists()
+
+
+@app.get("/api/monitor")
+async def api_monitor_get(request: Request = None):
+    return {"ok": True, "enabled": _monitor_enabled()}
+
+
+@app.post("/api/monitor")
+async def api_monitor_set(body: dict, request: Request = None):
+    enabled = bool(body.get("enabled", True))
+    try:
+        _MONITOR_FLAG.parent.mkdir(parents=True, exist_ok=True)
+        if enabled:
+            # включить мониторинг = убрать флаг «выключено»
+            try:
+                _MONITOR_FLAG.unlink()
+            except FileNotFoundError:
+                pass
+        else:
+            # выключить = создать флаг
+            _MONITOR_FLAG.write_text("disabled", encoding="utf-8")
+        return {"ok": True, "enabled": _monitor_enabled()}
+    except Exception as e:
+        return {"ok": False, "error": str(e)[:200]}
 
 
 _QUIET_PATH = Path("/root/telegram_bot/Data/quiet_hours.json")
@@ -5245,8 +5340,8 @@ def _fetch_weather(city: str = None) -> dict | None:
             "https://api.open-meteo.com/v1/forecast"
             f"?latitude={lat}&longitude={lon}"
             "&current=temperature_2m,apparent_temperature,weather_code"
-            "&daily=temperature_2m_min,temperature_2m_max"
-            "&forecast_days=2&timezone=Europe/Moscow"
+            "&daily=temperature_2m_min,temperature_2m_max,weather_code"
+            "&forecast_days=7&timezone=Europe/Moscow"
         )
         _cmd = ["curl", "-sS", "--max-time", "25", url]
         if PROXY_URL:
@@ -5282,6 +5377,29 @@ def _fetch_weather(city: str = None) -> dict | None:
                 "max": _r1(daily["temperature_2m_max"][1]),
             } if len(daily["temperature_2m_min"]) > 1 else None,
         }
+        # Прогноз на 7 дней (для расширенного виджета).
+        try:
+            import datetime as _dt
+            _wdow = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"]
+            _fc = []
+            _dtimes = daily.get("time", [])
+            _dcodes = daily.get("weather_code", [])
+            for _i in range(len(_dtimes)):
+                try:
+                    _d = _dt.date.fromisoformat(_dtimes[_i])
+                    _dow = _wdow[(_d.weekday() + 1) % 7]
+                except Exception:
+                    _dow = ""
+                _fc.append({
+                    "date": _dtimes[_i],
+                    "dow": _dow,
+                    "min": _r1(daily["temperature_2m_min"][_i]),
+                    "max": _r1(daily["temperature_2m_max"][_i]),
+                    "code": int(_dcodes[_i]) if _i < len(_dcodes) else 0,
+                })
+            out["forecast"] = _fc
+        except Exception:
+            out["forecast"] = []
         _WEATHER_CACHE["ts"] = _t.time()
         _WEATHER_CACHE["data"] = out
         return out
