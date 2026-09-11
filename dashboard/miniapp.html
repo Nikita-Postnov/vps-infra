@@ -362,7 +362,7 @@ body {
 #undo-bar button { background: transparent; border: none; color: #6ab7ff; font-size: 14px; pointer-events: auto;
   font-weight: 600; cursor: pointer; padding: 4px 8px; white-space: nowrap; }
 #undo-text { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#sel-bar { position: fixed; left: 12px; right: 12px; bottom: -90px; z-index: 950;
+#sel-bar { position: fixed; left: 12px; right: 12px; bottom: -90px; z-index: 950; pointer-events: none;
   background: var(--btn, #7a5cff); color: #fff; border-radius: 12px; padding: 10px 14px;
   display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
   box-shadow: 0 4px 20px rgba(0,0,0,0.4); transition: bottom 0.25s ease; font-size: 14px; }
@@ -392,7 +392,7 @@ body {
 .shop-clear { width: 100%; margin-top: 10px; background: transparent; border: 1px dashed var(--btn);
   color: var(--btn); border-radius: 9px; padding: 10px; font-size: 14px; cursor: pointer; }
 #sel-actions { display: flex; gap: 6px; flex: 1; flex-wrap: wrap; }
-#sel-bar button { background: rgba(255,255,255,0.18); border: none; color: #fff;
+#sel-bar button { background: rgba(255,255,255,0.18); border: none; color: #fff; pointer-events: auto;
   border-radius: 8px; padding: 6px 10px; font-size: 13px; cursor: pointer; white-space: nowrap; }
 #sel-bar button.sel-del { background: rgba(231,76,60,0.85); }
 #sel-bar button.sel-cancel { background: transparent; text-decoration: underline; padding: 6px 4px; }
