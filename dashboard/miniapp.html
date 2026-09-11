@@ -970,7 +970,11 @@ const tg = window.Telegram?.WebApp;
         try {
           // Скроллим САМО поле по центру: раньше уезжала вся модалка
           // (block:'start') и поле пряталось под клавиатурой.
-          t.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          var _r = t.getBoundingClientRect();
+          var _vh = (window.visualViewport && window.visualViewport.height) || window.innerHeight;
+          if (_r.top < 8 || _r.bottom > _vh - 8) {
+            t.scrollIntoView({ block: 'center', behavior: 'auto' });
+          }
         } catch (err) {}
       }, 250);
     }
@@ -8534,7 +8538,7 @@ function _toggleClamp(btn) {
 function _subtaskHtml(html, noteId) {
   var idx = -1;
   // html уже экранирован escHtml: '- [ ]' → '- [ ]' (скобки целы), в начале строки.
-  return String(html).replace(/(^|<br>|\n)\s*-\s*\[( |x|X)\]\s?/g, function (m, pre, mark) {
+  return String(html).replace(/(^|<br>|\n)\s*(?:[-*]\s*)?\[( |x|X)\]\s?/g, function (m, pre, mark) {
     idx++;
     var on = (mark === 'x' || mark === 'X');
     var box = on ? '\u2611' : '\u2610';
@@ -8553,11 +8557,11 @@ async function _toggleSubtask(el, ev) {
   if (!note) return;
   // переключаем li-й чекбокс в исходном тексте
   var k = -1;
-  var newText = String(note.text || '').replace(/-\s*\[( |x|X)\]/g, function (m, mark) {
+  var newText = String(note.text || '').replace(/((?:[-*]\s*)?)\[( |x|X)\]/g, function (m, pre, mark) {
     k++;
     if (k !== li) return m;
     var on = (mark === 'x' || mark === 'X');
-    return on ? '- [ ]' : '- [x]';
+    return pre + (on ? '[ ]' : '[x]');
   });
   if (newText === note.text) return;
   note.text = newText;  // оптимистично в кэше
