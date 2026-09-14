@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>NPostnov · Mini App</title>
 <!-- SDK локально: telegram.org недоступен без VPN, тогда initData не приходит -->
 <script src="/telegram-web-app.js"></script>
@@ -32,7 +32,7 @@
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 body {
-  margin: 0; padding: 12px; background: var(--bg); color: var(--text);
+  margin: 0; padding: max(12px, var(--safe-top, env(safe-area-inset-top))) 12px 12px 12px; background: var(--bg); color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   font-size: 15px; line-height: 1.4;
 }
@@ -1224,6 +1224,25 @@ function _fsSyncBtn() {
   b.style.display = ok ? 'block' : 'none';
   if (ok) b.textContent = tg.isFullscreen ? '\u2922' : '\u26f6';
 }
+// Safe-area в fullscreen: env(safe-area-inset-top) в Telegram WebView (Android)
+// часто = 0, поэтому берём отступ напрямую из Telegram API и пишем в --safe-top.
+function _applySafeTop() {
+  try {
+    if (!tg) return;
+    var c = (tg.contentSafeAreaInset && tg.contentSafeAreaInset.top) || 0;
+    var s = (tg.safeAreaInset && tg.safeAreaInset.top) || 0;
+    var top = c + s;
+    document.body.style.setProperty('--safe-top', top > 0 ? top + 'px' : '');
+  } catch (e) {}
+}
+try {
+  if (tg && typeof tg.onEvent === 'function') {
+    tg.onEvent('safeAreaChanged', _applySafeTop);
+    tg.onEvent('contentSafeAreaChanged', _applySafeTop);
+    tg.onEvent('fullscreenChanged', _applySafeTop);
+  }
+  _applySafeTop();
+} catch (e) {}
 try {
   if (tg && typeof tg.onEvent === 'function') {
     tg.onEvent('fullscreenChanged', _fsSyncBtn);
