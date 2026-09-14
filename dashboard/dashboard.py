@@ -4495,7 +4495,9 @@ async def api_reminders_list(request: Request = None):
 
 
 def _user_chat_or_owner(uid):
-    """chat_id получателя из реестра users.json; fallback — owner-чат.
+    """chat_id получателя из реестра users.json.
+    Если uid нет в реестре: для обычного пользователя — его ЛС (chat_id==uid),
+    и лишь как последний резерв (uid<=0 или сам owner) — owner-чат.
     Для доставки напоминаний/ДР в чат владельца записи."""
     try:
         d = _json.loads(open("/root/telegram_bot/Data/users.json", encoding="utf-8").read())
