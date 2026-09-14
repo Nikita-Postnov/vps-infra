@@ -4504,6 +4504,16 @@ def _user_chat_or_owner(uid):
             return int(cid)
     except Exception:
         pass
+    # НЕ найден в реестре: для обычного пользователя шлём в его ЛС
+    # (в Telegram личный chat_id == user_id), а НЕ молча в owner-группу —
+    # иначе чужое напоминание утекает в чат владельца. Owner сюда не
+    # доходит: у него отдельная ветка в _user_chat_thread выше.
+    try:
+        _u = int(uid)
+        if _u > 0 and _u != ADMIN_USER_ID_FOR_REMINDERS:
+            return _u
+    except Exception:
+        pass
     return ADMIN_CHAT_ID_FOR_REMINDERS
 
 
