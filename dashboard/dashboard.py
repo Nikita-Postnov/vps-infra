@@ -4574,6 +4574,51 @@ async def api_reminders_create(body: _RemCreateBody, request: Request = None):
     return {"ok": True, "id": new_id}
 
 
+
+def _recur_edit_cols(kind, cur_spec, cur_interval, dt_str):
+    from datetime import time as _t, timedelta as _td
+    _UTC = _ZI_skip("UTC"); _MSK = _ZI_skip("Europe/Moscow")
+    anchor = _rem_dt.strptime(dt_str.replace(" ", "T"), "%Y-%m-%dT%H:%M")
+    hhmm = f"{anchor.hour:02d}:{anchor.minute:02d}"
+
+    if kind == "every":
+        return {"next_run_utc_ts": _rem_local_to_utc_ts(dt_str)}
+
+    if kind == "weekly":
+        new_spec = f"{anchor.weekday()}|{hhmm}"
+    elif kind == "monthly":
+        new_spec = f"{anchor.day}|{hhmm}"
+    elif kind == "yearly":
+        new_spec = f"{anchor.month}-{anchor.day}|{hhmm}"
+    elif kind == "multi_weekly":
+        try:
+            wds = _rr.decode_spec("multi_weekly", cur_spec).get("weekdays") or [anchor.weekday()]
+        except Exception:
+            wds = [anchor.weekday()]
+        wd_str = ",".join(str(w) for w in sorted(set(int(x) for x in wds)))
+        new_spec = f"{wd_str}|{hhmm}"
+    elif kind == "weekdays":
+        new_spec = hhmm
+    else:
+        return {"next_run_utc_ts": _rem_local_to_utc_ts(dt_str)}
+
+    if kind == "weekdays":
+        now_l = _dt_skip.now(_MSK)
+        cand = _dt_skip.combine(now_l.date(), _t(anchor.hour, anchor.minute), tzinfo=_MSK)
+        if cand <= now_l:
+            cand += _td(days=1)
+        while cand.weekday() >= 5:
+            cand += _td(days=1)
+        nxt = cand
+    else:
+        occ = _rr.next_occurrences(kind, new_spec, 1)
+        if not occ:
+            raise ValueError(f"no occ {kind}/{new_spec}")
+        nxt = occ[0]
+    return {"weekday_time_hhmm": new_spec,
+            "next_run_utc_ts": int(nxt.astimezone(_UTC).timestamp())}
+
+
 @app.patch("/api/reminders/{rid}")
 async def api_reminders_patch(rid: int, body: _RemPatchBody, request: Request = None):
     _uid = getattr(request.state, "uid", ADMIN_USER_ID_FOR_REMINDERS) if request is not None else ADMIN_USER_ID_FOR_REMINDERS
@@ -4583,12 +4628,24 @@ async def api_reminders_patch(rid: int, body: _RemPatchBody, request: Request = 
         sets.append("text = ?")
         params.append(body.text.strip())
     if body.datetime is not None:
+        _conn_k = sqlite3.connect(DB_PATH)
         try:
-            new_ts = _rem_local_to_utc_ts(body.datetime)
+            _krow = _conn_k.execute(
+                "SELECT kind, weekday_time_hhmm, interval_seconds "
+                "FROM reminders WHERE id = ? AND user_id = ?",
+                (rid, _uid),
+            ).fetchone()
+        finally:
+            _conn_k.close()
+        if _krow is None:
+            return {"ok": False, "error": "not found"}
+        try:
+            _cols = _recur_edit_cols(_krow[0], _krow[1], _krow[2], body.datetime)
         except Exception as e:
             return {"ok": False, "error": f"bad datetime: {e}"}
-        sets.append("next_run_utc_ts = ?")
-        params.append(new_ts)
+        for _c, _v in _cols.items():
+            sets.append(f"{_c} = ?")
+            params.append(_v)
     # Гео-поля (используем model_fields_set чтобы отличить None от не-передано)
     fields_set = body.model_fields_set if hasattr(body, "model_fields_set") else set()
     for geo_col in ("geo_lat", "geo_lon", "geo_radius_m", "geo_place_name"):
