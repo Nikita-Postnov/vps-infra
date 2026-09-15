@@ -6286,3 +6286,145 @@ async def api_vault_update(item_id: int, request: Request):
     finally:
         c.close()
     return {"ok": bool(n)}
+
+
+# ══════════════ ФАЙЛОВОЕ ХРАНИЛИЩС Е (owner only) ══════════════
+import shutil as _sh_storage
+import mimetypes as _mime_storage
+
+STORAGE_ROOT = Path("/root/telegram_bot/Data/storage")
+STORAGE_RESERVE_MIN = 2 * 1024**3
+STORAGE_RESERVE_PCT = 0.15
+
+def _storage_reserve_bytes() -> int:
+    total, _u, _f = _sh_storage.disk_usage(str(STORAGE_ROOT.parent))
+    return max(STORAGE_RESERVE_MIN, int(total * STORAGE_RESERVE_PCT))
+
+def _storage_free_for_upload() -> int:
+    STORAGE_ROOT.mkdir(parents=True, exist_ok=True)
+    _t, _u, free = _sh_storage.disk_usage(str(STORAGE_ROOT))
+    return max(0, free - _storage_reserve_bytes())
+
+def _storage_resolve(rel: str) -> Path:
+    rel = (rel or "").strip().lstrip("/")
+    base = STORAGE_ROOT.resolve()
+    target = (base / rel).resolve()
+    if target != base and base not in target.parents:
+        raise HTTPException(status_code=400, detail="path traversal")
+    return target
+
+def _storage_preview_kind(name: str, mime: str) -> str:
+    ext = os.path.splitext(name)[1].lower().lstrip(".")
+    if ext in ("jpg","jpeg","png","webp","gif","svg","bmp"): return "image"
+    if ext == "pdf": return "pdf"
+    if ext in ("txt","md","json","py","log","csv","xml","yml","yaml",
+               "js","css","html","ini","sh","conf"): return "text"
+    if ext in ("mp4","webm","mov","mkv"): return "video"
+    if ext in ("mp3","ogg","wav","m4a","flac"): return "audio"
+    return "none"
+
+def _storage_entry(p: Path) -> dict:
+    st = p.stat()
+    is_dir = p.is_dir()
+    mime = "" if is_dir else (_mime_storage.guess_type(p.name)[0] or "application/octet-stream")
+    return {
+        "name": p.name,
+        "rel": str(p.relative_to(STORAGE_ROOT.resolve())),
+        "is_dir": is_dir,
+        "size": 0 if is_dir else st.st_size,
+        "mime": mime,
+        "preview": "" if is_dir else _storage_preview_kind(p.name, mime),
+        "mtime": datetime.fromtimestamp(st.st_mtime, MSK).strftime("%Y-%m-%d %H:%M"),
+    }
+
+@app.get("/api/storage/quota")
+async def api_storage_quota():
+    total, used, free = _sh_storage.disk_usage(str(STORAGE_ROOT.parent))
+    return {"ok": True,
+            "free_for_upload": _storage_free_for_upload(),
+            "disk_free": free, "disk_total": total,
+            "reserve": _storage_reserve_bytes()}
+
+@app.get("/api/storage/list")
+async def api_storage_list(path: str = ""):
+    d = _storage_resolve(path)
+    if not d.exists() or not d.is_dir():
+        return {"ok": False, "error": "not a directory"}
+    dirs, files = [], []
+    for child in sorted(d.iterdir(), key=lambda x: x.name.lower()):
+        e = _storage_entry(child)
+        (dirs if e["is_dir"] else files).append(e)
+    rel = str(d.relative_to(STORAGE_ROOT.resolve()))
+    return {"ok": True, "path": "" if rel == "." else rel,
+            "dirs": dirs, "files": files}
+
+@app.post("/api/storage/mkdir")
+async def api_storage_mkdir(body: dict):
+    parent = _storage_resolve(body.get("path", ""))
+    name = _safe_filename(body.get("name", ""))
+    if not name or name == "file":
+        return {"ok": False, "error": "bad name"}
+    rel_parent = str(parent.relative_to(STORAGE_ROOT.resolve()))
+    target = _storage_resolve(os.path.join(rel_parent, name))
+    if target.exists():
+        return {"ok": False, "error": "already exists"}
+    target.mkdir(parents=True)
+    return {"ok": True}
+
+@app.post("/api/storage/upload")
+async def api_storage_upload(path: str = "", file: UploadFile = File(...)):
+    d = _storage_resolve(path)
+    d.mkdir(parents=True, exist_ok=True)
+    name = _safe_filename(file.filename)
+    dst = d / name
+    if dst.exists():
+        stem, ext = os.path.splitext(name)
+        i = 1
+        while (d / f"{stem}({i}){ext}").exists():
+            i += 1
+        dst = d / f"{stem}({i}){ext}"
+    limit = _storage_free_for_upload()
+    written = 0
+    CHUNK = 1024 * 1024
+    try:
+        with open(dst, "wb") as out:
+            while True:
+                chunk = await file.read(CHUNK)
+                if not chunk:
+                    break
+                written += len(chunk)
+                if written > limit:
+                    out.close(); dst.unlink(missing_ok=True)
+                    return {"ok": False, "error": "disk quota exceeded",
+                            "free_for_upload": limit}
+                out.write(chunk)
+    except Exception as e:
+        try: dst.unlink(missing_ok=True)
+        except Exception: pass
+        return {"ok": False, "error": f"write failed: {e}"}
+    return {"ok": True, "entry": _storage_entry(dst)}
+
+@app.get("/api/storage/raw")
+async def api_storage_raw(path: str, download: int = 0):
+    p = _storage_resolve(path)
+    if not p.exists() or not p.is_file():
+        return JSONResponse({"error": "not found"}, status_code=404)
+    mime = _mime_storage.guess_type(p.name)[0] or "application/octet-stream"
+    kw = {"media_type": mime}
+    if download:
+        kw["filename"] = p.name
+    return FileResponse(str(p), **kw)
+
+@app.delete("/api/storage/delete")
+async def api_storage_delete(path: str):
+    p = _storage_resolve(path)
+    if p == STORAGE_ROOT.resolve():
+        return {"ok": False, "error": "cannot delete root"}
+    if not p.exists():
+        return {"ok": False, "error": "not found"}
+    if p.is_dir():
+        _sh_storage.rmtree(p)
+    else:
+        p.unlink()
+    return {"ok": True}
+
