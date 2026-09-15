@@ -6119,17 +6119,25 @@ function _renderToday(d) {
   }
   function _wxIcon(code) {
   code = Number(code);
-  if (code === 0) return '\u2600\ufe0f';
-  if (code >= 1 && code <= 2) return '\u26c5';
-  if (code === 3) return '\u2601\ufe0f';
-  if (code >= 45 && code <= 48) return '\u{1f32b}\ufe0f';
-  if (code >= 51 && code <= 57) return '\u{1f327}\ufe0f';
-  if (code >= 61 && code <= 67) return '\u{1f327}\ufe0f';
-  if (code >= 71 && code <= 77) return '\u2744\ufe0f';
-  if (code >= 80 && code <= 82) return '\u{1f326}\ufe0f';
-  if (code >= 85 && code <= 86) return '\u{1f328}\ufe0f';
-  if (code >= 95) return '\u26c8\ufe0f';
-  return '\u{1f321}\ufe0f';
+  var S = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle">';
+  var E = '</svg>';
+  var SUN = '<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.2" y1="4.2" x2="5.6" y2="5.6"/><line x1="18.4" y1="18.4" x2="19.8" y2="19.8"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.2" y1="19.8" x2="5.6" y2="18.4"/><line x1="18.4" y1="5.6" x2="19.8" y2="4.2"/>';
+  var CLOUD = '<path d="M18 10h-1.26A8 8 0 1 0 9 19h9a5 5 0 0 0 0-10z"/>';
+  var RAIN = CLOUD + '<line x1="8" y1="19" x2="7" y2="22"/><line x1="12" y1="19" x2="11" y2="22"/><line x1="16" y1="19" x2="15" y2="22"/>';
+  var SNOW = CLOUD + '<line x1="8" y1="20" x2="8" y2="20.01"/><line x1="12" y1="22" x2="12" y2="22.01"/><line x1="16" y1="20" x2="16" y2="20.01"/>';
+  var FOG = '<line x1="3" y1="8" x2="21" y2="8"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="16" x2="21" y2="16"/><line x1="5" y1="20" x2="19" y2="20"/>';
+  var STORM = CLOUD + '<polyline points="13,14 10,19 14,19 11,23"/>';
+  var g = SUN;
+  if (code === 0) g = SUN;
+  else if (code >= 1 && code <= 3) g = CLOUD;
+  else if (code >= 45 && code <= 48) g = FOG;
+  else if (code >= 51 && code <= 67) g = RAIN;
+  else if (code >= 71 && code <= 77) g = SNOW;
+  else if (code >= 80 && code <= 82) g = RAIN;
+  else if (code >= 85 && code <= 86) g = SNOW;
+  else if (code >= 95) g = STORM;
+  else g = CLOUD;
+  return S + g + E;
 }
 function _wxForecastHtml(w) {
   var fc = (w && w.forecast) || [];
