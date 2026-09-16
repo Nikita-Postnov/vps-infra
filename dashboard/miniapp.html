@@ -606,6 +606,7 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
   <button class="tab" data-tab="vault" onclick="showTab('vault')">🔐 Пароли</button>
   <button class="tab" data-tab="gpt" onclick="showTab('gpt')">💬 GPT</button>
 
+  <button class="tab" data-tab="storage" onclick="showTab('storage')">📁 Хранилище</button>
   <button class="tab" data-tab="game" onclick="openGame()">🎮 Игра</button>
 </div>
 
@@ -716,6 +717,7 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
     <button id="gpt-chats-toggle" onclick="gptToggleChatList()" style="background:none;border:none;color:var(--hint);font-size:12px;cursor:pointer;">💬 Чаты</button>
   </div>
 </div>
+<div id="storage-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
 <div id="search-list" style="display:none">
   <div style="padding:8px 4px;">
     <input id="search-input" type="text" placeholder="Поиск: заметки, задачи, чек-листы, напоминания" oninput="onSearchInput()" style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--input-bg);color:var(--text);font-size:15px;">
@@ -6357,7 +6359,7 @@ function showTab(tab, focusId) {
   document.querySelectorAll('.tab').forEach(t => {
     t.classList.toggle('active', t.dataset.tab === tab);
   });
-  ['today', 'reminders', 'notes', 'todos', 'checks', 'calendar', 'search', 'birthdays', 'help', 'qa', 'system', 'shop', 'vault', 'gpt', 'map'].forEach(t => {
+  ['today', 'reminders', 'notes', 'todos', 'checks', 'calendar', 'search', 'birthdays', 'help', 'qa', 'system', 'shop', 'vault', 'gpt', 'storage', 'map'].forEach(t => {
     document.getElementById(t + '-list').style.display =
       tab === t ? '' : 'none';
   });
@@ -6415,6 +6417,7 @@ function showTab(tab, focusId) {
   else if (tab === 'help') loadHelp();
   else if (tab === 'qa') loadQA();
   else if (tab === 'gpt') gptInit();
+  else if (tab === 'storage') loadStorage();
   if (focusId != null && (tab === 'reminders' || tab === 'todos')) {
     _scrollToCard(tab === 'reminders' ? ('rem-' + focusId) : ('todo-' + focusId));
   }
@@ -10142,6 +10145,107 @@ function closeRecurringModalToOnce() {
     try { document.getElementById('rem-text').value = _t; } catch (e) {}
   }
 }
+
+
+// storage
+var _storagePath = "";
+function _storageAttr(s){ return escHtml(String(s).replace(/\\/g,"\\\\").replace(/'/g,"\\'")); }
+function _fmtBytes(n){
+  if(n<1024) return n+" B";
+  if(n<1048576) return (n/1024).toFixed(1)+" KB";
+  if(n<1073741824) return (n/1048576).toFixed(1)+" MB";
+  return (n/1073741824).toFixed(2)+" GB";
+}
+function _storageRawUrl(rel,dl){
+  var b='/api/storage/raw?path='+encodeURIComponent(rel);
+  if(dl) b+='&download=1';
+  var a=(typeof window._getInitData==='function')?window._getInitData():(window._tgInitData||'');
+  return a?(b+'&tgauth='+encodeURIComponent(a)):b;
+}
+async function loadStorage(){
+  var host=document.getElementById('storage-list');
+  if(!host) return;
+  try{
+    var q=await(await fetch('/api/storage/quota')).json();
+    var d=await(await fetch('/api/storage/list?path='+encodeURIComponent(_storagePath))).json();
+    if(!d.ok){ host.innerHTML='<div class="sys-row">\u041e\u0448\u0438\u0431\u043a\u0430: '+(d.error||'')+'</div>'; return; }
+    var h='';
+    h+='<div style="font-size:12px;opacity:.6;margin-bottom:8px;">\u0421\u0432\u043e\u0431\u043e\u0434\u043d\u043e: '+_fmtBytes(q.free_for_upload||0)+'</div>';
+    h+='<div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-bottom:8px;font-size:13px;">';
+    h+='<a href="#" onclick="_storageGo(\'\');return false;" style="color:var(--link);">\ud83c\udfe0</a>';
+    if(_storagePath){
+      var parts=_storagePath.split('/'); var acc='';
+      parts.forEach(function(p,i){
+        acc+=(acc?'/':'')+p;
+        h+='<span style="opacity:.4;">/</span>';
+        if(i===parts.length-1){ h+='<span>'+escHtml(p)+'</span>'; }
+        else { h+='<a href="#" onclick="_storageGo(\''+_storageAttr(acc)+'\');return false;" style="color:var(--link);">'+escHtml(p)+'</a>'; }
+      });
+    }
+    h+='</div>';
+    h+='<div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap;">';
+    h+='<button class="sys-btn" onclick="_storageMkdir()">\ud83d\udcc1 \u041f\u0430\u043f\u043a\u0430</button>';
+    h+='<button class="sys-btn" onclick="document.getElementById(\'storage-file-input\').click()">\u2b06\ufe0f \u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044c</button>';
+    h+='<input type="file" id="storage-file-input" multiple style="display:none;" onchange="_storageUpload(this.files)">';
+    h+='</div>';
+    h+='<div id="storage-drop" style="border:1.5px dashed var(--border);border-radius:10px;padding:8px;min-height:60px;">';
+    if(!d.dirs.length && !d.files.length){
+      h+='<div style="opacity:.5;text-align:center;padding:16px;">\u041f\u0443\u0441\u0442\u043e</div>';
+    }
+    d.dirs.forEach(function(dir){
+      h+='<div class="sys-row" style="align-items:center;">'
+        +'<a href="#" onclick="_storageGo(\''+_storageAttr(dir.rel)+'\');return false;" style="flex:1;">\ud83d\udcc1 '+escHtml(dir.name)+'</a>'
+        +'<button class="icon-btn del" onclick="_storageDel(\''+_storageAttr(dir.rel)+'\',true)">'+_icon('trash')+'</button>'
+        +'</div>';
+    });
+    d.files.forEach(function(f){
+      var icon=({image:'\ud83d\uddbc\ufe0f',pdf:'\ud83d\udcc4',text:'\ud83d\udcdd',video:'\ud83c\udfac',audio:'\ud83c\udfb5'})[f.preview]||'\ud83d\udcce';
+      h+='<div class="sys-row" style="align-items:center;">'
+        +'<a href="'+_storageRawUrl(f.rel,f.preview==='none'?1:0)+'" target="_blank" rel="noopener" style="flex:1;">'
+        +icon+' '+escHtml(f.name)+' <span style="opacity:.45;font-size:11px;">'+_fmtBytes(f.size)+'</span></a>'
+        +'<button class="icon-btn del" onclick="_storageDel(\''+_storageAttr(f.rel)+'\',false)">'+_icon('trash')+'</button>'
+        +'</div>';
+    });
+    h+='</div>';
+    host.innerHTML=h;
+    var drop=document.getElementById('storage-drop');
+    if(drop){
+      drop.ondragover=function(e){ e.preventDefault(); drop.style.background='rgba(120,120,255,.08)'; };
+      drop.ondragleave=function(){ drop.style.background=''; };
+      drop.ondrop=function(e){ e.preventDefault(); drop.style.background=''; if(e.dataTransfer&&e.dataTransfer.files) _storageUpload(e.dataTransfer.files); };
+    }
+  }catch(e){ host.innerHTML='<div class="sys-row">\u041e\u0448\u0438\u0431\u043a\u0430: '+escHtml(String(e))+'</div>'; }
+}
+window._storageGo=function(rel){ _storagePath=rel; loadStorage(); };
+window._storageMkdir=async function(){
+  var name=prompt('\u0418\u043c\u044f \u043f\u0430\u043f\u043a\u0438:');
+  if(!name) return;
+  try{
+    var r=await(await fetch('/api/storage/mkdir',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:_storagePath,name:name})})).json();
+    if(!r.ok){ toast('\u041e\u0448\u0438\u0431\u043a\u0430: '+(r.error||'')); return; }
+    loadStorage();
+  }catch(e){ toast('\u0421\u0431\u043e\u0439 \u0441\u0435\u0442\u0438'); }
+};
+window._storageUpload=async function(files){
+  if(!files||!files.length) return;
+  for(var i=0;i<files.length;i++){
+    var fd=new FormData(); fd.append('file',files[i]);
+    toast('\u2b06\ufe0f '+files[i].name);
+    try{
+      var r=await(await fetch('/api/storage/upload?path='+encodeURIComponent(_storagePath),{method:'POST',body:fd})).json();
+      if(!r.ok){ toast('\u2716 '+files[i].name+': '+(r.error||'')); }
+    }catch(e){ toast('\u2716 '+files[i].name); }
+  }
+  loadStorage();
+};
+window._storageDel=async function(rel,isDir){
+  if(!confirm('\u0423\u0434\u0430\u043b\u0438\u0442\u044c \u00ab'+rel+'\u00bb?')) return;
+  try{
+    var r=await(await fetch('/api/storage/delete?path='+encodeURIComponent(rel),{method:'DELETE'})).json();
+    if(!r.ok){ toast('\u041e\u0448\u0438\u0431\u043a\u0430: '+(r.error||'')); return; }
+    loadStorage();
+  }catch(e){ toast('\u0421\u0431\u043e\u0439 \u0441\u0435\u0442\u0438'); }
+};
 
 </script>
 <button id="scroll-top" onclick="window.scrollTo({top:0,behavior:'smooth'})"
