@@ -964,9 +964,9 @@ def _qa_groq(topic: str, detail: bool, mode: str = "qa") -> str:
                       "max_tokens": max_t, "temperature": 0.4})
         if r.status_code == 200:
             return r.json()["choices"][0]["message"]["content"]
-        return f"\u041e\u0448\u0438\u0431\u043a\u0430 Groq: {r.status_code}"
+        return f"\x00ERR:\u041e\u0448\u0438\u0431\u043a\u0430 Groq: {r.status_code}"
     except Exception as e:
-        return f"\u041e\u0448\u0438\u0431\u043a\u0430 \u0433\u0435\u043d\u0435\u0440\u0430\u0446\u0438\u0438: {e}"
+        return f"\x00ERR:\u041e\u0448\u0438\u0431\u043a\u0430 \u0433\u0435\u043d\u0435\u0440\u0430\u0446\u0438\u0438: {e}"
 
 
 @app.post("/api/gpt")
@@ -1231,12 +1231,16 @@ async def api_qa_learn(body: dict):
     if cache_key in cache and not fresh:
         return {"topic": topic, "detail": detail, "content": cache[cache_key], "cached": True}
     content = await asyncio.to_thread(_qa_groq, topic, detail, mode)
-    cache[cache_key] = content
-    try:
-        _write_json(_QA_CACHE_PATH, cache)
-    except Exception:
-        pass
-    return {"topic": topic, "detail": detail, "content": content, "cached": False}
+    _is_err = content.startswith("\x00ERR:")
+    if _is_err:
+        content = content[len("\x00ERR:"):]
+    else:
+        cache[cache_key] = content
+        try:
+            _write_json(_QA_CACHE_PATH, cache)
+        except Exception:
+            pass
+    return {"topic": topic, "detail": detail, "content": content, "cached": False, "error": _is_err}
 
 
 @app.get("/api/help")
