@@ -3367,6 +3367,19 @@ window.shopClearDone = async function () {
   } catch (e) { toast('Ошибка'); }
 };
 
+window.clearDoneTodos = async function () {
+  if (!confirm('Удалить все выполненные задачи и их вложения?\nЗаписи можно вернуть «Отменой», файлы — безвозвратно.')) return;
+  try {
+    var r = await fetch('/api/todos/clear_done', { method: 'POST' });
+    var d = await r.json();
+    if (!d.ok) { toast(d.error || 'Нет выполненных'); return; }
+    showUndoBar('выполненных: ' + d.count);
+    var _mb = (d.freed_mb || 0);
+    if (_mb > 0) toast('Освобождено ' + _mb + ' МБ');
+    loadTodos();
+  } catch (e) { toast('Ошибка'); }
+};
+
 let _posTool = 'tlv';
 
 
@@ -8932,7 +8945,7 @@ async function loadTodos() {
       todos.length ? todos.length : '';
     window._todosCache = todos;
     const _sortLbl = window._todosSortDir === 'asc' ? '\u2191 \u0441\u0442\u0430\u0440\u044b\u0435' : '\u2193 \u043d\u043e\u0432\u044b\u0435';
-    const toolbar = `<div class="rem-toolbar"><button onclick="todosToggleSort()" style="background:rgba(98,163,255,0.15);color:var(--link);border:none;padding:6px 12px;border-radius:6px;cursor:pointer;margin-right:6px;">${_sortLbl}</button><button onclick="openListsManager()" style="background:rgba(98,163,255,0.15);color:var(--link);border:none;padding:6px 12px;border-radius:6px;cursor:pointer;">📋 Списки</button></div>`;
+    const toolbar = `<div class="rem-toolbar"><button onclick="todosToggleSort()" style="background:rgba(98,163,255,0.15);color:var(--link);border:none;padding:6px 12px;border-radius:6px;cursor:pointer;margin-right:6px;">${_sortLbl}</button><button onclick="openListsManager()" style="background:rgba(98,163,255,0.15);color:var(--link);border:none;padding:6px 12px;border-radius:6px;cursor:pointer;">📋 Списки</button><button onclick="clearDoneTodos()" style="background:rgba(255,107,107,0.15);color:#ff6b6b;border:none;padding:6px 12px;border-radius:6px;cursor:pointer;margin-left:6px;">🧹 Выполненные</button></div>`;
     if (!todos.length) {
       el.innerHTML = toolbar + '<div class="empty">Задач нет</div>';
       return;
