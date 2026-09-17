@@ -502,7 +502,17 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
     if (logEl) logEl.textContent = '[' + new Date().toTimeString().substring(0,8) + '] ' + msg + '\n' + logEl.textContent;
     console.log('_dbg:', msg);
   };
-  window.addEventListener('DOMContentLoaded', function(){ _dbg('DOM ready'); });
+  window.addEventListener('DOMContentLoaded', function(){
+    _dbg('DOM ready');
+    try {
+      var _tg = window.Telegram && window.Telegram.WebApp;
+      var _uid = _tg && _tg.initDataUnsafe && _tg.initDataUnsafe.user && _tg.initDataUnsafe.user.id;
+      if (_uid && _uid !== 507121583) {
+        var _sb = document.querySelector('[data-tab="storage"]');
+        if (_sb) _sb.style.display = 'none';
+      }
+    } catch(e){}
+  });
   window.addEventListener('error', function(e) {
     _dbg('ERROR ' + (e.lineno||'?') + ':' + (e.colno||'?') + ' ' + (e.message||'?'));
   });
