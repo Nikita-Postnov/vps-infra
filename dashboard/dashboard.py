@@ -6421,8 +6421,18 @@ def _storage_entry(p: Path) -> dict:
         "mtime": datetime.fromtimestamp(st.st_mtime, MSK).strftime("%Y-%m-%d %H:%M"),
     }
 
+def _require_owner(request):
+    """403, если вызывающий — не владелец. Storage только для owner."""
+    from fastapi import HTTPException
+    _st = getattr(request, "state", None)
+    _uid = getattr(_st, "uid", None) if _st is not None else None
+    if _uid != _ADMIN_USER_ID:
+        raise HTTPException(status_code=403, detail="\u0425\u0440\u0430\u043d\u0438\u043b\u0438\u0449\u0435 \u0442\u043e\u043b\u044c\u043a\u043e \u0434\u043b\u044f \u0432\u043b\u0430\u0434\u0435\u043b\u044c\u0446\u0430")
+
+
 @app.get("/api/storage/quota")
-async def api_storage_quota():
+async def api_storage_quota(request: Request = None):
+    _require_owner(request)
     total, used, free = _sh_storage.disk_usage(str(STORAGE_ROOT.parent))
     return {"ok": True,
             "free_for_upload": _storage_free_for_upload(),
@@ -6430,7 +6440,8 @@ async def api_storage_quota():
             "reserve": _storage_reserve_bytes()}
 
 @app.get("/api/storage/list")
-async def api_storage_list(path: str = ""):
+async def api_storage_list(path: str = "", request: Request = None):
+    _require_owner(request)
     d = _storage_resolve(path)
     if not d.exists() or not d.is_dir():
         return {"ok": False, "error": "not a directory"}
@@ -6443,7 +6454,8 @@ async def api_storage_list(path: str = ""):
             "dirs": dirs, "files": files}
 
 @app.post("/api/storage/mkdir")
-async def api_storage_mkdir(body: dict):
+async def api_storage_mkdir(body: dict, request: Request = None):
+    _require_owner(request)
     parent = _storage_resolve(body.get("path", ""))
     name = _safe_filename(body.get("name", ""))
     if not name or name == "file":
@@ -6456,7 +6468,8 @@ async def api_storage_mkdir(body: dict):
     return {"ok": True}
 
 @app.post("/api/storage/upload")
-async def api_storage_upload(path: str = "", file: UploadFile = File(...)):
+async def api_storage_upload(path: str = "", file: UploadFile = File(...), request: Request = None):
+    _require_owner(request)
     d = _storage_resolve(path)
     d.mkdir(parents=True, exist_ok=True)
     name = _safe_filename(file.filename)
@@ -6489,7 +6502,8 @@ async def api_storage_upload(path: str = "", file: UploadFile = File(...)):
     return {"ok": True, "entry": _storage_entry(dst)}
 
 @app.get("/api/storage/raw")
-async def api_storage_raw(path: str, download: int = 0):
+async def api_storage_raw(path: str, download: int = 0, request: Request = None):
+    _require_owner(request)
     p = _storage_resolve(path)
     if not p.exists() or not p.is_file():
         return JSONResponse({"error": "not found"}, status_code=404)
@@ -6500,7 +6514,8 @@ async def api_storage_raw(path: str, download: int = 0):
     return FileResponse(str(p), **kw)
 
 @app.delete("/api/storage/delete")
-async def api_storage_delete(path: str):
+async def api_storage_delete(path: str, request: Request = None):
+    _require_owner(request)
     p = _storage_resolve(path)
     if p == STORAGE_ROOT.resolve():
         return {"ok": False, "error": "cannot delete root"}
