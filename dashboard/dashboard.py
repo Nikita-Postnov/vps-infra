@@ -3617,9 +3617,42 @@ async def api_todo_done(todo_id: int, request: Request = None):
         for item in items:
             if isinstance(item, dict) and item.get("id") == todo_id:
                 item["done"] = not item.get("done", False)
+                if item["done"]:
+                    item["done_at"] = datetime.now(MSK).strftime("%Y-%m-%d %H:%M")
+                else:
+                    item.pop("done_at", None)
                 _write_json(_TODOS_PATH, data)
                 return {"ok": True}
     return {"ok": False}
+
+
+@app.get("/api/todos/autoclean")
+async def api_todos_autoclean_get(request: Request = None):
+    """Прочитать настройки авто-очистки выполненных задач."""
+    prefs = _read_json(_UIPREFS_PATH)
+    if not isinstance(prefs, dict):
+        prefs = {}
+    cfg = prefs.get("todos_autoclean") or {}
+    return {"ok": True,
+            "enabled": bool(cfg.get("enabled", False)),
+            "days": int(cfg.get("days", 30))}
+
+
+@app.post("/api/todos/autoclean")
+async def api_todos_autoclean_set(body: dict, request: Request = None):
+    """Сохранить настройки авто-очистки. days в диапазоне 1..3650."""
+    try:
+        _days = int(body.get("days", 30))
+    except Exception:
+        _days = 30
+    _days = max(1, min(3650, _days))
+    _enabled = bool(body.get("enabled", False))
+    prefs = _read_json(_UIPREFS_PATH)
+    if not isinstance(prefs, dict):
+        prefs = {}
+    prefs["todos_autoclean"] = {"enabled": _enabled, "days": _days}
+    _write_json(_UIPREFS_PATH, prefs)
+    return {"ok": True, "enabled": _enabled, "days": _days}
 
 
 @app.post("/api/todos/clear_done")

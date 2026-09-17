@@ -3367,6 +3367,32 @@ window.shopClearDone = async function () {
   } catch (e) { toast('Ошибка'); }
 };
 
+window.saveTodosAutoclean = async function () {
+  var on = document.getElementById('todos-autoclean-on');
+  var dd = document.getElementById('todos-autoclean-days');
+  if (!on || !dd) return;
+  var days = parseInt(dd.value, 10); if (isNaN(days)) days = 30;
+  try {
+    var r = await fetch('/api/todos/autoclean', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled: on.checked, days: days })
+    });
+    var d = await r.json();
+    if (d.ok) { dd.value = d.days; toast(d.enabled ? ('Авто-очистка: старше ' + d.days + ' дней') : 'Авто-очистка выкл'); }
+  } catch (e) { toast('Ошибка'); }
+};
+
+window.loadTodosAutoclean = async function () {
+  var on = document.getElementById('todos-autoclean-on');
+  var dd = document.getElementById('todos-autoclean-days');
+  if (!on || !dd) return;
+  try {
+    var r = await fetch('/api/todos/autoclean');
+    var d = await r.json();
+    if (d.ok) { on.checked = !!d.enabled; dd.value = d.days; }
+  } catch (e) {}
+};
+
 window.clearDoneTodos = async function () {
   if (!confirm('Удалить все выполненные задачи и их вложения?\nЗаписи можно вернуть «Отменой», файлы — безвозвратно.')) return;
   try {
@@ -8943,9 +8969,10 @@ async function loadTodos() {
     const todos = Array.isArray(data) ? data : (data.todos || []);
     document.getElementById('todos-count').textContent =
       todos.length ? todos.length : '';
+    setTimeout(function(){ if(window.loadTodosAutoclean) loadTodosAutoclean(); }, 0);
     window._todosCache = todos;
     const _sortLbl = window._todosSortDir === 'asc' ? '\u2191 \u0441\u0442\u0430\u0440\u044b\u0435' : '\u2193 \u043d\u043e\u0432\u044b\u0435';
-    const toolbar = `<div class="rem-toolbar"><button onclick="todosToggleSort()" style="background:rgba(98,163,255,0.15);color:var(--link);border:none;padding:6px 12px;border-radius:6px;cursor:pointer;margin-right:6px;">${_sortLbl}</button><button onclick="openListsManager()" style="background:rgba(98,163,255,0.15);color:var(--link);border:none;padding:6px 12px;border-radius:6px;cursor:pointer;">📋 Списки</button><button onclick="clearDoneTodos()" style="background:rgba(255,107,107,0.15);color:#ff6b6b;border:none;padding:6px 12px;border-radius:6px;cursor:pointer;margin-left:6px;">🧹 Выполненные</button></div>`;
+    const toolbar = `<div class="rem-toolbar"><button onclick="todosToggleSort()" style="background:rgba(98,163,255,0.15);color:var(--link);border:none;padding:6px 12px;border-radius:6px;cursor:pointer;margin-right:6px;">${_sortLbl}</button><button onclick="openListsManager()" style="background:rgba(98,163,255,0.15);color:var(--link);border:none;padding:6px 12px;border-radius:6px;cursor:pointer;">📋 Списки</button><button onclick="clearDoneTodos()" style="background:rgba(255,107,107,0.15);color:#ff6b6b;border:none;padding:6px 12px;border-radius:6px;cursor:pointer;margin-left:6px;">🧹 Выполненные</button></div><div class="rem-toolbar" style="margin-top:6px;font-size:13px;align-items:center;gap:6px;"><label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="todos-autoclean-on" onchange="saveTodosAutoclean()" style="width:16px;height:16px;accent-color:var(--btn);">🗑️ Авто-очистка выполненных старше</label><input type="number" id="todos-autoclean-days" min="1" max="3650" value="30" onchange="saveTodosAutoclean()" style="width:56px;text-align:center;padding:4px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);"><span style="opacity:0.6;">дней (безвозвратно)</span></div>`;
     if (!todos.length) {
       el.innerHTML = toolbar + '<div class="empty">Задач нет</div>';
       return;
