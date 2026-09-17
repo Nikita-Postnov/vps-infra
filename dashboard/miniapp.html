@@ -10272,6 +10272,21 @@ window._storageClosePreview=function(){
   var ov=document.getElementById('storage-preview-overlay');
   if(ov){ ov.classList.remove('show'); document.getElementById('storage-preview-body').innerHTML=''; }
 };
+window._storageDownload=function(rel,name){
+  var url=_storageRawUrl(rel,1);
+  try{
+    var _tg=window.Telegram && window.Telegram.WebApp;
+    if(_tg && typeof _tg.downloadFile==='function'){
+      _tg.downloadFile({url:url, file_name:name});
+      return;
+    }
+  }catch(e){}
+  // fallback: <a download>
+  var a=document.createElement('a');
+  a.href=url; a.download=name||''; a.target='_blank'; a.rel='noopener';
+  document.body.appendChild(a); a.click();
+  setTimeout(function(){ document.body.removeChild(a); },100);
+};
 window._storagePreview=function(rel,name,kind){
   var ov=document.getElementById('storage-preview-overlay');
   var body=document.getElementById('storage-preview-body');
@@ -10279,7 +10294,7 @@ window._storagePreview=function(rel,name,kind){
   var dl=document.getElementById('storage-preview-dl');
   if(!ov||!body) return;
   nm.textContent=name;
-  dl.href=_storageRawUrl(rel,1);
+  dl.href='#'; dl.onclick=function(){ _storageDownload(rel,name); return false; };
   var url=_storageRawUrl(rel,0);
   body.innerHTML='<div style="padding:20px;opacity:.6;">\u2026</div>';
   ov.classList.add('show');
