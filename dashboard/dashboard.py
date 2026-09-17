@@ -3622,6 +3622,53 @@ async def api_todo_done(todo_id: int, request: Request = None):
     return {"ok": False}
 
 
+@app.post("/api/todos/clear_done")
+async def api_todos_clear_done(request: Request = None):
+    """Удалить все выполненные задачи владельца + их вложения (через GC)."""
+    _uid = getattr(request.state, "uid", _ADMIN_USER_ID) if request is not None else _ADMIN_USER_ID
+    data = _read_json(_TODOS_PATH)
+    cont = _todos_container(data, _uid)
+
+    def _dir_bytes(_p):
+        _tot = 0
+        try:
+            for _root, _dirs, _files in os.walk(_p):
+                for _f in _files:
+                    try:
+                        _tot += os.path.getsize(os.path.join(_root, _f))
+                    except Exception:
+                        pass
+        except Exception:
+            pass
+        return _tot
+
+    done_items = []
+    freed = 0
+    for _lname, _items in list(cont.items()):
+        if not isinstance(_items, list):
+            continue
+        _keep = []
+        for _i in _items:
+            if isinstance(_i, dict) and _i.get("done"):
+                done_items.append({"list": _lname, "todo": _i})
+                if _i.get("id") is not None:
+                    freed += _dir_bytes(os.path.join(_ATTACH_DIR, "todo_" + str(_i["id"])))
+            else:
+                _keep.append(_i)
+        cont[_lname] = _keep
+
+    if not done_items:
+        return {"ok": False, "error": "\u043d\u0435\u0442 \u0432\u044b\u043f\u043e\u043b\u043d\u0435\u043d\u043d\u044b\u0445 \u0437\u0430\u0434\u0430\u0447"}
+
+    _write_json(_TODOS_PATH, data)
+    _undo_record("todos_clear", {"items": done_items},
+                 "\u0432\u044b\u043f\u043e\u043b\u043d\u0435\u043d\u043d\u044b\u0445: " + str(len(done_items)))
+    removed = _cleanup_orphan_attachments()
+    return {"ok": True, "count": len(done_items),
+            "folders_removed": removed,
+            "freed_mb": round(freed / 1048576, 1)}
+
+
 @app.delete("/api/todo/{todo_id}")
 async def api_todo_delete(todo_id: int, request: Request = None):
     _uid = getattr(request.state, "uid", _ADMIN_USER_ID) if request is not None else _ADMIN_USER_ID
