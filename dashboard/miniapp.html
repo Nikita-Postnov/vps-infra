@@ -204,6 +204,8 @@ body {
 }
 .toast.show { opacity: 1; }
 
+.rem-settings-details > summary::before { content: '\25b6'; display:inline-block; margin-right:8px; font-size:11px; transition: transform .15s; }
+.rem-settings-details[open] > summary::before { transform: rotate(90deg); }
 .rem-toolbar {
   display: flex; align-items: center; gap: 8px;
   margin-bottom: 10px; font-size: 13px; color: var(--hint);
@@ -690,14 +692,17 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
 <div class="vc-bar" id="vc-bar-todo" style="display:none"><button class="vc-btn" id="vc-btn-todo" onclick="toggleVoiceCreate('todo')">🎤 Голос</button></div>
 <div id="todos-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
 <div id="checks-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
-<div id="notify-time-box" style="display:none;padding:14px 12px;margin-bottom:8px;border:1px solid var(--overlay-strong);border-radius:12px;">
+<details id="notify-time-box" class="rem-settings-details" style="display:none;padding:14px 12px;margin-bottom:8px;border:1px solid var(--overlay-strong);border-radius:12px;">
+  <summary style="font-size:14px;font-weight:500;cursor:pointer;list-style:none;">⚙️ Настройки уведомлений</summary>
+  <div style="margin-top:12px;">
   <label for="notify-time" style="display:block;font-size:14px;margin-bottom:6px;">⏰ Время утренних уведомлений (дайджест + ДР)</label>
   <input id="notify-time" type="time" style="width:auto;" onchange="_saveNotifyTime()">
   <div id="notify-time-status" style="font-size:12px;opacity:0.6;margin-top:4px;min-height:14px;"></div>
   <label for="backup-time" style="display:block;font-size:14px;margin:12px 0 6px;">💾 Время автобэкапа БД</label>
   <input id="backup-time" type="time" style="width:auto;" onchange="_saveBackupTime()">
   <div id="backup-time-status" style="font-size:12px;opacity:0.6;margin-top:4px;min-height:14px;"></div>
-</div>
+  </div>
+</details>
 <div id="birthdays-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
 <div id="help-list" style="display:none"><div class="loading">Загрузка...</div></div>
 <div id="qa-list" style="display:none"></div>
@@ -7419,8 +7424,8 @@ function _renderEscSettings() {
     host.id = 'esc-settings';
     host.style.cssText = 'background:var(--secondary);border-radius:12px;padding:12px 14px;margin-bottom:12px;';
     host.innerHTML =
-      '<div style="font-size:14px;font-weight:500;margin-bottom:9px;">\u2699\ufe0f \u041f\u043e\u0432\u0442\u043e\u0440 \u043d\u0430\u043f\u043e\u043c\u0438\u043d\u0430\u043d\u0438\u0439</div>' +
-      '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">' +
+      '<details class="rem-settings-details"><summary style="font-size:14px;font-weight:500;cursor:pointer;list-style:none;">\u2699\ufe0f \u041f\u043e\u0432\u0442\u043e\u0440 \u043d\u0430\u043f\u043e\u043c\u0438\u043d\u0430\u043d\u0438\u0439</summary>' +
+      '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px;">' +
         '<label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:14px;">' +
           '<input type="checkbox" id="esc-on" onchange="_escToggle()" style="width:18px;height:18px;"> \u0432\u043a\u043b' +
         '</label>' +
@@ -7430,7 +7435,7 @@ function _renderEscSettings() {
         '<span style="font-size:14px;opacity:0.8;">\u043c\u0438\u043d</span>' +
         '<button onclick="_escSave()" style="margin-left:auto;background:var(--btn);color:var(--btn-text);border:none;border-radius:8px;padding:7px 14px;font-size:14px;cursor:pointer;">\u0421\u043e\u0445\u0440\u0430\u043d\u0438\u0442\u044c</button>' +
       '</div>' +
-      '<div id="esc-hint" style="font-size:12px;opacity:0.55;margin-top:7px;">\u0415\u0441\u043b\u0438 \u043d\u0435 \u043e\u0442\u043c\u0435\u0442\u0438\u0442\u044c \u00ab\u0421\u0434\u0435\u043b\u0430\u043d\u043e\u00bb \u2014 \u043d\u0430\u043f\u043e\u043c\u043d\u0438\u0442 \u043f\u043e\u0432\u0442\u043e\u0440\u043d\u043e.</div>';
+      '<div id="esc-hint" style="font-size:12px;opacity:0.55;margin-top:7px;">\u0415\u0441\u043b\u0438 \u043d\u0435 \u043e\u0442\u043c\u0435\u0442\u0438\u0442\u044c \u00ab\u0421\u0434\u0435\u043b\u0430\u043d\u043e\u00bb \u2014 \u043d\u0430\u043f\u043e\u043c\u043d\u0438\u0442 \u043f\u043e\u0432\u0442\u043e\u0440\u043d\u043e.</div></details>';
     list.parentNode.insertBefore(host, list);
   }
   _escLoad();
