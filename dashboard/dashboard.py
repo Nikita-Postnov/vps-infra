@@ -4385,6 +4385,51 @@ def _notify_time_read(uid=None) -> str:
         return "07:30"
 
 
+_SYSNOTIFY_CFG_PATH = Path("/root/telegram_bot/Data/sysnotify_config.json")
+
+
+def _sysnotify_read() -> dict:
+    try:
+        cfg = _json.loads(_SYSNOTIFY_CFG_PATH.read_text(encoding="utf-8"))
+        if isinstance(cfg, dict):
+            return cfg
+    except Exception:
+        pass
+    return {}
+
+
+@app.get("/api/sysnotify")
+async def api_sysnotify_get(request: Request = None):
+    cfg = _sysnotify_read()
+    b = cfg.get("backup") or {}
+    try:
+        h = int(b.get("h", 3)); m = int(b.get("m", 0))
+        if not (0 <= h < 24 and 0 <= m < 60):
+            h, m = 3, 0
+    except Exception:
+        h, m = 3, 0
+    return {"ok": True, "backup_time": f"{h:02d}:{m:02d}"}
+
+
+@app.post("/api/sysnotify")
+async def api_sysnotify_set(body: dict, request: Request = None):
+    t = str(body.get("backup_time", "")).strip()
+    try:
+        hh, mm = map(int, t.split(":"))
+        assert 0 <= hh <= 23 and 0 <= mm <= 59
+    except Exception:
+        return {"ok": False, "error": "bad time"}
+    cfg = _sysnotify_read()
+    b = cfg.get("backup") or {}
+    b["h"] = hh; b["m"] = mm
+    cfg["backup"] = b
+    fd, tmp = tempfile.mkstemp(dir=str(_SYSNOTIFY_CFG_PATH.parent), suffix=".tmp")
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        _json.dump(cfg, f, ensure_ascii=False)
+    os.replace(tmp, str(_SYSNOTIFY_CFG_PATH))
+    return {"ok": True, "backup_time": f"{hh:02d}:{mm:02d}"}
+
+
 @app.get("/api/notify_time")
 async def api_notify_time_get(request: Request = None):
     _uid = getattr(request.state, "uid", _ADMIN_USER_ID) if request is not None else _ADMIN_USER_ID
