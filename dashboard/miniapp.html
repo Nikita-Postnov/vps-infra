@@ -283,8 +283,8 @@ body {
 .qa-note { cursor: pointer; position: relative; }
 .qa-note-text { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .qa-note.expanded .qa-note-text { display: block; -webkit-line-clamp: unset; }
-#qc-overlay .modal.qc-fs { position: fixed; inset: 0; width: 100%; max-width: none; height: 100dvh; max-height: 100dvh; border-radius: 0; margin: 0; display: flex; flex-direction: column; z-index: 970; padding-top: max(12px, var(--safe-top, 12px)); overflow: hidden; }
-#qc-overlay .modal.qc-fs > #qc-text { flex: 1 1 auto; height: auto; min-height: 0; resize: none; }
+#qc-overlay .modal.qc-fs { position: fixed; inset: 0; width: 100%; max-width: none; height: 100dvh; max-height: 100dvh; border-radius: 0; margin: 0; display: flex; flex-direction: column; z-index: 970; padding-top: max(12px, var(--safe-top, 12px)); overflow-y: auto; -webkit-overflow-scrolling: touch; }
+#qc-overlay .modal.qc-fs > #qc-text { flex: 1 1 auto; height: auto; min-height: 60dvh; resize: none; box-sizing: border-box; }
 #qc-overlay .modal.qc-fs > #qc-tags-wrap, #qc-overlay .modal.qc-fs > #qc-attach-sec, #qc-overlay .modal.qc-fs > #qc-list-wrap { flex: 0 0 auto; }
 .qc-fs-btn { padding:4px 12px;border-radius:7px;border:1px solid var(--border);background:var(--secondary);color:var(--text);cursor:pointer;margin-left:auto; }
 .qa-note-actions { display: none; margin-top: 8px; gap: 8px; }
