@@ -204,6 +204,9 @@ body {
 }
 .toast.show { opacity: 1; }
 
+.rem-settings-details { background: var(--secondary); border: 1px solid var(--overlay-strong); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; }
+.rem-settings-details > summary { font-size: 14px; font-weight: 500; cursor: pointer; list-style: none; display: flex; align-items: center; }
+.rem-settings-details > summary::-webkit-details-marker { display: none; }
 .rem-settings-details > summary::before { content: '\25b6'; display:inline-block; margin-right:8px; font-size:11px; transition: transform .15s; }
 .rem-settings-details[open] > summary::before { transform: rotate(90deg); }
 .rem-toolbar {
@@ -692,8 +695,8 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
 <div class="vc-bar" id="vc-bar-todo" style="display:none"><button class="vc-btn" id="vc-btn-todo" onclick="toggleVoiceCreate('todo')">🎤 Голос</button></div>
 <div id="todos-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
 <div id="checks-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
-<details id="notify-time-box" class="rem-settings-details" style="display:none;padding:14px 12px;margin-bottom:8px;border:1px solid var(--overlay-strong);border-radius:12px;">
-  <summary style="font-size:14px;font-weight:500;cursor:pointer;list-style:none;">⚙️ Настройки уведомлений</summary>
+<details id="notify-time-box" class="rem-settings-details" style="display:none;">
+  <summary >⚙️ Настройки уведомлений</summary>
   <div style="margin-top:12px;">
   <label for="notify-time" style="display:block;font-size:14px;margin-bottom:6px;">⏰ Время утренних уведомлений (дайджест + ДР)</label>
   <input id="notify-time" type="time" style="width:auto;" onchange="_saveNotifyTime()">
@@ -7416,9 +7419,9 @@ function _renderEscSettings() {
     if (!list || !list.parentNode) return;
     host = document.createElement('div');
     host.id = 'esc-settings';
-    host.style.cssText = 'background:var(--secondary);border-radius:12px;padding:12px 14px;margin-bottom:12px;';
+    host.style.cssText = 'margin-bottom:0;';
     host.innerHTML =
-      '<details class="rem-settings-details"><summary style="font-size:14px;font-weight:500;cursor:pointer;list-style:none;">\u2699\ufe0f \u041f\u043e\u0432\u0442\u043e\u0440 \u043d\u0430\u043f\u043e\u043c\u0438\u043d\u0430\u043d\u0438\u0439</summary>' +
+      '<details class="rem-settings-details"><summary >\u2699\ufe0f \u041f\u043e\u0432\u0442\u043e\u0440 \u043d\u0430\u043f\u043e\u043c\u0438\u043d\u0430\u043d\u0438\u0439</summary>' +
       '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px;">' +
         '<label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:14px;">' +
           '<input type="checkbox" id="esc-on" onchange="_escToggle()" style="width:18px;height:18px;"> \u0432\u043a\u043b' +
@@ -7563,7 +7566,7 @@ async function loadReminders() {
     var _tpls = items.filter(function(r){ return !!r.tpl; });
     var _rems = items.filter(function(r){ return !r.tpl; });
     var _tplHtml = _tpls.length
-      ? '<details class="rem-settings-details" style="margin-bottom:10px;"><summary style="font-size:14px;font-weight:500;cursor:pointer;list-style:none;">\u2b50 \u0428\u0430\u0431\u043b\u043e\u043d\u044b (' + _tpls.length + ')</summary><div style="margin-top:10px;">' + _tpls.map(_renderRemCard).join('') + '</div></details>'
+      ? '<details class="rem-settings-details" style="margin-bottom:10px;"><summary >\u2b50 \u0428\u0430\u0431\u043b\u043e\u043d\u044b (' + _tpls.length + ')</summary><div style="margin-top:10px;">' + _tpls.map(_renderRemCard).join('') + '</div></details>'
       : '';
     el.innerHTML = _tplHtml + _rsBar + _rems.map(_renderRemCard).join('');
   } catch (e) {
