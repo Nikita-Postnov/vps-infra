@@ -7565,7 +7565,7 @@ async function loadReminders() {
     var _tplHtml = _tpls.length
       ? '<details class="rem-settings-details" style="margin-bottom:10px;"><summary style="font-size:14px;font-weight:500;cursor:pointer;list-style:none;">\u2b50 \u0428\u0430\u0431\u043b\u043e\u043d\u044b (' + _tpls.length + ')</summary><div style="margin-top:10px;">' + _tpls.map(_renderRemCard).join('') + '</div></details>'
       : '';
-    el.innerHTML = _rsBar + _tplHtml + _rems.map(_renderRemCard).join('');
+    el.innerHTML = _tplHtml + _rsBar + _rems.map(_renderRemCard).join('');
   } catch (e) {
     el.innerHTML = '<div class="empty">Ошибка загрузки</div>';
   }
