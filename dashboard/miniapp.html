@@ -667,7 +667,7 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
   <div id="tc-result" style="font-size:15px;margin-top:10px;text-align:center;min-height:20px;font-weight:600;color:var(--link);"></div>
 </div>
 <div id="today-list" style="padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
-<div class="vc-bar" id="vc-bar-reminder" style="display:none"><button class="vc-btn" id="vc-btn-reminder" onclick="toggleVoiceCreate('reminder')">🎤 Голос</button></div>
+<div class="vc-bar" id="vc-bar-reminder" style="display:none"><button class="vc-btn" id="vc-btn-reminder" onclick="toggleVoiceCreate('reminder')">🎤 Голос</button><button class="vc-btn" id="vc-tpl-reminder" onclick="if(typeof openRemTemplatePicker==='function')openRemTemplatePicker()" style="margin-left:8px;">⭐ Из шаблона</button></div>
 <div id="reminders-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
 <div id="notes-filter" style="display:none">
   <select id="notes-sort" onchange="onNotesSort()">
@@ -7403,16 +7403,10 @@ function _keepScroll(containerId) {
 }
 
 function _renderRemTplBtn() {
-  if (document.getElementById('rem-tpl-btn')) return;
-  var list = document.getElementById('reminders-list');
-  if (!list || !list.parentNode) return;
-  var b = document.createElement('button');
-  b.id = 'rem-tpl-btn';
-  b.textContent = '\u2b50 \u0418\u0437 \u0448\u0430\u0431\u043b\u043e\u043d\u0430';
-  b.style.cssText = 'margin-bottom:10px;padding:7px 14px;border-radius:8px;border:1px solid var(--border);' +
-    'background:var(--input-bg);color:var(--text);font-size:14px;cursor:pointer;';
-  b.onclick = function () { if (typeof openRemTemplatePicker === 'function') openRemTemplatePicker(); };
-  list.parentNode.insertBefore(b, list);
+  // Кнопка «Из шаблона» перенесена в панель #vc-bar-reminder (рядом с «Голос»).
+  // Убираем старую кнопку из-под списка, если осталась от прежней версии.
+  var _old = document.getElementById('rem-tpl-btn');
+  if (_old && _old.parentNode) _old.parentNode.removeChild(_old);
 }
 function _renderEscSettings() {
   _renderRemTplBtn();
