@@ -694,6 +694,9 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
   <label for="notify-time" style="display:block;font-size:14px;margin-bottom:6px;">⏰ Время утренних уведомлений (дайджест + ДР)</label>
   <input id="notify-time" type="time" style="width:auto;" onchange="_saveNotifyTime()">
   <div id="notify-time-status" style="font-size:12px;opacity:0.6;margin-top:4px;min-height:14px;"></div>
+  <label for="backup-time" style="display:block;font-size:14px;margin:12px 0 6px;">💾 Время автобэкапа БД</label>
+  <input id="backup-time" type="time" style="width:auto;" onchange="_saveBackupTime()">
+  <div id="backup-time-status" style="font-size:12px;opacity:0.6;margin-top:4px;min-height:14px;"></div>
 </div>
 <div id="birthdays-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
 <div id="help-list" style="display:none"><div class="loading">Загрузка...</div></div>
@@ -6454,6 +6457,7 @@ function showTab(tab, focusId) {
       var _ntbHost = document.getElementById(tab === 'reminders' ? 'reminders-list' : 'birthdays-list');
       if (_ntbHost && _ntbHost.parentNode) _ntbHost.parentNode.insertBefore(_ntb, _ntbHost);
       if (typeof _loadNotifyTime === 'function') _loadNotifyTime();
+      if (typeof _loadBackupTime === 'function') _loadBackupTime();
     }
   }
   document.getElementById('notes-filter').style.display = (tab === 'notes') ? '' : 'none';
@@ -8105,6 +8109,36 @@ function _daysUntil(day, month) {
 }
 
 window._loadNotifyTime = _loadNotifyTime;
+window._loadBackupTime = _loadBackupTime;
+async function _loadBackupTime() {
+  var inp = document.getElementById("backup-time");
+  if (!inp) return;
+  try {
+    var r = await fetch("/api/sysnotify");
+    var j = await r.json();
+    if (j && j.ok && j.backup_time) inp.value = j.backup_time;
+  } catch (e) {}
+}
+window._saveBackupTime = _saveBackupTime;
+async function _saveBackupTime() {
+  var inp = document.getElementById("backup-time");
+  var st  = document.getElementById("backup-time-status");
+  if (!inp || !inp.value) return;
+  try {
+    var r = await fetch("/api/sysnotify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ backup_time: inp.value })
+    });
+    var j = await r.json();
+    if (j && j.ok) {
+      if (st) st.textContent = "\u2705 \u0421\u043e\u0445\u0440\u0430\u043d\u0435\u043d\u043e: " + j.backup_time;
+      if (typeof toast === "function") toast("\u2705 \u0412\u0440\u0435\u043c\u044f \u0431\u044d\u043a\u0430\u043f\u0430 \u0441\u043e\u0445\u0440\u0430\u043d\u0435\u043d\u043e");
+    } else {
+      if (st) st.textContent = "\u26a0 \u041e\u0448\u0438\u0431\u043a\u0430";
+    }
+  } catch (e) {}
+}
 async function _loadNotifyTime() {
   var inp = document.getElementById("notify-time");
   if (!inp) return;
