@@ -3696,6 +3696,12 @@ async function loadVault() {
   el.innerHTML = '<div class="loading">Загрузка...</div>';
   try {
     const r = await fetch('/api/vault/meta');
+    if (!r.ok) { /* _vault403 */
+      var _vm = '\u041f\u0430\u0440\u043e\u043b\u0438 \u043d\u0435\u0434\u043e\u0441\u0442\u0443\u043f\u043d\u044b';
+      try { var _vj = await r.json(); if (_vj && (_vj.detail || _vj.error)) _vm = _vj.detail || _vj.error; } catch (e) {}
+      el.innerHTML = '<div class="empty">' + escHtml(_vm) + '</div>';
+      return;
+    }
     const d = await r.json();
     if (!d.ok) {
       el.innerHTML = '<div class="empty">Хранилище не создано.<br>'
