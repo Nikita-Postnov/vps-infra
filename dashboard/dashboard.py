@@ -184,7 +184,7 @@ def _require_admin(request) -> None:
     init_data = request.headers.get("X-Telegram-Init-Data", "")
     uid = _verify_init_data(init_data)
     if uid != _ADMIN_USER_ID:
-        raise HTTPException(status_code=403, detail="Доступ только администратору")
+        raise HTTPException(status_code=403, detail="🔒 Пароли только для владельца")
 
 
 async def _run(cmd: str) -> str:
