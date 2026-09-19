@@ -10250,8 +10250,14 @@ async function loadStorage(){
   if(!host) return;
   try{
     var q=await(await fetch('/api/storage/quota')).json();
-    var d=await(await fetch('/api/storage/list?path='+encodeURIComponent(_storagePath))).json();
-    if(!d.ok){ host.innerHTML='<div class="sys-row">\u041e\u0448\u0438\u0431\u043a\u0430: '+(d.error||'')+'</div>'; return; }
+    var _lr=await fetch('/api/storage/list?path='+encodeURIComponent(_storagePath));
+    if(!d.ok){ host.innerHTML='<div class="sys-row">\u041e\u0448\u0438\u0431\u043a\u0430: '+(d.error||d.detail||'')+'</div>'; return; }
+    if(!_lr.ok){ /* _storage403 */
+      var _m='\u0425\u0440\u0430\u043d\u0438\u043b\u0438\u0449\u0435 \u043d\u0435\u0434\u043e\u0441\u0442\u0443\u043f\u043d\u043e';
+      try{ var _ej=await _lr.json(); if(_ej&&(_ej.detail||_ej.error)) _m=_ej.detail||_ej.error; }catch(e){}
+      host.innerHTML='<div style="text-align:center;opacity:.75;padding:40px 16px;font-size:15px;">'+(_lr.status===403?'\ud83d\udd12 ':'\u26a0\ufe0f ')+escHtml(_m)+'</div>'; return;
+    }
+    var d=await _lr.json();
     var h='';
     h+='<div style="font-size:12px;opacity:.6;margin-bottom:8px;">\u0421\u0432\u043e\u0431\u043e\u0434\u043d\u043e: '+_fmtBytes(q.free_for_upload||0)+'</div>';
     h+='<div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-bottom:8px;font-size:13px;">';
