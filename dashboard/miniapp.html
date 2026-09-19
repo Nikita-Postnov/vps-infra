@@ -283,6 +283,10 @@ body {
 .qa-note { cursor: pointer; position: relative; }
 .qa-note-text { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .qa-note.expanded .qa-note-text { display: block; -webkit-line-clamp: unset; }
+#qc-overlay .modal.qc-fs { position: fixed; inset: 0; width: 100%; max-width: none; height: 100dvh; max-height: 100dvh; border-radius: 0; margin: 0; display: flex; flex-direction: column; z-index: 970; padding-top: max(12px, var(--safe-top, 12px)); overflow: hidden; }
+#qc-overlay .modal.qc-fs > #qc-text { flex: 1 1 auto; height: auto; min-height: 0; resize: none; }
+#qc-overlay .modal.qc-fs > #qc-tags-wrap, #qc-overlay .modal.qc-fs > #qc-attach-sec, #qc-overlay .modal.qc-fs > #qc-list-wrap { flex: 0 0 auto; }
+.qc-fs-btn { padding:4px 12px;border-radius:7px;border:1px solid var(--border);background:var(--secondary);color:var(--text);cursor:pointer;margin-left:auto; }
 .qa-note-actions { display: none; margin-top: 8px; gap: 8px; }
 .qa-note.expanded .qa-note-actions { display: flex; }
 .text.clamped { max-height: 7.5em; overflow: hidden; position: relative; }
@@ -784,7 +788,7 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
   <div class="modal">
     <h3 id="qc-title">Новый элемент</h3>
     <label for="qc-text">Текст</label>
-    <div id="qc-fmt" style="display:flex;gap:6px;margin-bottom:6px;"><button type="button" onclick="mdWrap('**')" title="Жирный" style="padding:4px 12px;border-radius:7px;border:1px solid var(--border);background:var(--secondary);color:var(--text);font-weight:700;cursor:pointer;">Ж</button><button type="button" onclick="mdWrap('*')" title="Курсив" style="padding:4px 12px;border-radius:7px;border:1px solid var(--border);background:var(--secondary);color:var(--text);font-style:italic;cursor:pointer;">К</button><button type="button" onclick="mdWrap('`')" title="Моноширинный" style="padding:4px 12px;border-radius:7px;border:1px solid var(--border);background:var(--secondary);color:var(--text);font-family:monospace;cursor:pointer;">&lt;/&gt;</button></div><textarea id="qc-text" rows="8" placeholder="Что записать?" spellcheck="true" lang="ru" autocorrect="on" autocapitalize="sentences"></textarea>
+    <div id="qc-fmt" style="display:flex;gap:6px;margin-bottom:6px;"><button type="button" onclick="mdWrap('**')" title="Жирный" style="padding:4px 12px;border-radius:7px;border:1px solid var(--border);background:var(--secondary);color:var(--text);font-weight:700;cursor:pointer;">Ж</button><button type="button" onclick="mdWrap('*')" title="Курсив" style="padding:4px 12px;border-radius:7px;border:1px solid var(--border);background:var(--secondary);color:var(--text);font-style:italic;cursor:pointer;">К</button><button type="button" onclick="mdWrap('`')" title="Моноширинный" style="padding:4px 12px;border-radius:7px;border:1px solid var(--border);background:var(--secondary);color:var(--text);font-family:monospace;cursor:pointer;">&lt;/&gt;</button><button type="button" onclick="qcToggleFs()" title="На весь экран" id="qc-fs-btn" class="qc-fs-btn">⤢</button></div><textarea id="qc-text" rows="8" placeholder="Что записать?" spellcheck="true" lang="ru" autocorrect="on" autocapitalize="sentences"></textarea>
     <div id="qc-tags-wrap" style="display:none">
       <label for="qc-tags">Теги (через запятую)</label>
       <div style="position:relative;">
@@ -8807,6 +8811,25 @@ function editNote(id) {
 }
 window.editNote = editNote;
 
+window.qcToggleFs = function () {
+  var ov = document.getElementById('qc-overlay');
+  if (!ov) return;
+  var modal = ov.querySelector('.modal');
+  if (!modal) return;
+  var on = modal.classList.toggle('qc-fs');
+  var btn = document.getElementById('qc-fs-btn');
+  if (btn) { btn.textContent = on ? '\u2921' : '\u2922'; btn.title = on ? '\u0421\u0432\u0435\u0440\u043d\u0443\u0442\u044c' : '\u041d\u0430 \u0432\u0435\u0441\u044c \u044d\u043a\u0440\u0430\u043d'; }
+  if (on) { try { document.getElementById('qc-text').focus(); } catch (e) {} }
+};
+window._qcResetFs = function () {
+  var ov = document.getElementById('qc-overlay');
+  if (!ov) return;
+  var modal = ov.querySelector('.modal');
+  if (modal) modal.classList.remove('qc-fs');
+  var btn = document.getElementById('qc-fs-btn');
+  if (btn) { btn.textContent = '\u2922'; btn.title = '\u041d\u0430 \u0432\u0435\u0441\u044c \u044d\u043a\u0440\u0430\u043d'; }
+};
+
 async function editTodo(id) {
   const todos = window._todosCache || [];
   const todo = todos.find(x => x.id === id);
@@ -9517,7 +9540,7 @@ function escCal(s) {
   }
   window.qcOpen = qcOpen;
   window.qcClose = function() {
-    document.getElementById('qc-overlay').classList.remove('show');
+    if(window._qcResetFs)window._qcResetFs(); document.getElementById('qc-overlay').classList.remove('show');
     if (window._stShow) window._stShow();
     _kbReset();
     // Без сброса повторное редактирование той же записи не открывалось.
