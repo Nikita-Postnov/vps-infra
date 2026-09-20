@@ -701,7 +701,7 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
   <label for="notify-time" style="display:block;font-size:14px;margin-bottom:6px;">⏰ Время утренних уведомлений (дайджест + ДР)</label>
   <input id="notify-time" type="time" style="width:auto;" onchange="_saveNotifyTime()">
   <div id="notify-time-status" style="font-size:12px;opacity:0.6;margin-top:4px;min-height:14px;"></div>
-  <label for="backup-time" style="display:block;font-size:14px;margin:12px 0 6px;">💾 Время автобэкапа БД</label>
+  <label for="backup-time" style="display:block;font-size:14px;margin:12px 0 6px;">💾 Время копии БД (reminders.db)</label><div id="backup-time-note" style="font-size:12px;opacity:0.55;margin-bottom:6px;">Архив tar.gz (все файлы) отправляется отдельно в 03:00</div>
   <input id="backup-time" type="time" style="width:auto;" onchange="_saveBackupTime()">
   <div id="backup-time-status" style="font-size:12px;opacity:0.6;margin-top:4px;min-height:14px;"></div>
   </div>
