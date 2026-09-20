@@ -629,7 +629,9 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
   <button class="tab" data-tab="game" onclick="openGame()">🎮 Игра</button>
 </div>
 
-<div id="quiet-box" style="display:none;padding:14px 12px;margin-bottom:8px;border:1px solid var(--overlay-strong);border-radius:12px;">
+<details id="quiet-box" class="rem-settings-details" style="display:none;" ontoggle="_todayDetailsSave(this)">
+  <summary>🔕 Тихий час (без звука)</summary>
+  <div style="margin-top:12px;">
   <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:14px;margin-bottom:8px;">
     <input type="checkbox" id="quiet-on" onchange="_saveQuiet()" style="width:18px;height:18px;">
     🔕 Тихий час (без звука)
@@ -642,9 +644,11 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
   </div>
   <div style="font-size:12px;opacity:0.6;margin-top:6px;">Напоминания в этот период придут без звука</div>
   <div id="quiet-status" style="font-size:12px;opacity:0.6;margin-top:4px;min-height:14px;"></div>
-</div>
-<div id="time-calc-box" style="display:none;padding:14px 12px;margin-bottom:8px;border:1px solid var(--overlay-strong);border-radius:12px;">
-  <div style="font-size:14px;margin-bottom:8px;">🕑 Калькулятор времени</div>
+  </div>
+</details>
+<details id="time-calc-box" class="rem-settings-details" style="display:none;" ontoggle="_todayDetailsSave(this)">
+  <summary>🕑 Калькулятор времени</summary>
+  <div style="margin-top:12px;">
   <div style="display:flex;gap:6px;margin-bottom:10px;">
     <button id="tc-mode-add" type="button" onclick="_tcSetMode('add')" class="sys-btn" style="flex:1;padding:6px;background:var(--btn);color:var(--btn-text);">➕ Интервал</button>
     <button id="tc-mode-until" type="button" onclick="_tcSetMode('until')" class="sys-btn" style="flex:1;padding:6px;">⏳ Прошло/осталось</button>
@@ -668,7 +672,8 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
   <div id="tc-neg-hint" style="font-size:11px;opacity:0.55;margin-bottom:8px;">Отрицательные — вычитание</div>
   <button class="btn-primary" onclick="_tcCalc()" style="width:100%;padding:9px;">Вычислить</button>
   <div id="tc-result" style="font-size:15px;margin-top:10px;text-align:center;min-height:20px;font-weight:600;color:var(--link);"></div>
-</div>
+  </div>
+</details>
 <div id="today-list" style="padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
 <div class="vc-bar" id="vc-bar-reminder" style="display:none"><button class="vc-btn" id="vc-btn-reminder" onclick="toggleVoiceCreate('reminder')">🎤 Голос</button><button class="vc-btn" id="vc-tpl-reminder" onclick="if(typeof openRemTemplatePicker==='function')openRemTemplatePicker()" style="margin-left:8px;">⭐ Из шаблона</button></div>
 <div id="reminders-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
@@ -6357,6 +6362,20 @@ function _scrollToCard(elId, attempt, scrolled, deadline) {
   setTimeout(function () { _scrollToCard(elId, attempt + 1, scrolled, deadline); }, 100);
 }
 window.showTab = showTab;
+window._todayDetailsSave = function (el) {
+  try { localStorage.setItem('det_' + el.id, el.open ? '1' : '0'); } catch (e) {}
+};
+window._todayDetailsRestore = function () {
+  ['quiet-box', 'time-calc-box'].forEach(function (id) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    try {
+      var v = localStorage.getItem('det_' + id);
+      if (v === '1') el.open = true;
+      else if (v === '0') el.open = false;
+    } catch (e) {}
+  });
+};
 function _tcNow() {
   var d = new Date();
   var p = function(n){ return String(n).padStart(2,"0"); };
@@ -6451,6 +6470,7 @@ function showTab(tab, focusId) {
   if (_qb) {
     _qb.style.display = (tab === 'today') ? '' : 'none';
     if (tab === 'today' && typeof _loadQuiet === 'function') _loadQuiet();
+    if (tab === 'today' && typeof _todayDetailsRestore === 'function') _todayDetailsRestore();
   }
   var _tcb = document.getElementById('time-calc-box');
   if (_tcb) {
