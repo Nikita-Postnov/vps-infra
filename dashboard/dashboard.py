@@ -969,6 +969,61 @@ def _qa_groq(topic: str, detail: bool, mode: str = "qa") -> str:
         return f"\x00ERR:\u041e\u0448\u0438\u0431\u043a\u0430 \u0433\u0435\u043d\u0435\u0440\u0430\u0446\u0438\u0438: {e}"
 
 
+def _bday_greeting_groq(name: str, age=None, style: str = "warm") -> str:
+    """Поздравление с ДР через Groq. Маркер ошибки \x00ERR: (как _qa_groq)."""
+    import httpx
+    try:
+        key = open(_GROQ_KEY_PATH, encoding="utf-8").read().strip()
+    except Exception as e:
+        return f"\x00ERR:\u041e\u0448\u0438\u0431\u043a\u0430 \u043a\u043b\u044e\u0447\u0430: {e}"
+    proxy = _groq_proxy_url()
+    _styles = {
+        "warm": "\u0442\u0451\u043f\u043b\u043e\u0435, \u0438\u0441\u043a\u0440\u0435\u043d\u043d\u0435\u0435, \u0434\u0443\u0448\u0435\u0432\u043d\u043e\u0435",
+        "funny": "\u0432\u0435\u0441\u0451\u043b\u043e\u0435, \u0441 \u044e\u043c\u043e\u0440\u043e\u043c, \u043d\u0435\u0437\u0430\u0442\u0435\u0439\u043b\u0438\u0432\u043e\u0435",
+        "short": "\u043a\u043e\u0440\u043e\u0442\u043a\u043e\u0435 (1-2 \u043f\u0440\u0435\u0434\u043b\u043e\u0436\u0435\u043d\u0438\u044f), \u0434\u043b\u044f \u0421\u041c\u0421",
+        "poem": "\u0432 \u0441\u0442\u0438\u0445\u0430\u0445 (4-8 \u0441\u0442\u0440\u043e\u043a)",
+    }
+    _st = _styles.get(style, _styles["warm"])
+    _age_part = ""
+    try:
+        if age is not None and int(age) > 0:
+            _age_part = f" \u0418\u043c\u0435\u043d\u0438\u043d\u043d\u0438\u043a\u0443 \u0438\u0441\u043f\u043e\u043b\u043d\u044f\u0435\u0442\u0441\u044f {int(age)}."
+    except Exception:
+        pass
+    sys_p = (
+        "\u0422\u044b \u043f\u0438\u0448\u0435\u0448\u044c \u043f\u043e\u0437\u0434\u0440\u0430\u0432\u043b\u0435\u043d\u0438\u0435 \u0441 \u0434\u043d\u0451\u043c \u0440\u043e\u0436\u0434\u0435\u043d\u0438\u044f \u043d\u0430 \u0440\u0443\u0441\u0441\u043a\u043e\u043c \u044f\u0437\u044b\u043a\u0435. "
+        f"\u0421\u0442\u0438\u043b\u044c: {_st}.{_age_part} "
+        "\u041e\u0431\u0440\u0430\u0449\u0430\u0439\u0441\u044f \u043f\u043e \u0438\u043c\u0435\u043d\u0438. \u0411\u0435\u0437 \u043f\u043e\u044f\u0441\u043d\u0435\u043d\u0438\u0439, \u0431\u0435\u0437 \u043a\u0430\u0432\u044b\u0447\u0435\u043a, \u0442\u043e\u043b\u044c\u043a\u043e \u0442\u0435\u043a\u0441\u0442 \u043f\u043e\u0437\u0434\u0440\u0430\u0432\u043b\u0435\u043d\u0438\u044f."
+    )
+    user_msg = "\u0418\u043c\u044f: " + (name or "\u0438\u043c\u0435\u043d\u0438\u043d\u043d\u0438\u043a")
+    try:
+        with httpx.Client(proxy=proxy, timeout=45) as c:
+            r = c.post("https://api.groq.com/openai/v1/chat/completions",
+                headers={"Authorization": f"Bearer {key}"},
+                json={"model": "openai/gpt-oss-120b",
+                      "messages": [{"role": "system", "content": sys_p},
+                                   {"role": "user", "content": user_msg}],
+                      "max_tokens": 600, "temperature": 0.9})
+        if r.status_code == 200:
+            return r.json()["choices"][0]["message"]["content"]
+        return f"\x00ERR:\u041e\u0448\u0438\u0431\u043a\u0430 Groq: {r.status_code}"
+    except Exception as e:
+        return f"\x00ERR:\u041e\u0448\u0438\u0431\u043a\u0430 \u0433\u0435\u043d\u0435\u0440\u0430\u0446\u0438\u0438: {e}"
+
+
+@app.post("/api/bday/greeting")
+async def api_bday_greeting(body: dict, request: Request = None):
+    name = str(body.get("name", "")).strip()
+    if not name:
+        return {"ok": False, "error": "\u043f\u0443\u0441\u0442\u043e\u0435 \u0438\u043c\u044f"}
+    style = str(body.get("style", "warm")).strip()
+    age = body.get("age")
+    text = await asyncio.to_thread(_bday_greeting_groq, name, age, style)
+    if text.startswith("\x00ERR:"):
+        return {"ok": False, "error": text[len("\x00ERR:"):]}
+    return {"ok": True, "text": text}
+
+
 @app.post("/api/gpt")
 async def api_gpt(body: dict):
     """\u0427\u0438\u0441\u0442\u044b\u0439 \u0447\u0430\u0442 \u0441 AI. \u041f\u0440\u0438\u043d\u0438\u043c\u0430\u0435\u0442 messages (\u0438\u0441\u0442\u043e\u0440\u0438\u044f \u0434\u0438\u0430\u043b\u043e\u0433\u0430)."""
