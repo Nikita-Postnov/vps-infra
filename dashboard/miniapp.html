@@ -8217,6 +8217,13 @@ async function _saveNotifyTime() {
   }
 }
 window._bdayGreetState = { name: '', age: null };
+window._bdayGreetFromBtn = function (btn) {
+  if (!btn) return;
+  var name = btn.getAttribute('data-bn') || '';
+  var aRaw = btn.getAttribute('data-ba') || '';
+  var age = aRaw === '' ? null : parseInt(aRaw, 10);
+  window._bdayGreetOpen(name, isNaN(age) ? null : age);
+};
 window._bdayGreetOpen = function (name, age) {
   window._bdayGreetState = { name: name || '', age: (age == null ? null : age) };
   var nm = document.getElementById('bgreet-name');
@@ -8334,9 +8341,8 @@ function renderBirthdays() {
       '" onclick="editBirthday(' + b.idx + ')">' +
       '<div class="bday-name">' + escHtml(b.name) + '</div>' +
       '<div class="bday-when">' + dateShort + ' \u00b7 ' + when + _ageStr + '</div>' +
+      '<button class="icon-btn bday-greet" title="🎉" data-bn="' + escHtml(b.name || '') + '" data-ba="' + (b.birth_year ? _bdayAge(b.day, b.month, b.birth_year) : '') + '" onclick="event.stopPropagation();_bdayGreetFromBtn(this)">🎉</button>' +
       '<button class="icon-btn del" title="Удалить" ' +
-      '<button class="icon-btn" title="🎉" ' +
-        'onclick="event.stopPropagation();_bdayGreetOpen(' + JSON.stringify(String(b.name || '')).replace(/'/g, '&#39;') + ',' + (b.birth_year ? '_bdayAge(' + b.day + ',' + b.month + ',' + b.birth_year + ')' : 'null') + ')">🎉</button>' +
         'onclick="event.stopPropagation();delBirthday(' + b.idx + ')">' + _icon('trash') + '</button>' +
       '</div>';
   });
