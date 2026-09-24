@@ -1216,6 +1216,17 @@ const tg = window.Telegram?.WebApp;
       window.openAttachLightbox(url, name);
       return;
     }
+    // _attMobileFirst: на мобильном Telegram <a download> в WebView не работает,
+    // fetch не бросает -> blob-путь тихо проваливается. Идём нативно СРАЗУ.
+    var _plDl = (tg && tg.platform) ? String(tg.platform).toLowerCase() : '';
+    if (_plDl === 'android' || _plDl === 'ios') {
+      if (tg && typeof tg.downloadFile === 'function') {
+        try { tg.downloadFile({ url: absUrl, file_name: name || 'file' }); return; } catch (e) {}
+      }
+      if (tg && typeof tg.openLink === 'function') {
+        try { tg.openLink(absUrl); return; } catch (e) {}
+      }
+    }
     // 1) blob-скачивание через fetch — надёжно на десктопе и в браузере.
     (async function () {
       try {
