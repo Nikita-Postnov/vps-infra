@@ -8234,6 +8234,11 @@ window._bdayGreetOpen = function (name, age) {
   if (cp) cp.style.display = 'none';
   var gen = document.getElementById('bgreet-gen');
   if (gen) gen.textContent = '🎲 Сгенерировать';
+  try {
+    var _bs = localStorage.getItem('bgreet_style');
+    var _bsel = document.getElementById('bgreet-style');
+    if (_bs && _bsel) _bsel.value = _bs;
+  } catch (e) {}
   document.getElementById('bgreet-overlay').classList.add('show');
 };
 window._bdayGreetGen = async function () {
@@ -8242,6 +8247,7 @@ window._bdayGreetGen = async function () {
   var gen = document.getElementById('bgreet-gen');
   var cp = document.getElementById('bgreet-copy');
   if (!tx) return;
+  try { if (st) localStorage.setItem('bgreet_style', st.value); } catch (e) {}
   tx.textContent = '…';
   if (gen) gen.disabled = true;
   try {
