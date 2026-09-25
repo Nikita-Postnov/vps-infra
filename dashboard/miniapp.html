@@ -8414,7 +8414,7 @@ function renderBirthdays() {
 function openBdayModal() {
   _editingBdayIdx = null;
   document.getElementById('bday-title').textContent = '🎂 Новый день рождения';
-  document.getElementById('bday-name').value = '';
+  document.getElementById('bday-name').value = 'ДР ';
   var _bdayPrefill = new Date();  // предзаполняем день+месяц сегодняшними
   document.getElementById('bday-day').value = _bdayPrefill.getDate();
   document.getElementById('bday-month').value = String(_bdayPrefill.getMonth() + 1);
