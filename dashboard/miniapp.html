@@ -1825,6 +1825,12 @@ async function resetCheck(li) {
     const j = await r.json();
     if (j && j.ok === false) { toast('Ошибка: ' + (j.error || '')); return; }
   } catch (e) { toast('Сбой сети'); }
+  // сброс всего листа -> обнулить подходы x[N] всех пунктов
+  if (!done && window._repsParse && Array.isArray(cl.items)) {
+    cl.items.forEach(function (it) {
+      if (it && window._repsParse(it.t)) window._repsSet(cl.name, it.t, 0);
+    });
+  }
   loadChecks();
 }
 function renameCheck(li){
@@ -1871,6 +1877,12 @@ async function toggleCheck(li, ii) {
   const val = !it.d;
   it.d = val;
   _chkMark('itm-' + li + '-' + ii, val);
+  // _repsResetOnUncheck: сняли галочку пункта -> обнулить подходы x[N]
+  if (!val && window._repsParse && window._repsParse(it.t)) {
+    window._repsSet(cl.name, it.t, 0);
+    var _rs = document.getElementById('reps-' + li + '-' + ii);
+    if (_rs) _rs.textContent = '[0/' + window._repsParse(it.t) + ']';
+  }
   // У родителя с подпунктами клик проставляет их все.
   if (Array.isArray(it.s)) {
     it.s.forEach(function (sb, si) {
