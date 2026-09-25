@@ -3457,6 +3457,27 @@ async def api_checks_edit(body: dict, request: Request = None):
     return {"ok": False, "error": "not found"}
 
 
+@app.post("/api/checks/sub_reset_item")
+async def api_checks_sub_reset_item(body: dict, request: Request = None):
+    _uid = getattr(request.state, "uid", _CHECKS_UID) if request is not None else _CHECKS_UID
+    """\u0421\u043d\u044f\u0442\u044c \u043e\u0442\u043c\u0435\u0442\u043a\u0438 \u0443 \u0432\u0441\u0435\u0445 \u043f\u043e\u0434\u043f\u0443\u043d\u043a\u0442\u043e\u0432 \u043e\u0434\u043d\u043e\u0433\u043e \u043f\u0443\u043d\u043a\u0442\u0430 (\u0434\u043b\u044f \u043f\u043e\u0434\u0445\u043e\u0434\u043e\u0432)."""
+    name = (body.get("name") or "").strip()
+    idx = body.get("idx")
+    d, u = _read_checks(_uid)
+    items = u.get(name)
+    if isinstance(items, list) and isinstance(idx, int) and 0 <= idx < len(items):
+        it = items[idx]
+        subs = it.get("s")
+        if isinstance(subs, list):
+            for sb in subs:
+                if isinstance(sb, dict):
+                    sb["d"] = False
+            _chk_sync_parent(it)
+            _write_checks(d, u, _uid)
+            return {"ok": True}
+    return {"ok": False, "error": "not found"}
+
+
 @app.post("/api/checks/reset")
 async def api_checks_reset(body: dict, request: Request = None):
     _uid = getattr(request.state, "uid", _CHECKS_UID) if request is not None else _CHECKS_UID
