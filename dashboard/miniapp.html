@@ -1566,6 +1566,20 @@ async function _cachedJson(url) {
   }
 }
 
+window._repsParse = function (t) {
+  // x/х/× + необязательный пробел + число -> N (число подходов), иначе 0
+  var m = String(t || '').match(/[x\u0445\u00d7]\s*(\d+)/i);
+  return m ? parseInt(m[1], 10) : 0;
+};
+window._repsKey = function (listName, itemText) {
+  return 'reps|' + (listName || '') + '|' + (itemText || '');
+};
+window._repsGet = function (listName, itemText) {
+  try { var v = parseInt(localStorage.getItem(window._repsKey(listName, itemText)), 10); return isNaN(v) ? 0 : v; } catch (e) { return 0; }
+};
+window._repsSet = function (listName, itemText, n) {
+  try { localStorage.setItem(window._repsKey(listName, itemText), String(n)); } catch (e) {}
+};
 window.loadChecks = loadChecks;
 async function loadChecks() {
   const el = document.getElementById('checks-list');
@@ -1597,7 +1611,7 @@ async function loadChecks() {
           + '<button onclick="addSubCheck(' + li + ',' + ii + ')" style="background:rgba(98,163,255,0.12);color:var(--link);border:none;padding:4px 10px;border-radius:6px;cursor:pointer;">＋</button></div>';
         return '<div class="todo-item ' + (it.d ? 'done' : '') + '" id="itm-' + li + '-' + ii + '" style="display:flex;align-items:center;gap:8px;padding:4px 0;">'
         + '<div class="check ' + (it.d ? 'done' : '') + '" onclick="toggleCheck(' + li + ',' + ii + ')"></div>'
-        + '<div class="text" style="flex:1">' + escHtml(it.t || '') + (subs.length ? ' <span class="meta" id="cnt-' + li + '-' + ii + '">' + subs.filter(x => x.d).length + '/' + subs.length + '</span>' : '') + '</div>'
+        + '<div class="text" style="flex:1">' + escHtml(it.t || '') + (subs.length ? ' <span class="meta" id="cnt-' + li + '-' + ii + '">' + subs.filter(x => x.d).length + '/' + subs.length + '</span>' : '') + (window._repsParse(it.t) ? ' <span class="meta" id="reps-' + li + '-' + ii + '" style="color:var(--link);">[' + window._repsGet(cl.name, it.t) + '/' + window._repsParse(it.t) + ']</span>' : '') + '</div>'
         + '<button class="icon-btn" title="Изменить" onclick="editCheckItem(' + li + ',' + ii + ')">' + _icon('edit') + '</button>'
         + '<button class="icon-btn del" title="Удалить" onclick="delCheckItem(' + li + ',' + ii + ')">' + _icon('trash') + '</button>'
         + '</div>' + '<div id="subs-' + li + '-' + ii + '">' + subRows + subAdd;
@@ -1643,6 +1657,25 @@ async function toggleSubCheck(li, ii, si){
   it.d = allDone;
   _chkMark('itm-' + li + '-' + ii, allDone);
   _chkRefreshCounts(li, ii);
+  // Подходы x[N]: при полном наборе — засчитать подход и (если не последний) сбросить.
+  var _reps = window._repsParse(it.t);
+  if (_reps > 0 && val && allDone) {
+    var _cur = window._repsGet(cl.name, it.t);
+    _cur = _cur + 1;
+    window._repsSet(cl.name, it.t, _cur);
+    var _rspan = document.getElementById('reps-' + li + '-' + ii);
+    if (_rspan) _rspan.textContent = '[' + Math.min(_cur, _reps) + '/' + _reps + ']';
+    if (_cur < _reps) {
+      // не последний подход — сбросить подпункты на сервере и локально
+      (async function () {
+        try {
+          await fetch('/api/checks/sub_reset_item', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name: cl.name, idx: ii})});
+        } catch (e) {}
+        it.s.forEach(function (x, _si) { x.d = false; _chkMark('sub-' + li + '-' + ii + '-' + _si, false); });
+        it.d = false; _chkMark('itm-' + li + '-' + ii, false); _chkRefreshCounts(li, ii);
+      })();
+    }
+  }
   try {
     const r = await fetch('/api/checks/sub_toggle', {method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({name: cl.name, idx: ii, sidx: si})});
