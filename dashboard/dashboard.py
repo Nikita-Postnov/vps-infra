@@ -2927,6 +2927,26 @@ async def api_qa_cache_clear():
 
 # ===== Checklists (/check) =====
 _CHECKS_PATH = "/root/telegram_bot/Data/checklists.json"
+_CHECKS_KIND_PATH = "/root/telegram_bot/Data/checks_kind.json"
+
+def _read_checks_kind():
+    try:
+        with open(_CHECKS_KIND_PATH, encoding='utf-8') as f:
+            d = _json.load(f)
+            return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+def _write_checks_kind(d):
+    try:
+        import tempfile, os as _os
+        fd, tmp = tempfile.mkstemp(dir='/root/telegram_bot/Data', suffix='.tmp')
+        with _os.fdopen(fd, 'w', encoding='utf-8') as f:
+            _json.dump(d, f, ensure_ascii=False)
+        _os.replace(tmp, _CHECKS_KIND_PATH)
+    except Exception:
+        pass
+
 _CHECKS_UID = "507121583"
 
 
@@ -3071,13 +3091,15 @@ async def api_checks(request: Request = None):
     _uid = getattr(request.state, "uid", _CHECKS_UID) if request is not None else _CHECKS_UID
     _, u = _read_checks(_uid)
     _chk_tpls = _tpl_ids("check")
+    _kinds = _read_checks_kind()
     result = []
     for name, items in u.items():
         if not isinstance(items, list):
             continue
         done, total = _chk_counts(items)
         result.append({"name": name, "items": items, "done": done,
-                       "total": total, "tpl": name in _chk_tpls})
+                       "total": total, "tpl": name in _chk_tpls,
+                       "kind": _kinds.get(name, "sport")})
     return result
 
 
@@ -3455,6 +3477,20 @@ async def api_checks_edit(body: dict, request: Request = None):
         _write_checks(d, u, _uid)
         return {"ok": True}
     return {"ok": False, "error": "not found"}
+
+
+@app.post("/api/checks/set_kind")
+async def api_checks_set_kind(body: dict, request: Request = None):
+    name = (body.get("name") or "").strip()
+    kind = (body.get("kind") or "sport").strip()
+    if kind not in ("sport", "general"):
+        kind = "sport"
+    if not name:
+        return {"ok": False, "error": "empty name"}
+    d = _read_checks_kind()
+    d[name] = kind
+    _write_checks_kind(d)
+    return {"ok": True, "kind": kind}
 
 
 @app.post("/api/checks/sub_reset_item")
