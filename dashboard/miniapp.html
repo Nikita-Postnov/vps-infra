@@ -616,6 +616,7 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
   <button class="tab" data-tab="map" onclick="showTab('map')">🗺️ Карта</button>
   <button class="tab" data-tab="shop" onclick="showTab('shop')">🛒 Купить<span class="counter" id="shop-count"></span></button>
   <button class="tab" data-tab="checks" onclick="showTab('checks')">🏋️ Тренировка<span class="counter" id="checks-count"></span></button>
+  <button class="tab" data-tab="checks2" onclick="showTab('checks2')">📋 Чек-лист<span class="counter" id="checks2-count"></span></button>
   <button class="tab" data-tab="calendar" onclick="showTab('calendar')">📅 Календарь</button>
   <button class="tab" data-tab="birthdays" onclick="showTab('birthdays')">🎂 Дни рождения<span class="counter" id="birthdays-count"></span></button>
   <button class="tab" data-tab="search" onclick="showTab('search')">🔍 Поиск</button>
@@ -700,6 +701,7 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
 <div class="vc-bar" id="vc-bar-todo" style="display:none"><button class="vc-btn" id="vc-btn-todo" onclick="toggleVoiceCreate('todo')">🎤 Голос</button></div>
 <div id="todos-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
 <div id="checks-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
+<div id="checks2-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
 <details id="notify-time-box" class="rem-settings-details" style="display:none;">
   <summary >⚙️ Настройки уведомлений</summary>
   <div style="margin-top:12px;">
@@ -1581,19 +1583,29 @@ window._repsSet = function (listName, itemText, n) {
   try { localStorage.setItem(window._repsKey(listName, itemText), String(n)); } catch (e) {}
 };
 window.loadChecks = loadChecks;
-async function loadChecks() {
-  const el = document.getElementById('checks-list');
+async function loadChecks(kindFilter, elId) {
+  if (!elId) {
+    var _c2 = document.getElementById('checks2-list');
+    if (_c2 && _c2.offsetParent !== null) { kindFilter = 'general'; elId = 'checks2-list'; }
+    else { kindFilter = 'sport'; elId = 'checks-list'; }
+  }
+  kindFilter = kindFilter || 'sport';
+  const el = document.getElementById(elId);
   el.innerHTML = '<div class="loading">Загрузка...</div>';
   try {
     const lists = await _cachedJson('/api/checks');
     window._checksCache = Array.isArray(lists) ? lists : [];
-    document.getElementById('checks-count').textContent = window._checksCache.length || '';
+    var _mine = window._checksCache.filter(x => (x.kind || 'sport') === kindFilter);
+    var _cntId = (elId === 'checks2-list') ? 'checks2-count' : 'checks-count';
+    var _cntEl = document.getElementById(_cntId);
+    if (_cntEl) _cntEl.textContent = _mine.length || '';
+    var _inpId = (elId === 'checks2-list') ? 'new-check2-name' : 'new-check-name';
     const bar = '<div class="rem-toolbar" style="display:flex;gap:6px;margin-bottom:10px;">'
-      + '<input id="new-check-name" placeholder="Новый чек-лист..." style="flex:1;padding:8px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);">'
-      + '<button onclick="createCheck()" style="background:var(--btn);color:var(--btn-text);border:none;padding:8px 14px;border-radius:6px;cursor:pointer;">＋</button>'
-      + '<button onclick="openCheckTemplatePicker()" title="\u0418\u0437 \u0448\u0430\u0431\u043b\u043e\u043d\u0430" style="background:transparent;border:1px solid var(--border);color:var(--text);padding:8px 12px;border-radius:6px;cursor:pointer;">\u2b50</button></div>';
-    if (!window._checksCache.length) { el.innerHTML = bar + '<div class="empty">Чек-листов нет</div>'; return; }
-    el.innerHTML = bar + window._checksCache.map((cl, li) => {
+      + '<input id="' + _inpId + '" placeholder="Новый чек-лист..." style="flex:1;padding:8px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);">'
+      + '<button onclick="createCheck(&#39;' + kindFilter + '&#39;,&#39;' + elId + '&#39;)" style="background:var(--btn);color:var(--btn-text);border:none;padding:8px 14px;border-radius:6px;cursor:pointer;">＋</button>'
+      + ((kindFilter === 'sport') ? '<button onclick="openCheckTemplatePicker()" title="\u0418\u0437 \u0448\u0430\u0431\u043b\u043e\u043d\u0430" style="background:transparent;border:1px solid var(--border);color:var(--text);padding:8px 12px;border-radius:6px;cursor:pointer;">\u2b50</button>' : '') + '</div>';
+    if (!_mine.length) { el.innerHTML = bar + '<div class="empty">Чек-листов нет</div>'; return; }
+    el.innerHTML = bar + window._checksCache.map((cl, li) => { if ((cl.kind || 'sport') !== kindFilter) return '';
       const items = cl.items || [];
       const rows = items.map((it, ii) => {
         const subs = Array.isArray(it.s) ? it.s : [];
@@ -1850,8 +1862,10 @@ function editCheckItem(li, ii){
   fetch('/api/checks/edit', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name: cl.name, idx: ii, text: v})})
     .then(() => loadChecks());
 }
-async function createCheck() {
-  const inp = document.getElementById('new-check-name');
+async function createCheck(kind, elId) {
+  kind = kind || 'sport';
+  var _inpId = (elId === 'checks2-list') ? 'new-check2-name' : 'new-check-name';
+  const inp = document.getElementById(_inpId);
   const name = (inp.value || '').trim();
   if (!name) {
     inp.focus();
@@ -1861,7 +1875,8 @@ async function createCheck() {
   }
   inp.style.borderColor = '';
   await fetch('/api/checks/create', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name})});
-  inp.value = ''; loadChecks();
+  if (kind && kind !== 'sport') { try { await fetch('/api/checks/set_kind', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name, kind})}); } catch (e) {} }
+  inp.value = ''; loadChecks(kind, elId);
 }
 async function addCheckItem(li) {
   const cl = window._checksCache[li]; if (!cl) return;
@@ -6532,7 +6547,7 @@ function showTab(tab, focusId) {
   document.querySelectorAll('.tab').forEach(t => {
     t.classList.toggle('active', t.dataset.tab === tab);
   });
-  ['today', 'reminders', 'notes', 'todos', 'checks', 'calendar', 'search', 'birthdays', 'help', 'qa', 'system', 'shop', 'vault', 'gpt', 'storage', 'map'].forEach(t => {
+  ['today', 'reminders', 'notes', 'todos', 'checks', 'checks2', 'calendar', 'search', 'birthdays', 'help', 'qa', 'system', 'shop', 'vault', 'gpt', 'storage', 'map'].forEach(t => {
     document.getElementById(t + '-list').style.display =
       tab === t ? '' : 'none';
   });
@@ -6586,6 +6601,7 @@ function showTab(tab, focusId) {
   else if (tab === 'notes') loadNotes();
   else if (tab === 'todos') loadTodos();
   else if (tab === 'checks') loadChecks();
+  else if (tab === 'checks2') loadChecks('general', 'checks2-list');
   else if (tab === 'search') loadSearch();
   else if (tab === 'calendar') loadCalendar();
   else if (tab === 'birthdays') loadBirthdays();
@@ -7182,7 +7198,7 @@ window.gptToNote = async function (idx) {
 };
 
 // === Свайп между вкладками (влево=следующая, вправо=предыдущая) ===
-const _SWIPE_TABS = ['today', 'reminders', 'notes', 'todos', 'checks', 'calendar', 'birthdays', 'search', 'help', 'qa', 'system', 'pos', 'shop', 'map'];
+const _SWIPE_TABS = ['today', 'reminders', 'notes', 'todos', 'checks', 'checks2', 'calendar', 'birthdays', 'search', 'help', 'qa', 'system', 'pos', 'shop', 'map'];
 let _swipeX = 0, _swipeY = 0, _swipeT = 0;
 
 function _pullRefresh() {
@@ -7260,7 +7276,7 @@ async function loadCounts() {
     const r = await fetch('/api/counts');
     const d = await r.json();
     const map = {reminders: 'reminders-count', notes: 'notes-count',
-                 todos: 'todos-count', checks: 'checks-count',
+                 todos: 'todos-count', checks: 'checks-count', checks2: 'checks2-count',
                  birthdays: 'birthdays-count', shop: 'shop-count'};
     Object.keys(map).forEach(function (k) {
       const el = document.getElementById(map[k]);
