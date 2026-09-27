@@ -4302,6 +4302,42 @@ async def api_errors_clear():
         return {"ok": False, "error": str(_e)}
 
 
+@app.post("/api/system/selfcheck")
+async def api_system_selfcheck():
+    """Живая проверка канала: бот polling, VPN-выход, Telegram, Groq."""
+    _socks = "127.0.0.1:1081"
+    checks = []
+    try:
+        _act = (await _run("systemctl is-active united_bot 2>/dev/null")).strip()
+        checks.append({"name": "Бот (polling)", "ok": _act == "active", "detail": _act or "unknown"})
+    except Exception as _e:
+        checks.append({"name": "Бот (polling)", "ok": False, "detail": str(_e)[:80]})
+    try:
+        _out = (await _run("curl -s -m 8 --socks5 " + _socks + " https://ipinfo.io/json 2>/dev/null")).strip()
+        import json as _js
+        _info = _js.loads(_out) if _out else {}
+        checks.append({"name": "VPN-выход", "ok": bool(_info.get("country")),
+                       "detail": str(_info.get("country") or "?") + " / " + str(_info.get("ip") or "?")})
+    except Exception as _e:
+        checks.append({"name": "VPN-выход", "ok": False, "detail": str(_e)[:80]})
+    try:
+        _tc = (await _run("curl -s -o /dev/null -m 8 -w '%{http_code}' --socks5 " + _socks + " https://api.telegram.org 2>/dev/null")).strip()
+        checks.append({"name": "Telegram", "ok": _tc not in ("", "000"), "detail": "HTTP " + (_tc or "нет ответа")})
+    except Exception as _e:
+        checks.append({"name": "Telegram", "ok": False, "detail": str(_e)[:80]})
+    try:
+        try:
+            with open("/root/telegram_bot/Data/groq_key.txt", encoding="utf-8") as _f:
+                _key = _f.read().strip()
+        except Exception:
+            _key = ""
+        _gc = (await _run("curl -s -o /dev/null -m 12 --socks5 " + _socks + " -H 'Authorization: Bearer " + _key + "' -w '%{http_code}' https://api.groq.com/openai/v1/models 2>/dev/null")).strip()
+        checks.append({"name": "Groq", "ok": _gc == "200", "detail": "HTTP " + (_gc or "нет ответа")})
+    except Exception as _e:
+        checks.append({"name": "Groq", "ok": False, "detail": str(_e)[:80]})
+    return {"ok": all(c["ok"] for c in checks), "checks": checks}
+
+
 @app.get("/api/system")
 async def api_system():
     """Сводка состояния VPS для вкладки «Система» в Mini App."""

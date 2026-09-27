@@ -5071,6 +5071,12 @@ function _renderSystem(d) {
   html += '<div class="sys-sec"><div class="sys-hd">❓ Что значат метрики</div>'
     + '<details class="tab-help"><summary>CPU — загрузка процессора</summary><div class="tab-help-body">Сколько процессора занято прямо сейчас, в процентах. Кратковременные всплески при задачах — норма. Постоянно высокое значение — стоит проверить, что грузит систему. Цвет: зелёный до 70%, жёлтый 70–90%, красный выше 90%.</div></details><details class="tab-help"><summary>RAM — оперативная память</summary><div class="tab-help-body">Занятая память в мегабайтах и процентах. У сервера около 2.9 ГБ. Основной едок — Telegram-бот (~650–690 МБ). Красный (выше 90%) — риск нехватки памяти.</div></details><details class="tab-help"><summary>Диск — место на диске</summary><div class="tab-help-body">Сколько занято на диске. Выше 90% (красный) — пора чистить: старые логи, бэкапы. Бэкапы и так ротируются автоматически, но ручная проверка не помешает.</div></details><details class="tab-help"><summary>Load — средняя нагрузка</summary><div class="tab-help-body">Средняя загрузка системы за последнюю минуту (очередь задач к процессору). Сервер одноядерный, поэтому: около 1.0 — процессор занят полностью, выше 1.0 — задачи ждут очереди, выше 4.0 — перегрузка (на этом пороге срабатывает алерт мониторинга).</div></details><details class="tab-help"><summary>Uptime — время работы</summary><div class="tab-help-body">Сколько сервер работает без перезагрузки. Сброс на ноль означает, что сервер недавно перезагружался.</div></details>' + '</div>';
 
+  html += '<div class="sys-sec"><div class="sys-hd">🩺 Проверка ошибок</div>'
+    + '<div style="display:flex;gap:6px;flex-wrap:wrap;">'
+    + '<button class="sys-btn" onclick="sysSelfCheck()">🔍 Проверить</button>'
+    + '<button class="sys-btn" onclick="sysErrorsClear()">🧹 Очистить</button>'
+    + '<button class="sys-btn" onclick="loadSystem()">↻ Обновить</button></div>'
+    + '<div id="selfcheck-result" style="font-size:12px;white-space:pre-wrap;margin-top:8px;"></div></div>';
   // Ошибки
   if (errs.length) {
     html += '<div class="sys-sec"><div class="sys-hd">⚠️ Последние ошибки (' + errs.length + ')</div>';
@@ -5101,6 +5107,29 @@ function _renderSystem(d) {
   html += '<div class="sys-ts">Обновлено: ' + escHtml(d.ts || '') +
     ' · <a href="#" onclick="event.preventDefault();loadSystem()">Обновить</a></div>';
   return html;
+}
+async function sysErrorsClear() {
+  if (!confirm('Очистить список ошибок? (пометит текущие как просмотренные)')) return;
+  try {
+    var r = await fetch('/api/system/errors_clear', { method: 'POST' });
+    var d = await r.json();
+    if (d && d.ok) { if (typeof toast === 'function') toast('Ошибки очищены'); loadSystem(); }
+    else { if (typeof toast === 'function') toast('Не удалось очистить'); }
+  } catch (e) { if (typeof toast === 'function') toast('Ошибка'); }
+}
+async function sysSelfCheck() {
+  var box = document.getElementById('selfcheck-result');
+  if (box) box.innerHTML = '<div class="loading">⏳ Проверяю…</div>';
+  try {
+    var r = await fetch('/api/system/selfcheck', { method: 'POST' });
+    var d = await r.json();
+    var rows = (d.checks || []).map(function (c) {
+      return '<div>' + (c.ok ? '✅' : '❌') + ' ' + escHtml(c.name) + ' — ' + escHtml(String(c.detail || '')) + '</div>';
+    }).join('');
+    if (box) box.innerHTML = rows || '<div>нет данных</div>';
+  } catch (e) {
+    if (box) box.innerHTML = '<div>❌ Ошибка проверки</div>';
+  }
 }
 async function _loadMetricsChart() {
   var host = document.getElementById('metrics-chart');
