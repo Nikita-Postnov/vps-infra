@@ -2738,7 +2738,7 @@ async function qaAsk(topic, detail, mode, fresh) {
       body: JSON.stringify({ topic: topic, detail: !!detail, mode: mode, fresh: !!fresh })
     });
     const d = await r.json();
-    if (d.error) { art.innerHTML = '<div class="empty">' + escHtml(d.error) + '</div>'; return; }
+    if (d.error) { art.innerHTML = '<div class="empty">' + escHtml(d.content || '\u041e\u0448\u0438\u0431\u043a\u0430 \u0433\u0435\u043d\u0435\u0440\u0430\u0446\u0438\u0438 Groq') + '</div>'; return; }
     _qaRenderAnswer(topic, mode, detail, d.content, false, !!d.cached);
     try {
       localStorage.setItem('qa_last_v1', JSON.stringify({
