@@ -43,6 +43,8 @@ BOT_TOKEN_F = "/root/telegram_bot/Data/bot_token.txt"
 RUN_LOG = "/root/telegram_bot/run.log"
 
 DRY = False
+READONLY = False
+REPORTS_F = BASE / "reports.jsonl"
 
 
 # ───────────────────────── утилиты ─────────────────────────
@@ -102,6 +104,8 @@ def load_state():
 
 
 def save_state(st):
+    if READONLY:
+        return
     try:
         STATE_F.write_text(json.dumps(st, ensure_ascii=False, indent=1), encoding="utf-8")
     except Exception as e:
@@ -494,11 +498,24 @@ def compose(persisted, actions, final_probs, report, manual):
 
 
 # ───────────────────────── main ─────────────────────────
+def _save_report(sig, persisted, actions, final_probs, report, manual):
+    rec = {"ts": int(time.time()), "sig": sig, "manual": bool(manual), "dry": DRY,
+           "found": [p["text"] for p in persisted], "actions": list(actions),
+           "now": [p["text"] for p in final_probs], "report": mask(report)[:4000]}
+    try:
+        lines = REPORTS_F.read_text(encoding="utf-8").splitlines() if REPORTS_F.exists() else []
+        lines.append(json.dumps(rec, ensure_ascii=False))
+        REPORTS_F.write_text("\n".join(lines[-50:]) + "\n", encoding="utf-8")
+    except Exception as e:
+        log("save_report fail: %s" % e)
+
+
 def main():
-    global DRY
+    global DRY, READONLY
     argv = sys.argv[1:]
     DRY = "--dry" in argv
     force = "--force" in argv
+    READONLY = DRY or force
     if "--status" in argv:
         p, f = detect()
         print("Проблемы:", "; ".join(x["text"] for x in p) or "нет")
@@ -517,6 +534,7 @@ def main():
     if not probs and not force:
         if state.get("incident"):
             tg_send("✅ <b>AI-Ops: всё восстановлено</b>\n" + html.escape(fmt_facts(facts)))
+            _save_report("recovered", [], [], [], "Все проблемы устранены.", False)
             state["incident"] = None
         save_state(state)
         log("ok")
@@ -554,6 +572,7 @@ def main():
     if actions and not DRY:
         probs, facts = detect()
     tg_send(compose(persisted, actions, probs, report, force))
+    _save_report(sig, persisted, actions, probs, report, force)
     state["pending"] = sorted(p["code"] for p in probs)
     state["incident"] = {"sig": sig, "ts": time.time()} if probs else None
     save_state(state)

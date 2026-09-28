@@ -5071,6 +5071,8 @@ function _renderSystem(d) {
   html += '<div class="sys-sec"><div class="sys-hd">❓ Что значат метрики</div>'
     + '<details class="tab-help"><summary>CPU — загрузка процессора</summary><div class="tab-help-body">Сколько процессора занято прямо сейчас, в процентах. Кратковременные всплески при задачах — норма. Постоянно высокое значение — стоит проверить, что грузит систему. Цвет: зелёный до 70%, жёлтый 70–90%, красный выше 90%.</div></details><details class="tab-help"><summary>RAM — оперативная память</summary><div class="tab-help-body">Занятая память в мегабайтах и процентах. У сервера около 2.9 ГБ. Основной едок — Telegram-бот (~650–690 МБ). Красный (выше 90%) — риск нехватки памяти.</div></details><details class="tab-help"><summary>Диск — место на диске</summary><div class="tab-help-body">Сколько занято на диске. Выше 90% (красный) — пора чистить: старые логи, бэкапы. Бэкапы и так ротируются автоматически, но ручная проверка не помешает.</div></details><details class="tab-help"><summary>Load — средняя нагрузка</summary><div class="tab-help-body">Средняя загрузка системы за последнюю минуту (очередь задач к процессору). Сервер одноядерный, поэтому: около 1.0 — процессор занят полностью, выше 1.0 — задачи ждут очереди, выше 4.0 — перегрузка (на этом пороге срабатывает алерт мониторинга).</div></details><details class="tab-help"><summary>Uptime — время работы</summary><div class="tab-help-body">Сколько сервер работает без перезагрузки. Сброс на ноль означает, что сервер недавно перезагружался.</div></details>' + '</div>';
 
+  html += '<div class="sys-sec"><div class="sys-hd">🤖 AI-Ops</div><div id="aiops-box"><div class="loading" style="padding:8px">Загрузка…</div></div></div>';
+  setTimeout(function () { if (typeof _aiopsLoad === 'function') _aiopsLoad(); }, 60);
   html += '<div class="sys-sec"><div class="sys-hd">🩺 Проверка ошибок</div>'
     + '<div style="display:flex;gap:6px;flex-wrap:wrap;">'
     + '<button class="sys-btn" onclick="sysSelfCheck()">🔍 Проверить</button>'
@@ -5107,6 +5109,74 @@ function _renderSystem(d) {
   html += '<div class="sys-ts">Обновлено: ' + escHtml(d.ts || '') +
     ' · <a href="#" onclick="event.preventDefault();loadSystem()">Обновить</a></div>';
   return html;
+}
+function _aiopsHuman(line) {
+  var m = String(line || '').match(/^\d{4}-\d\d-\d\d (\d\d:\d\d):\d\d (.*)$/);
+  if (!m) return String(line || '');
+  var t = m[1], s = m[2], x;
+  if (s === 'ok') return t + ' · всё в норме';
+  if (s.indexOf('paused') === 0) return t + ' · на паузе';
+  if ((x = s.match(/^pending[^:]*: (.*)$/))) return t + ' · замечено: ' + x[1] + ' — ждёт подтверждения';
+  if ((x = s.match(/^incident: (.*)$/))) return t + ' · ' + (x[1] === 'manual' ? 'ручной аудит' : 'инцидент: ' + x[1]);
+  if ((x = s.match(/^cooldown: (.*)$/))) return t + ' · повтор инцидента (' + x[1] + '), отчёт уже был';
+  if ((x = s.match(/^done: actions=(\d+), left=(\d+)$/))) return t + ' · разбор завершён, действий: ' + x[1] + (x[2] !== '0' ? ', проблем осталось: ' + x[2] : '');
+  if ((x = s.match(/^action: (.*)$/))) return t + ' · действие: ' + x[1];
+  return t + ' · ' + s;
+}
+async function _aiopsLoad() {
+  var box = document.getElementById('aiops-box');
+  if (!box) return;
+  try {
+    var r = await fetch('/api/aiops/status');
+    var d = await r.json();
+    var st = d.paused ? '⏸ на паузе' : (d.timer === 'active' ? '🟢 работает' : '🔴 таймер: ' + escHtml(d.timer || '?'));
+    var h = '<div class="sys-row"><span class="sys-name">Статус</span><span>' + st + '</span></div>';
+    h += '<div style="font-size:12px;opacity:.7;margin:2px 0 6px;">' + (d.paused
+      ? 'Автопроверки остановлены: AI-Ops ничего не проверяет и не перезапускает, пока не возобновишь.'
+      : 'Раз в 3 мин проверяет сервисы, VPN, Telegram и Groq; при сбое сам перезапускает и присылает разбор в топик.') + '</div>';
+    if (d.last) h += '<div style="font-size:12px;opacity:.7;margin:2px 0 6px;">Последняя проверка: ' + escHtml(_aiopsHuman(d.last)) + '</div>';
+    if (d.pending && d.pending.length) h += '<div style="font-size:12px;margin:4px 0;">⏳ Ждёт подтверждения: ' + escHtml(d.pending.join(', ')) + '</div>';
+    h += '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 8px;">'
+      + '<button class="sys-btn" onclick="aiopsPause(' + (d.paused ? 'false' : 'true') + ')">' + (d.paused ? '▶ Возобновить автопочинку' : '⏸ Пауза автопочинки') + '</button>'
+      + '<button class="sys-btn" onclick="aiopsAudit()">🔍 ИИ-аудит</button>'
+      + '<button class="sys-btn" onclick="_aiopsLoad()">↻ Обновить</button></div>';
+    var reps = d.reports || [];
+    if (!reps.length) h += '<div style="font-size:12px;opacity:.7;">Инцидентов пока не было</div>';
+    h += reps.map(function (x) {
+      var dt = new Date((x.ts || 0) * 1000).toLocaleString('ru-RU', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'});
+      var found = (x.found || []).join('; ');
+      var icon, title;
+      if (x.sig === 'recovered') { icon = '✅'; title = 'всё восстановлено'; }
+      else if (x.manual) { icon = '🔍'; title = 'ручной аудит'; }
+      else if (x.now && x.now.length) { icon = '⚠️'; title = found || x.sig; }
+      else { icon = '🛠'; title = found || x.sig; }
+      var body = '';
+      if (found) body += '<b>Обнаружено:</b> ' + escHtml(found) + '<br>';
+      body += '<b>Действия:</b> ' + escHtml((x.actions && x.actions.length) ? x.actions.join('; ') : 'нет') + '<br>';
+      body += '<b>Итог:</b> ' + ((x.now && x.now.length) ? '⚠️ ' + escHtml(x.now.join('; ')) : '✅ норма');
+      if (x.report) body += '<div style="white-space:pre-wrap;margin-top:6px;">' + escHtml(x.report) + '</div>';
+      return '<details class="tab-help"><summary>' + icon + ' ' + escHtml(dt) + ' — ' + escHtml(String(title).slice(0, 80)) + '</summary><div class="tab-help-body">' + body + '</div></details>';
+    }).join('');
+    box.innerHTML = h;
+  } catch (e) {
+    box.innerHTML = '<div style="font-size:12px;">❌ Не удалось загрузить статус AI-Ops</div>';
+  }
+}
+async function aiopsPause(on) {
+  try {
+    var r = await fetch('/api/aiops/pause', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({paused: !!on})});
+    var d = await r.json();
+    if (typeof toast === 'function') toast(d.ok ? (on ? 'AI-Ops на паузе' : 'AI-Ops возобновлён') : 'Не удалось');
+  } catch (e) { if (typeof toast === 'function') toast('Ошибка'); }
+  _aiopsLoad();
+}
+async function aiopsAudit() {
+  try {
+    var r = await fetch('/api/aiops/audit', {method: 'POST'});
+    var d = await r.json();
+    if (typeof toast === 'function') toast(d.ok ? 'ИИ-аудит запущен, отчёт через ~30 с' : (d.error || 'Не удалось'));
+    if (d.ok) { setTimeout(_aiopsLoad, 30000); setTimeout(_aiopsLoad, 60000); }
+  } catch (e) { if (typeof toast === 'function') toast('Ошибка'); }
 }
 async function sysErrorsClear() {
   if (!confirm('Очистить список ошибок? (пометит текущие как просмотренные)')) return;
