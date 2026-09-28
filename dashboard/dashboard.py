@@ -152,6 +152,14 @@ def _verify_init_data(init_data: str) -> int | None:
     у клиента нет."""
     if not init_data:
         return None
+    # VK-fallback v1: подписанные launch-параметры VK Mini App (есть sign, нет hash).
+    # TG initData всегда содержит hash -> сюда не попадает. VK-владелец -> владелец TG.
+    try:
+        _vkp = dict(parse_qsl(init_data, keep_blank_values=True))
+        if "sign" in _vkp and "hash" not in _vkp:
+            return _ADMIN_USER_ID if _verify_vk_sign(init_data) == _VK_ADMIN_ID else None
+    except Exception:
+        pass
     token = _bot_token()
     if not token:
         return None
@@ -4250,12 +4258,20 @@ async def api_prometheus():
 @app.get("/vkapp", response_class=FileResponse)
 async def vkapp_page():
     return FileResponse(
-        "/root/dashboard/vkapp.html",
+        "/root/dashboard/miniapp.html",
         headers={
             "Cache-Control": "no-cache, no-store, must-revalidate",
             "Pragma": "no-cache",
             "Expires": "0",
         },
+    )
+
+
+@app.get("/vkapp_old", response_class=FileResponse)
+async def vkapp_old_page():
+    return FileResponse(
+        "/root/dashboard/vkapp.html",
+        headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
     )
 
 

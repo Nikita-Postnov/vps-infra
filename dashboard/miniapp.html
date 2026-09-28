@@ -6,6 +6,172 @@
 <title>NPostnov · Mini App</title>
 <!-- SDK локально: telegram.org недоступен без VPN, тогда initData не приходит -->
 <script src="/telegram-web-app.js"></script>
+<script>
+/* VK-SHIM v1: эмуляция Telegram.WebApp поверх VK Bridge.
+   Активен ТОЛЬКО при запуске из VK (sign + vk_app_id в URL и пустой TG initData).
+   В Telegram сразу выходит и ничего не меняет. */
+(function () {
+  try {
+    var qs = String(location.search || '').replace(/^\?/, '');
+    if (!/(^|&)sign=/.test(qs) || !/(^|&)vk_app_id=/.test(qs)) return;
+    var old = window.Telegram && window.Telegram.WebApp;
+    if (old && old.initData) return;
+
+    var P = {};
+    qs.split('&').forEach(function (kv) {
+      var i = kv.indexOf('=');
+      if (i <= 0) return;
+      try {
+        P[decodeURIComponent(kv.slice(0, i))] =
+          decodeURIComponent(kv.slice(i + 1).replace(/\+/g, ' '));
+      } catch (e) {}
+    });
+    var vkPlat = String(P.vk_platform || '');
+    var isMob = /^mobile_/.test(vkPlat);
+
+    function send(method, params) {
+      params = params || {};
+      try {
+        if (window.AndroidBridge && typeof window.AndroidBridge[method] === 'function') {
+          window.AndroidBridge[method](JSON.stringify(params));
+          return;
+        }
+        var wk = window.webkit && window.webkit.messageHandlers;
+        if (wk && wk[method] && typeof wk[method].postMessage === 'function') {
+          wk[method].postMessage(params);
+          return;
+        }
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage({ handler: method, params: params, type: 'vk-connect' }, '*');
+        }
+      } catch (e) {}
+    }
+
+    var noop = function () {};
+    var handlers = {};
+    var W;
+    function emit(name, arg) {
+      (handlers[name] || []).slice().forEach(function (cb) {
+        try { cb.call(W, arg); } catch (e) {}
+      });
+    }
+    function mkButton() {
+      var b = { isVisible: false, isActive: true, isProgressVisible: false,
+                text: '', color: '', textColor: '' };
+      ['show', 'hide', 'onClick', 'offClick', 'enable', 'disable',
+       'showProgress', 'hideProgress', 'setText', 'setParams'].forEach(function (k) {
+        b[k] = function () { return b; };
+      });
+      return b;
+    }
+    var mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+    var zero = function () { return { top: 0, bottom: 0, left: 0, right: 0 }; };
+    var uid = P.vk_user_id === '508804553' ? 507121583 : (parseInt(P.vk_user_id, 10) || 0);
+
+    W = {
+      initData: qs,
+      initDataUnsafe: { user: { id: uid, first_name: 'VK' } },
+      version: '8.0',
+      platform: vkPlat === 'mobile_android' ? 'android'
+              : (/^mobile_i/.test(vkPlat) ? 'ios' : 'weba'),
+      colorScheme: (mq && mq.matches) ? 'dark' : 'light',
+      themeParams: {},
+      isExpanded: true,
+      isFullscreen: false,
+      isActive: true,
+      viewportHeight: window.innerHeight,
+      viewportStableHeight: window.innerHeight,
+      safeAreaInset: zero(),
+      contentSafeAreaInset: zero(),
+      BackButton: mkButton(),
+      MainButton: mkButton(),
+      SecondaryButton: mkButton(),
+      SettingsButton: mkButton(),
+      isVersionAtLeast: function () { return true; },
+      ready: noop,
+      close: function () { send('VKWebAppClose', { status: 'success' }); },
+      onEvent: function (n, cb) { (handlers[n] = handlers[n] || []).push(cb); },
+      offEvent: function (n, cb) {
+        handlers[n] = (handlers[n] || []).filter(function (f) { return f !== cb; });
+      },
+      openLink: function (u) { try { window.open(u, '_blank'); } catch (e) {} },
+      openTelegramLink: function (u) { try { window.open(u, '_blank'); } catch (e) {} },
+      showAlert: function (m, cb) { try { alert(m); } catch (e) {} if (cb) cb(); },
+      showConfirm: function (m, cb) {
+        var r = false;
+        try { r = confirm(m); } catch (e) {}
+        if (cb) cb(r);
+      },
+      showPopup: function (p, cb) {
+        p = p || {};
+        var btns = p.buttons && p.buttons.length ? p.buttons : [{ id: 'ok', type: 'ok' }];
+        var msg = (p.title ? p.title + '\n\n' : '') + (p.message || '');
+        var isNo = function (b) { return b.type === 'cancel' || b.type === 'close'; };
+        if (btns.length < 2) {
+          try { alert(msg); } catch (e) {}
+          if (cb) cb(btns[0].id || 'ok');
+          return;
+        }
+        var yes = btns.filter(function (b) { return !isNo(b); })[0] || btns[0];
+        var no = btns.filter(isNo)[0];
+        var ok = false;
+        try { ok = confirm(msg); } catch (e) {}
+        if (cb) cb(ok ? yes.id : (no ? no.id : ''));
+      },
+      HapticFeedback: {
+        impactOccurred: function (s) {
+          var m = { light: 'light', medium: 'medium', heavy: 'heavy', rigid: 'heavy', soft: 'light' };
+          send('VKWebAppTapticImpactOccurred', { style: m[s] || 'light' });
+        },
+        notificationOccurred: function (t) {
+          send('VKWebAppTapticNotificationOccurred', { type: t || 'success' });
+        },
+        selectionChanged: function () { send('VKWebAppTapticSelectionChanged', {}); }
+      },
+      downloadFile: function (o, cb) {
+        var u = o && o.url;
+        var name = (o && o.file_name) || 'file';
+        if (!u) { if (cb) cb(false); return; }
+        if (isMob) {
+          send('VKWebAppDownloadFile', { url: u, filename: name });
+        } else {
+          try {
+            var a = document.createElement('a');
+            a.href = u; a.download = name; a.target = '_blank'; a.rel = 'noopener';
+            document.body.appendChild(a); a.click(); a.remove();
+          } catch (e) { try { window.open(u, '_blank'); } catch (e2) {} }
+        }
+        if (cb) cb(true);
+      }
+    };
+    ['expand', 'requestFullscreen', 'exitFullscreen', 'disableVerticalSwipes',
+     'enableVerticalSwipes', 'setHeaderColor', 'setBackgroundColor', 'setBottomBarColor',
+     'enableClosingConfirmation', 'disableClosingConfirmation', 'sendData',
+     'switchInlineQuery', 'lockOrientation', 'unlockOrientation'].forEach(function (k) {
+      W[k] = noop;
+    });
+
+    window.addEventListener('resize', function () {
+      W.viewportHeight = W.viewportStableHeight = window.innerHeight;
+      emit('viewportChanged', { isStateStable: true });
+    });
+    if (mq && mq.addEventListener) {
+      mq.addEventListener('change', function () {
+        W.colorScheme = mq.matches ? 'dark' : 'light';
+        emit('themeChanged');
+      });
+    }
+
+    window.Telegram = window.Telegram || {};
+    window.Telegram.WebApp = W;
+    window._isVK = true;
+    window._vkSend = send;
+    window._vkParams = P;
+    try { document.documentElement.classList.add('is-vk'); } catch (e) {}
+    send('VKWebAppInit', {});   // без него VK держит сплэш (белый экран)
+  } catch (e) {}
+})();
+</script>
 <style>
 :root {
   --bg: var(--tg-theme-bg-color, #0e1116);
