@@ -1,0 +1,6 @@
+
+Host github.com
+  Port 443
+  Hostname ssh.github.com
+  User git
+  # ProxyCommand proxychains4 -q nc %h %p   # отключено: SSH идёт напрямую по 443

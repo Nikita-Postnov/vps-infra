@@ -1,0 +1,17 @@
+[Unit]
+Description=AdGuard VPN SOCKS (127.0.0.1:1081) for bots
+Documentation=https://adguard-vpn.com/kb/adguard-vpn-for-linux/
+After=network-online.target
+Wants=network-online.target
+Before=united_bot.service dashboard.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=-/usr/local/bin/adguardvpn-cli disconnect
+ExecStart=/root/adguard_groq_connect.sh
+ExecStop=/usr/local/bin/adguardvpn-cli disconnect
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target

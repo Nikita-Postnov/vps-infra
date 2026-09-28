@@ -8,9 +8,9 @@ INFRA_SCRIPTS=(
   bot_exporter.py cleanup_backups.py cleanup.sh cross_monitor.sh
   diagnose_all.sh geocode_cache_purge.sh gitpush.sh monitor.sh
   safe-deploy.sh smoke_test.sh tunnel_url.sh weekly_report.sh
-  cleanup_baks.sh
+  cleanup_baks.sh adguard_groq_connect.sh
 )
-UNITS=(united_bot vk_bot cross_monitor alert_monitor bot_exporter)
+UNITS=(united_bot vk_bot cross_monitor alert_monitor bot_exporter dashboard tg_userbot adguardvpn adguard-groq-watchdog ai_ops)
 
 mask() {
   # mask proxy creds and duckdns token; keep structure
@@ -46,4 +46,17 @@ mkdir -p "$REPO/dashboard"
 for f in dashboard.py miniapp.html collect_metrics.py test_convert.py test_birthdays.py; do
   [ -f "/root/dashboard/$f" ] && cp -p "/root/dashboard/$f" "$REPO/dashboard/$f"
 done
+# timers
+mkdir -p "$REPO/systemd/timers"
+for t in ai_ops adguard-groq-watchdog; do
+  [ -f "/etc/systemd/system/$t.timer" ] && mask < "/etc/systemd/system/$t.timer" > "$REPO/systemd/timers/$t.timer"
+done
+# ai_ops agent (без state.json и ai_ops.log)
+mkdir -p "$REPO/ai_ops"
+for f in ai_ops.py config.json; do
+  [ -f "/root/ai_ops/$f" ] && cp -p "/root/ai_ops/$f" "$REPO/ai_ops/$f"
+done
+# ssh client config (ключей там нет; на всякий случай через mask)
+mkdir -p "$REPO/ssh"
+if [ -f /root/.ssh/config ]; then mask < /root/.ssh/config > "$REPO/ssh/config"; fi
 echo "collected $(date -Is)"

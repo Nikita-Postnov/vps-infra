@@ -1,0 +1,17 @@
+[Unit]
+Description=TG userbot — incoming DM notifier
+After=network-online.target faketls_bridge.service united_bot.service
+Wants=network-online.target
+Requires=faketls_bridge.service
+
+[Service]
+Type=simple
+WorkingDirectory=/root/tg_userbot
+ExecStart=/root/tg_userbot/venv/bin/python /root/tg_userbot/tg_userbot.py
+Restart=on-failure
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

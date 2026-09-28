@@ -1,0 +1,29 @@
+{
+  "chat_id": -1003710661511,
+  "topic": 14212,
+  "socks": "127.0.0.1:1081",
+  "model": "openai/gpt-oss-120b",
+  "services": [
+    "united_bot",
+    "vk_bot",
+    "dashboard",
+    "tg_userbot",
+    "adguardvpn",
+    "nginx"
+  ],
+  "restartable": [
+    "united_bot",
+    "vk_bot",
+    "dashboard",
+    "tg_userbot",
+    "adguardvpn",
+    "nginx"
+  ],
+  "err_threshold": 5,
+  "reset_threshold": 3,
+  "cooldown_sec": 1800,
+  "max_actions_hour": 6,
+  "max_restarts_per_service_hour": 2,
+  "max_llm_steps": 8,
+  "max_llm_actions": 3
+}
