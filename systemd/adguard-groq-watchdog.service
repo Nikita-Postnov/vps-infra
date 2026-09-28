@@ -1,0 +1,8 @@
+[Unit]
+Description=AdGuard VPN Groq-exit watchdog (reconnect until Groq 200)
+After=adguardvpn.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/root/adguard_groq_connect.sh

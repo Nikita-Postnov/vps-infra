@@ -1,0 +1,10 @@
+[Unit]
+Description=AI-Ops: self-diagnosis & auto-repair (levels 1+2)
+After=network-online.target adguardvpn.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /root/ai_ops/ai_ops.py
+TimeoutStartSec=900
+Nice=5
