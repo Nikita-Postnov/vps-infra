@@ -4302,6 +4302,71 @@ async def api_errors_clear():
         return {"ok": False, "error": str(_e)}
 
 
+_AIOPS_DIR = Path("/root/ai_ops")
+
+
+@app.get("/api/aiops/status")
+async def api_aiops_status():
+    """Состояние AI-Ops и лента последних инцидентов для раздела «Система»."""
+    import json as _aj
+    _d = _AIOPS_DIR
+    paused = (_d / "PAUSE").exists()
+    timer = (await _run("systemctl is-active ai_ops.timer 2>/dev/null")).strip()
+    try:
+        st = _aj.loads((_d / "state.json").read_text(encoding="utf-8"))
+    except Exception:
+        st = {}
+    reports = []
+    try:
+        for _ln in (_d / "reports.jsonl").read_text(encoding="utf-8").splitlines()[-15:]:
+            try:
+                reports.append(_aj.loads(_ln))
+            except Exception:
+                pass
+    except Exception:
+        pass
+    reports.reverse()
+    last = ""
+    try:
+        _lines = (_d / "ai_ops.log").read_text(encoding="utf-8").splitlines()
+        last = _lines[-1] if _lines else ""
+    except Exception:
+        pass
+    return {"ok": True, "paused": paused,
+            "timer": timer.splitlines()[0] if timer else "unknown",
+            "pending": st.get("pending", []), "incident": st.get("incident"),
+            "last": last[:200], "reports": reports}
+
+
+@app.post("/api/aiops/pause")
+async def api_aiops_pause(body: dict):
+    """Пауза AI-Ops: создаёт/удаляет /root/ai_ops/PAUSE."""
+    try:
+        _f = _AIOPS_DIR / "PAUSE"
+        if body.get("paused"):
+            _f.write_text("paused from MiniApp\n", encoding="utf-8")
+        elif _f.exists():
+            _f.unlink()
+        return {"ok": True, "paused": _f.exists()}
+    except Exception as _e:
+        return {"ok": False, "error": str(_e)[:200]}
+
+
+@app.post("/api/aiops/audit")
+async def api_aiops_audit():
+    """Фоновый ИИ-аудит без действий (--force --dry). Отчёт — в топик и в ленту."""
+    import subprocess as _asp
+    running = (await _run("pgrep -f 'ai_ops.p[y] --force' 2>/dev/null")).strip()
+    if running:
+        return {"ok": False, "error": "аудит уже идёт"}
+    try:
+        _asp.Popen(["/usr/bin/python3", "/root/ai_ops/ai_ops.py", "--force", "--dry"],
+                   stdout=_asp.DEVNULL, stderr=_asp.DEVNULL, start_new_session=True)
+        return {"ok": True}
+    except Exception as _e:
+        return {"ok": False, "error": str(_e)[:200]}
+
+
 @app.post("/api/system/selfcheck")
 async def api_system_selfcheck():
     """Живая проверка канала: бот polling, VPN-выход, Telegram, Groq."""
