@@ -349,6 +349,44 @@ def groq_chat(messages, tools=None, tool_choice="auto"):
     return j["choices"][0]["message"]
 
 
+# GROQ-RETRY v1: Groq на бесплатном тарифе — 8000 токенов/мин на ВЕСЬ аккаунт (бот тоже
+# тратит). При «Rate limit … try again in 2.8s» раньше разбор инцидента просто терялся.
+# Теперь ждём столько, сколько просит Groq (+1 с, максимум 30 с), и повторяем до 2 раз.
+_groq_chat_raw = groq_chat
+
+
+def _groq_rl_wait(txt):
+    import re as _re
+    if "rate limit" not in txt.lower():
+        return None
+    m = _re.search(r"try again in (?:(\d+)m)?([\d.]+)(ms|s)", txt)
+    if not m:
+        return 10.0
+    sec = float(m.group(2)) / (1000 if m.group(3) == "ms" else 1) + 60 * int(m.group(1) or 0)
+    return min(sec + 1, 30.0)
+
+
+def groq_chat(messages, tools=None, tool_choice="auto"):
+    import time as _t
+    res = None
+    for attempt in range(3):
+        try:
+            res = _groq_chat_raw(messages, tools, tool_choice)
+        except Exception as e:
+            w = _groq_rl_wait(str(e)) if attempt < 2 else None
+            if w is None:
+                raise
+            log(f"groq rate limit -> жду {w:.1f} с и повторяю ({attempt + 1}/2)")
+            _t.sleep(w)
+            continue
+        w = _groq_rl_wait(str(res)[:800]) if (attempt < 2 and isinstance(res, dict) and res.get("error")) else None
+        if w is None:
+            return res
+        log(f"groq rate limit -> жду {w:.1f} с и повторяю ({attempt + 1}/2)")
+        _t.sleep(w)
+    return res
+
+
 def run_tool(name, args, state, actions, counter):
     mutating = name in ("restart_service", "vpn_repick", "run_doctor")
     if mutating and counter[0] >= MAX_LLM_ACTIONS:
