@@ -142,6 +142,22 @@ def _watch_collect() -> dict:
         fails.append("проверка напоминаний ещё ни разу не запускалась")
     except Exception as _e:
         checks["canary"] = "ошибка " + type(_e).__name__
+    # WATCH-BACKUP v1: итог backup_verify.py (реально ли восстанавливаются бэкапы)
+    try:
+        with open("/root/ai_ops/backup_status.json", encoding="utf-8") as _f:
+            _bs = _wj.load(_f)
+        _bage = now - int(_bs.get("ts", 0))
+        checks["backups"] = {"ok": bool(_bs.get("ok")), "age_h": round(_bage / 3600, 1),
+                             "detail": str(_bs.get("detail", ""))[:160]}
+        if not _bs.get("ok"):
+            fails.append("бэкапы: " + str(_bs.get("detail", ""))[:160])
+        elif _bage > 30 * 3600:
+            fails.append(f"проверка бэкапов не запускалась {_bage // 3600} ч")
+    except FileNotFoundError:
+        checks["backups"] = None
+        fails.append("проверка бэкапов ещё ни разу не запускалась")
+    except Exception as _e:
+        checks["backups"] = "ошибка " + type(_e).__name__
     try:
         _du = _wsh.disk_usage("/")
         _pct = round(_du.used * 100 / _du.total)
