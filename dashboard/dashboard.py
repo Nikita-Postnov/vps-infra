@@ -73,6 +73,99 @@ async def _admin_gate(request, call_next):
             request.state.uid = _ADMIN_USER_ID
     return await call_next(request)
 
+# ── WATCH v1: внешний сторож (GitHub Actions) ─────────────────────────────
+# GET /api/health/watch?key=…  Открыт гейтом (префикс /api/health), защищён ключом
+# из /root/.watch_key; без ключа — 404. Только чтение, секретов в ответе нет.
+_WATCH_KEY_PATH = "/root/.watch_key"
+_WATCH_CANARY_PATH = "/root/ai_ops/canary.json"
+
+
+def _watch_collect() -> dict:
+    import json as _wj
+    import os as _wos
+    import shutil as _wsh
+    import sqlite3 as _wsq
+    import subprocess as _wsp
+    import time as _wt
+    import urllib.request as _wur
+    now = int(_wt.time())
+    checks, fails = {}, []
+    try:
+        _op = _wur.build_opener(_wur.ProxyHandler({}))
+        with _op.open("http://127.0.0.1:9102/healthz", timeout=4) as _r:
+            checks["united_bot"] = "ok" if _r.status == 200 else f"http {_r.status}"
+    except Exception as _e:
+        checks["united_bot"] = "нет ответа (" + type(_e).__name__ + ")"
+    for _svc in ("vk_bot", "tg_userbot", "adguardvpn", "nginx"):
+        try:
+            _st = _wsp.run(["systemctl", "is-active", _svc], capture_output=True,
+                           text=True, timeout=5).stdout.strip() or "?"
+        except Exception:
+            _st = "?"
+        checks[_svc] = "ok" if _st == "active" else _st
+    for _svc in ("united_bot", "vk_bot", "tg_userbot", "adguardvpn", "nginx"):
+        if checks[_svc] != "ok":
+            fails.append(f"{_svc}: {checks[_svc]}")
+    try:
+        _age = now - int(_wos.path.getmtime(VK_HC))
+        checks["vk_hc_age_s"] = _age
+        if _age > 900:
+            fails.append(f"vk_bot: healthcheck не обновлялся {_age // 60} мин")
+    except Exception:
+        checks["vk_hc_age_s"] = None
+    try:
+        _c = _wsq.connect(f"file:{DB_PATH}?mode=ro", uri=True, timeout=5)
+        _rows = _c.execute(
+            "SELECT id FROM reminders WHERE enabled = 1 AND kind != 'geo' "
+            "AND next_run_utc_ts < ? AND COALESCE(not_before_local_hhmm, '') = '' "
+            "AND COALESCE(not_after_local_hhmm, '') = '' ORDER BY next_run_utc_ts LIMIT 5",
+            (now - 900,)).fetchall()
+        _c.close()
+        checks["overdue"] = [r[0] for r in _rows]
+        if _rows:
+            fails.append("напоминания не отправлены >15 мин: " + ", ".join(f"#{r[0]}" for r in _rows))
+    except Exception as _e:
+        checks["overdue"] = "ошибка " + type(_e).__name__
+        fails.append("БД напоминаний не читается")
+    try:
+        with open(_WATCH_CANARY_PATH, encoding="utf-8") as _f:
+            _cn = _wj.load(_f)
+        _cage = now - int(_cn.get("ts", 0))
+        checks["canary"] = {"ok": bool(_cn.get("ok")), "age_h": round(_cage / 3600, 1),
+                            "detail": str(_cn.get("detail", ""))[:120]}
+        if not _cn.get("ok"):
+            fails.append("проверка напоминаний: " + str(_cn.get("detail", ""))[:120])
+        elif _cage > 26 * 3600:
+            fails.append(f"проверка напоминаний не запускалась {_cage // 3600} ч")
+    except FileNotFoundError:
+        checks["canary"] = None
+        fails.append("проверка напоминаний ещё ни разу не запускалась")
+    except Exception as _e:
+        checks["canary"] = "ошибка " + type(_e).__name__
+    try:
+        _du = _wsh.disk_usage("/")
+        _pct = round(_du.used * 100 / _du.total)
+        checks["disk_pct"] = _pct
+        if _pct >= 90:
+            fails.append(f"диск заполнен на {_pct}%")
+    except Exception:
+        pass
+    return {"ok": not fails, "ts": now, "fails": fails, "checks": checks}
+
+
+@app.get("/api/health/watch")
+async def api_health_watch(key: str = ""):
+    from fastapi.responses import JSONResponse as _WJR
+    try:
+        with open(_WATCH_KEY_PATH, encoding="utf-8") as _f:
+            _real = _f.read().strip()
+    except Exception:
+        _real = ""
+    if not _real or not key or not hmac.compare_digest(key.encode(), _real.encode()):
+        return _WJR(status_code=404, content={"detail": "Not Found"})
+    return await asyncio.to_thread(_watch_collect)
+
+
 @app.get("/api/health")
 async def api_health():
     """Лёгкий пинг для индикатора соединения. Открыт (без initData)."""
