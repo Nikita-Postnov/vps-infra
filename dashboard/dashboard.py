@@ -158,6 +158,22 @@ def _watch_collect() -> dict:
         fails.append("проверка бэкапов ещё ни разу не запускалась")
     except Exception as _e:
         checks["backups"] = "ошибка " + type(_e).__name__
+    # WATCH-E2E v1: итог ночной проверки Mini App в браузере (e2e_nightly.py)
+    try:
+        with open("/root/ai_ops/e2e_status.json", encoding="utf-8") as _f:
+            _es = _wj.load(_f)
+        _eage = now - int(_es.get("ts", 0))
+        checks["miniapp_e2e"] = {"ok": bool(_es.get("ok")), "age_h": round(_eage / 3600, 1),
+                                 "detail": str(_es.get("detail", ""))[:160]}
+        if not _es.get("ok"):
+            fails.append("Mini App (ночная проверка): " + str(_es.get("detail", ""))[:160])
+        elif _eage > 30 * 3600:
+            fails.append(f"ночная проверка Mini App не запускалась {_eage // 3600} ч")
+    except FileNotFoundError:
+        checks["miniapp_e2e"] = None
+        fails.append("ночная проверка Mini App ещё ни разу не запускалась")
+    except Exception as _e:
+        checks["miniapp_e2e"] = "ошибка " + type(_e).__name__
     try:
         _du = _wsh.disk_usage("/")
         _pct = round(_du.used * 100 / _du.total)
