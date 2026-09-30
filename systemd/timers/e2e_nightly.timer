@@ -1,0 +1,9 @@
+[Unit]
+Description=Nightly Mini App E2E
+
+[Timer]
+OnCalendar=*-*-* 04:20:00 Europe/Moscow
+Persistent=true
+
+[Install]
+WantedBy=timers.target

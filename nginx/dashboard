@@ -10,6 +10,12 @@ server {
         add_header Cache-Control "public";
     }
 
+    location /vkapp {
+        proxy_pass http://127.0.0.1:8081/vkapp;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+
     location /miniapp {
         proxy_pass http://127.0.0.1:8081/miniapp;
         proxy_set_header Host $host;
