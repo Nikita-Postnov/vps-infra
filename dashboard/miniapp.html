@@ -766,6 +766,30 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
 .fab-popover-row .empty { font-size: 11px; color: #666; padding: 4px; }
 </style>
 <style>/* FMT-HIDE-TOP v1: Ж/К/</> — только на панели над клавиатурой (их закрывало меню Android) */#qc-fmt > button[onclick^="mdWrap"]{display:none!important}</style>
+<style>/* BOLD-FIX v1: у некоторых системных шрифтов (темы Honor/Huawei и т.п.) нет жирного начертания,
+   и WebView его не дорисовывает — <b> выглядит обычным. Тогда на <html> ставится .fb-fake
+   и жирность рисуется обводкой контура. На нормальных шрифтах ничего не меняется. */
+b, strong { font-weight: 700; }
+html.fb-fake b, html.fb-fake strong { -webkit-text-stroke: .04em currentColor; paint-order: stroke fill; }
+</style>
+<script>
+(function () {
+  function check() {
+    try {
+      var fam = getComputedStyle(document.body || document.documentElement).fontFamily || 'sans-serif';
+      var c = document.createElement('canvas').getContext('2d');
+      var s = 'Жирный текст ЭЗТМ Отпуска 2027 WWW mmm';
+      c.font = '400 40px ' + fam; var w1 = c.measureText(s).width;
+      c.font = '700 40px ' + fam; var w2 = c.measureText(s).width;
+      var fake = Math.abs(w2 - w1) < 1;
+      document.documentElement.classList.toggle('fb-fake', fake);
+      window._boldFake = { fake: fake, w400: Math.round(w1), w700: Math.round(w2), font: fam };
+    } catch (e) {}
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', check); else check();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(check);
+})();
+</script>
 </head>
 <body>
 
