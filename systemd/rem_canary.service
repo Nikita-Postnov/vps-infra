@@ -1,0 +1,9 @@
+[Unit]
+Description=Reminder delivery canary (TG+VK end-to-end)
+After=united_bot.service
+
+[Service]
+Type=oneshot
+Environment=LD_PRELOAD=
+ExecStart=/usr/bin/python3 /root/ai_ops/rem_canary.py
+TimeoutStartSec=300

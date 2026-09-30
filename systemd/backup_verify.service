@@ -1,0 +1,9 @@
+[Unit]
+Description=Verify backups are restorable
+
+[Service]
+Type=oneshot
+Environment=LD_PRELOAD=
+ExecStart=/usr/bin/python3 /root/ai_ops/backup_verify.py
+TimeoutStartSec=600
+Nice=10

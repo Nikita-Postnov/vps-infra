@@ -1,0 +1,10 @@
+[Unit]
+Description=Nightly Mini App E2E (TG + VK) in headless Chromium
+After=dashboard.service nginx.service
+
+[Service]
+Type=oneshot
+Environment=LD_PRELOAD=
+ExecStart=/usr/bin/python3 /root/ai_ops/e2e_nightly.py
+TimeoutStartSec=1800
+Nice=10

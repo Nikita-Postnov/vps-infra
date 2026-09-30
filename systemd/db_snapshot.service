@@ -1,0 +1,7 @@
+[Unit]
+Description=Hourly snapshot of reminders.db / vault.db
+
+[Service]
+Type=oneshot
+Environment=LD_PRELOAD=
+ExecStart=/bin/bash /root/ai_ops/db_snapshot.sh
