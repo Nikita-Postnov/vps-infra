@@ -3631,6 +3631,11 @@ async def api_checks_sub_reset_item(body: dict, request: Request = None):
     return {"ok": False, "error": "not found"}
 
 
+# DAY-PIN v1: пункты чек-листа с днём недели (ПН…ВС отдельным словом) при очистке не сбрасываются
+import re as _re_daypin
+_CHECK_DAY_RE = _re_daypin.compile(r"(?<![А-Яа-яЁё])(ПН|ВТ|СР|ЧТ|ПТ|СБ|ВС|Пн|Вт|Ср|Чт|Пт|Сб|Вс)(?![А-Яа-яЁё])")
+
+
 @app.post("/api/checks/reset")
 async def api_checks_reset(body: dict, request: Request = None):
     _uid = getattr(request.state, "uid", _CHECKS_UID) if request is not None else _CHECKS_UID
@@ -3646,6 +3651,8 @@ async def api_checks_reset(body: dict, request: Request = None):
     for it in items:
         if not isinstance(it, dict):
             continue
+        if not done and _CHECK_DAY_RE.search(str(it.get("t") or "")):
+            continue  # DAY-PIN v1: день недели в названии — очистка не трогает
         it["d"] = done
         subs = it.get("s")
         if isinstance(subs, list):
