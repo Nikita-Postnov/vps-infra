@@ -665,7 +665,11 @@ body {
 .rc-a .ref { color:var(--link); font-weight:600; cursor:pointer; }
 .rc-a.noai { border:1px dashed var(--overlay); }
 .rc-src { display:flex; flex-direction:column; gap:6px; margin-top:8px; }
-.rc-s { background:var(--secondary); border-radius:10px; padding:8px 11px; font-size:13px; border:1px solid transparent; }
+.rc-s { background:var(--secondary); border-radius:10px; padding:8px 11px; font-size:13px; border:1px solid transparent;
+  cursor:pointer; }
+/* RECALL v1.3: источник открывает саму запись */
+.rc-s:active { opacity:.75; }
+.rc-s .go { margin-left:auto; color:var(--link); font-size:12px; white-space:nowrap; }
 .rc-s.hl { border-color:var(--link); }
 .rc-s .h { display:flex; gap:6px; color:var(--hint); font-size:12px; }
 .rc-s .h b { color:var(--link); }
@@ -4646,13 +4650,17 @@ function _rcAnswerHtml(item, idx) {
     return '<span class="ref" onclick="rcRef(' + idx + ',' + n + ')">[' + n + ']</span>';
   });
   var src = (item.sources || []).map(function (s) {
-    return '<div class="rc-s" id="rc-s-' + idx + '-' + s.n + '"><div class="h"><b>[' + s.n + ']</b>' +
-      '<span>' + escHtml(s.label) + (s.date ? ' · ' + escHtml(s.date) : '') + '</span></div>' +
+    return '<div class="rc-s" id="rc-s-' + idx + '-' + s.n + '" data-src="' + escHtml(s.id) + '" ' +
+      'onclick="rcOpen(this.dataset.src)"><div class="h"><b>[' + s.n + ']</b>' +
+      '<span>' + escHtml(s.label) + (s.date ? ' · ' + escHtml(s.date) : '') + '</span>' +
+      '<span class="go">Открыть ›</span></div>' +
       '<div class="t">' + escHtml(s.snippet) + '</div></div>';
   }).join('');
+  // без ИИ: вместо сплошного текста — заголовок + те же карточки с переходом
+  if (!item.ai && src) ans = escHtml(String(item.answer || '').split('\n')[0]);
   return '<div class="rc-item"><div class="rc-q">❓ ' + escHtml(item.q) + '</div>' +
     '<div class="rc-a' + (item.ai ? '' : ' noai') + '">' + (item.pending ? '🧠 Ищу в твоих записях…' : ans) + '</div>' +
-    (src && item.ai ? '<div class="rc-src">' + src + '</div>' : '') + '</div>';
+    (src ? '<div class="rc-src">' + src + '</div>' : '') + '</div>';
 }
 
 function _rcRenderFeed() {
@@ -4665,6 +4673,26 @@ function _rcRenderFeed() {
   }
   feed.innerHTML = _rcHistory.map(_rcAnswerHtml).join('');
 }
+
+// переход к записи-источнику: заметки/напоминания/задачи/чек-листы — как «Перейти» в Поиске
+window.rcOpen = function (id) {
+  var i = String(id || '').indexOf(':');
+  if (i < 0) return;
+  var kind = id.slice(0, i), rest = id.slice(i + 1).split('#')[0];
+  var viaSearch = { note: 'notes', rem: 'reminders', todo: 'todos', check: 'checks' };
+  try {
+    if (viaSearch[kind]) { gotoSrCard(viaSearch[kind], rest); return; }
+    if (kind === 'sub') {
+      window._srGotoActive = true;
+      _subsOpen = +rest;
+      showTab('subs');
+      _srScrollTo('subs-' + rest, 0);
+      return;
+    }
+    if (kind === 'shared') { showTab('shared'); shOpen(+rest); return; }
+    if (kind === 'shop') { showTab('shop'); return; }
+  } catch (e) { toast('Не удалось открыть'); }
+};
 
 window.rcRef = function (idx, n) {
   var el = document.getElementById('rc-s-' + idx + '-' + n);
