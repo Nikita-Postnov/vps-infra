@@ -653,9 +653,11 @@ body {
 .rc-ask button { flex:0 0 auto; height:44px; background:var(--btn); color:var(--btn-text); border:none;
   border-radius:10px; padding:0 16px; font-size:15px; font-weight:600; cursor:pointer; }
 .rc-ask button:disabled { opacity:.6; }
-.rc-chips { display:flex; gap:6px; overflow-x:auto; padding-bottom:6px; margin-bottom:8px; scrollbar-width:none; }
-.rc-chips button { flex:0 0 auto; background:var(--overlay); color:var(--text); border:none; border-radius:14px;
-  padding:6px 11px; font-size:12px; cursor:pointer; white-space:nowrap; }
+/* RECALL v1.2: чипы переносятся на новую строку — листать не нужно (в Desktop листать нечем) */
+.rc-chips { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
+.rc-chips button { flex:0 1 auto; max-width:100%; background:var(--overlay); color:var(--text); border:none;
+  border-radius:14px; padding:6px 11px; font-size:12px; cursor:pointer; white-space:nowrap; overflow:hidden;
+  text-overflow:ellipsis; }
 .rc-item { margin-bottom:14px; }
 .rc-q { font-size:13px; color:var(--hint); margin-bottom:6px; }
 .rc-a { background:var(--secondary); border-radius:12px; padding:12px 14px; font-size:15px; line-height:1.45;
