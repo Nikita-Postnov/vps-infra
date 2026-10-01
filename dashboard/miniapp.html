@@ -641,6 +641,29 @@ body {
   border-radius:8px; padding:8px 10px; font-size:13px; font-family:inherit; }
 .wt-acts button, .wt-acts select { flex:1 1 auto; background:var(--overlay); color:var(--text); border:none;
   border-radius:8px; padding:8px 10px; font-size:13px; cursor:pointer; font-family:inherit; }
+/* ── RECALL v1 ── */
+.rc-ask { display:flex; gap:7px; margin-bottom:8px; }
+.rc-ask textarea { flex:1; min-width:0; min-height:44px; max-height:140px; resize:none; background:var(--secondary);
+  border:1px solid var(--overlay); color:var(--text); border-radius:10px; padding:11px 12px; font-size:15px;
+  font-family:inherit; line-height:1.35; }
+.rc-ask button { background:var(--btn); color:var(--btn-text); border:none; border-radius:10px; padding:0 16px;
+  font-size:15px; font-weight:600; cursor:pointer; }
+.rc-ask button:disabled { opacity:.6; }
+.rc-chips { display:flex; gap:6px; overflow-x:auto; padding-bottom:6px; margin-bottom:8px; scrollbar-width:none; }
+.rc-chips button { flex:0 0 auto; background:var(--overlay); color:var(--text); border:none; border-radius:14px;
+  padding:6px 11px; font-size:12px; cursor:pointer; white-space:nowrap; }
+.rc-item { margin-bottom:14px; }
+.rc-q { font-size:13px; color:var(--hint); margin-bottom:6px; }
+.rc-a { background:var(--secondary); border-radius:12px; padding:12px 14px; font-size:15px; line-height:1.45;
+  white-space:pre-wrap; overflow-wrap:anywhere; }
+.rc-a .ref { color:var(--link); font-weight:600; cursor:pointer; }
+.rc-a.noai { border:1px dashed var(--overlay); }
+.rc-src { display:flex; flex-direction:column; gap:6px; margin-top:8px; }
+.rc-s { background:var(--secondary); border-radius:10px; padding:8px 11px; font-size:13px; border:1px solid transparent; }
+.rc-s.hl { border-color:var(--link); }
+.rc-s .h { display:flex; gap:6px; color:var(--hint); font-size:12px; }
+.rc-s .h b { color:var(--link); }
+.rc-s .t { margin-top:3px; overflow-wrap:anywhere; }
 .shop-add { display: flex; gap: 7px; margin-bottom: 12px; }
 .shop-add input { flex: 1; background: var(--secondary); border: 1px solid var(--overlay);
   color: var(--text); border-radius: 9px; padding: 10px 12px; font-size: 15px; }
@@ -901,6 +924,7 @@ html.fb-fake b, html.fb-fake strong { -webkit-text-stroke: .04em currentColor; p
   <button class="tab" data-tab="subs" onclick="showTab('subs')">💳 Подписки<span class="counter" id="subs-count"></span></button>
   <button class="tab" data-tab="shared" onclick="showTab('shared')">👥 Общие<span class="counter" id="shared-count"></span></button>
   <button class="tab" data-tab="watch" onclick="showTab('watch')">👁 Слежение<span class="counter" id="watch-count"></span></button>
+  <button class="tab" data-tab="recall" onclick="showTab('recall')">🧠 Спроси</button>
   <button class="tab" data-tab="checks" onclick="showTab('checks')">🏋️ Тренировка<span class="counter" id="checks-count"></span></button>
   <button class="tab" data-tab="checks2" onclick="showTab('checks2')">📋 Чек-лист<span class="counter" id="checks2-count"></span></button>
   <button class="tab" data-tab="calendar" onclick="showTab('calendar')">📅 Календарь</button>
@@ -1050,6 +1074,7 @@ html.fb-fake b, html.fb-fake strong { -webkit-text-stroke: .04em currentColor; p
 </div>
 <div id="shared-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
 <div id="watch-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
+<div id="recall-list" style="display:none;padding-bottom:88px;"></div>
 <div id="vault-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
 <div id="gpt-list" style="display:none;padding-bottom:12px;">
   <div id="gpt-chat" style="display:flex;flex-direction:column;gap:10px;min-height:200px;padding-bottom:8px;"></div>
@@ -4570,6 +4595,96 @@ window.wtDel = async function (id) {
   if (await _wtReq('/api/watch/' + id, 'DELETE')) { _wtOpen = null; toast('Удалено'); loadWatch(); }
 };
 
+// ─────── RECALL v1: «спроси свои заметки» ───────
+var _rcHistory = [];
+var _rcBusy = false;
+var _RC_CHIPS = ['Что я писал про VPS?', 'Какие подписки спишутся скоро?', 'Что купить по общим спискам?',
+                 'Какие задачи у меня висят?'];
+
+window.loadRecall = loadRecall;
+function loadRecall() {
+  var box = document.getElementById('recall-list');
+  if (!box) return;
+  if (!document.getElementById('rc-in')) {
+    box.innerHTML =
+      '<div class="rc-ask"><textarea id="rc-in" rows="1" maxlength="500" ' +
+        'placeholder="Спроси о своих заметках, задачах, подписках…" ' +
+        'onkeydown="if(event.key===\'Enter\'&&!event.shiftKey){event.preventDefault();rcAsk();}"></textarea>' +
+        '<button id="rc-btn" onclick="rcAsk()">Спросить</button></div>' +
+      '<div class="rc-chips">' + _RC_CHIPS.map(function (c, i) {
+        return '<button onclick="rcChip(' + i + ')">' + escHtml(c) + '</button>';
+      }).join('') + '</div>' +
+      '<div id="rc-feed"></div>';
+  }
+  _rcRenderFeed();
+}
+
+window.rcChip = function (i) {
+  var inp = document.getElementById('rc-in');
+  inp.value = _RC_CHIPS[i];
+  rcAsk();
+};
+
+function _rcAnswerHtml(item, idx) {
+  var ans = escHtml(item.answer || '').replace(/\[(\d+)\]/g, function (m, n) {
+    return '<span class="ref" onclick="rcRef(' + idx + ',' + n + ')">[' + n + ']</span>';
+  });
+  var src = (item.sources || []).map(function (s) {
+    return '<div class="rc-s" id="rc-s-' + idx + '-' + s.n + '"><div class="h"><b>[' + s.n + ']</b>' +
+      '<span>' + escHtml(s.label) + (s.date ? ' · ' + escHtml(s.date) : '') + '</span></div>' +
+      '<div class="t">' + escHtml(s.snippet) + '</div></div>';
+  }).join('');
+  return '<div class="rc-item"><div class="rc-q">❓ ' + escHtml(item.q) + '</div>' +
+    '<div class="rc-a' + (item.ai ? '' : ' noai') + '">' + (item.pending ? '🧠 Ищу в твоих записях…' : ans) + '</div>' +
+    (src && item.ai ? '<div class="rc-src">' + src + '</div>' : '') + '</div>';
+}
+
+function _rcRenderFeed() {
+  var feed = document.getElementById('rc-feed');
+  if (!feed) return;
+  if (!_rcHistory.length) {
+    feed.innerHTML = '<div class="empty">Отвечаю только по твоим записям и показываю, откуда взял.<br>' +
+      'Чужие заметки и списки, где ты не участник, в поиск не попадают.</div>';
+    return;
+  }
+  feed.innerHTML = _rcHistory.map(_rcAnswerHtml).join('');
+}
+
+window.rcRef = function (idx, n) {
+  var el = document.getElementById('rc-s-' + idx + '-' + n);
+  if (!el) return;
+  document.querySelectorAll('#rc-feed .rc-s.hl').forEach(function (x) { x.classList.remove('hl'); });
+  el.classList.add('hl');
+  try { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+};
+
+window.rcAsk = async function () {
+  var inp = document.getElementById('rc-in');
+  var q = inp ? inp.value.trim() : '';
+  if (!q || _rcBusy) return;
+  _rcBusy = true;
+  var btn = document.getElementById('rc-btn');
+  btn.disabled = true;
+  inp.value = '';
+  var item = { q: q, pending: true, ai: true };
+  _rcHistory.unshift(item);
+  if (_rcHistory.length > 10) _rcHistory.pop();
+  _rcRenderFeed();
+  try {
+    var r = await fetch('/api/recall', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                         body: JSON.stringify({ q: q }) });
+    var d = r.status === 403 ? { ok: false, error: 'Нет доступа' } : await r.json();
+    item.pending = false;
+    if (!d.ok) { item.ai = false; item.answer = '⚠️ ' + (d.error || 'Ошибка'); item.sources = []; }
+    else { item.ai = !!d.ai; item.answer = d.answer; item.sources = d.sources || []; }
+  } catch (e) {
+    item.pending = false; item.ai = false; item.answer = '⚠️ Нет связи'; item.sources = [];
+  }
+  _rcBusy = false;
+  btn.disabled = false;
+  _rcRenderFeed();
+};
+
 window.saveTodosAutoclean = async function () {
   var on = document.getElementById('todos-autoclean-on');
   var dd = document.getElementById('todos-autoclean-days');
@@ -7740,7 +7855,7 @@ function showTab(tab, focusId) {
   document.querySelectorAll('.tab').forEach(t => {
     t.classList.toggle('active', t.dataset.tab === tab);
   });
-  ['today', 'reminders', 'notes', 'todos', 'checks', 'checks2', 'calendar', 'search', 'birthdays', 'help', 'qa', 'system', 'shop', 'subs', 'shared', 'watch', 'vault', 'gpt', 'storage', 'map'].forEach(t => {
+  ['today', 'reminders', 'notes', 'todos', 'checks', 'checks2', 'calendar', 'search', 'birthdays', 'help', 'qa', 'system', 'shop', 'subs', 'shared', 'watch', 'recall', 'vault', 'gpt', 'storage', 'map'].forEach(t => {
     document.getElementById(t + '-list').style.display =
       tab === t ? '' : 'none';
   });
@@ -7788,6 +7903,7 @@ function showTab(tab, focusId) {
   if (tab === 'shop') loadShop();
 
   else if (tab === 'system') loadSystem();
+  else if (tab === 'recall') loadRecall();
   else if (tab === 'watch') loadWatch();
   else if (tab === 'shared') loadShared();
   else if (tab === 'subs') loadSubs();
@@ -8394,7 +8510,7 @@ window.gptToNote = async function (idx) {
 };
 
 // === Свайп между вкладками (влево=следующая, вправо=предыдущая) ===
-const _SWIPE_TABS = ['today', 'reminders', 'notes', 'todos', 'checks', 'checks2', 'calendar', 'birthdays', 'search', 'help', 'qa', 'system', 'pos', 'shop', 'subs', 'shared', 'watch', 'map'];
+const _SWIPE_TABS = ['today', 'reminders', 'notes', 'todos', 'checks', 'checks2', 'calendar', 'birthdays', 'search', 'help', 'qa', 'system', 'pos', 'shop', 'subs', 'shared', 'watch', 'recall', 'map'];
 let _swipeX = 0, _swipeY = 0, _swipeT = 0;
 
 function _pullRefresh() {
