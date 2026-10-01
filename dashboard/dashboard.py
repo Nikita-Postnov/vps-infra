@@ -3249,6 +3249,39 @@ async def api_watch_delete(wid: int, request: Request = None):
 
 
 
+# ── RECALL v1: «🧠 Спроси свои заметки» ──────────────────────────────────────
+# Поиск и модель живут в боте (recall_addon, модель уже в его памяти) —
+# dashboard только пересылает вопрос на 127.0.0.1:9102/recall с uid из гейта
+# и ключом HMAC от токена бота (чужой процесс на сервере без ключа не спросит).
+_RECALL_URL = "http://127.0.0.1:9102/recall"
+
+
+def _recall_key() -> str:
+    tok = _bot_token()
+    return hmac.new(tok.encode(), b"recall-v1", hashlib.sha256).hexdigest() if tok else ""
+
+
+@app.post("/api/recall")
+async def api_recall(body: dict, request: Request = None):
+    import httpx
+    uid = getattr(getattr(request, "state", None), "uid", None)
+    if uid is None:
+        raise HTTPException(status_code=403, detail="Нет пользователя")
+    q = " ".join(str(body.get("q") or "").split())[:500]
+    if not q:
+        return {"ok": False, "error": "Задай вопрос"}
+    try:
+        async with httpx.AsyncClient(timeout=70, trust_env=False) as c:
+            r = await c.post(_RECALL_URL, json={"uid": int(uid), "q": q},
+                             headers={"X-Recall-Key": _recall_key()})
+        if r.status_code == 200:
+            return r.json()
+        return {"ok": False, "error": f"бот ответил {r.status_code}"}
+    except Exception as e:
+        return {"ok": False, "error": "бот недоступен: " + type(e).__name__}
+
+
+
 @app.post("/api/pos/tlv")
 async def api_pos_tlv(body: dict):
     """Разбор TLV/EMV-дампа."""
