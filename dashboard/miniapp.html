@@ -549,6 +549,38 @@ body {
 .vc-btn.rec-active { border-color: #e74c3c; color: #e74c3c; background: rgba(231,76,60,0.12);
   animation: recPulse 1.2s infinite; }
 .vc-btn:disabled { opacity: 0.5; }
+/* ── SUBS v1 ── */
+.subs-sum { display:flex; align-items:center; gap:10px; background:var(--secondary);
+  border-radius:12px; padding:14px; margin-bottom:10px; }
+.subs-sum .lbl { font-size:12px; color:var(--hint); margin-bottom:2px; }
+.subs-sum .big { font-size:20px; font-weight:700; line-height:1.15; }
+.subs-sum .what { font-size:14px; margin-top:2px; overflow-wrap:anywhere; }
+.subs-sum .sub { font-size:12px; color:var(--hint); margin-top:2px; }
+.subs-sum button { margin-left:auto; background:var(--btn); color:var(--btn-text); border:none;
+  border-radius:10px; padding:9px 14px; font-size:14px; font-weight:600; cursor:pointer; white-space:nowrap; }
+.subs-quick { display:flex; gap:7px; margin-bottom:12px; }
+.subs-quick input { flex:1; min-width:0; background:var(--secondary); border:1px solid var(--overlay);
+  color:var(--text); border-radius:9px; padding:10px 12px; font-size:14px; font-family:inherit; }
+.subs-quick button { background:var(--btn); color:var(--btn-text); border:none; border-radius:9px;
+  padding:0 14px; font-size:18px; cursor:pointer; }
+.subs-item { background:var(--secondary); border-radius:12px; padding:12px 14px; margin-bottom:8px; }
+.subs-item.paused { opacity:.55; }
+.subs-row { display:flex; align-items:baseline; gap:10px; cursor:pointer; }
+.subs-name { flex:1; min-width:0; font-size:15px; font-weight:600; overflow-wrap:anywhere; }
+.subs-amt { font-size:15px; font-weight:600; white-space:nowrap; }
+.subs-meta { display:flex; gap:8px; font-size:12px; color:var(--hint); margin-top:4px; flex-wrap:wrap; }
+.subs-meta .soon { color:var(--link); font-weight:600; }
+.subs-acts { display:none; gap:6px; flex-wrap:wrap; margin-top:10px; }
+.subs-item.open .subs-acts { display:flex; }
+.subs-acts button { flex:1 1 auto; background:var(--overlay); color:var(--text); border:none;
+  border-radius:8px; padding:8px 10px; font-size:13px; cursor:pointer; white-space:nowrap; }
+.subs-acts button.pri { background:var(--btn); color:var(--btn-text); }
+.subs-grp { font-size:12px; font-weight:500; color:var(--hint); margin:14px 0 7px; }
+.subs-form-row { display:flex; gap:8px; }
+.subs-form-row > div { flex:1; min-width:0; }
+.modal select { width:100%; background:var(--bg); color:var(--text); border:1px solid var(--overlay);
+  border-radius:8px; padding:10px; font-size:14px; margin-bottom:12px; font-family:inherit; }
+.subs-hint { font-size:12px; color:var(--hint); margin:-6px 0 12px; }
 .shop-add { display: flex; gap: 7px; margin-bottom: 12px; }
 .shop-add input { flex: 1; background: var(--secondary); border: 1px solid var(--overlay);
   color: var(--text); border-radius: 9px; padding: 10px 12px; font-size: 15px; }
@@ -806,6 +838,7 @@ html.fb-fake b, html.fb-fake strong { -webkit-text-stroke: .04em currentColor; p
   <button class="tab" data-tab="todos" onclick="showTab('todos')">✅ Задачи<span class="counter" id="todos-count"></span></button>
   <button class="tab" data-tab="map" onclick="showTab('map')">🗺️ Карта</button>
   <button class="tab" data-tab="shop" onclick="showTab('shop')">🛒 Купить<span class="counter" id="shop-count"></span></button>
+  <button class="tab" data-tab="subs" onclick="showTab('subs')">💳 Подписки<span class="counter" id="subs-count"></span></button>
   <button class="tab" data-tab="checks" onclick="showTab('checks')">🏋️ Тренировка<span class="counter" id="checks-count"></span></button>
   <button class="tab" data-tab="checks2" onclick="showTab('checks2')">📋 Чек-лист<span class="counter" id="checks2-count"></span></button>
   <button class="tab" data-tab="calendar" onclick="showTab('calendar')">📅 Календарь</button>
@@ -911,6 +944,48 @@ html.fb-fake b, html.fb-fake strong { -webkit-text-stroke: .04em currentColor; p
 
 <div id="map-list" style="display:none;padding-bottom:88px;"><div id="map-panel"></div><div id="map-canvas" style="height:52vh;border-radius:12px;overflow:hidden;margin-top:8px"></div><div id="nav-panel" style="display:none;margin-top:8px;padding:12px;border-radius:12px;background:var(--secondary);border:1px solid var(--overlay-strong)"><div id="nav-main" style="font-size:17px;font-weight:600;line-height:1.25"></div><div id="nav-sub" style="font-size:14px;color:var(--link);margin-top:2px"></div><div style="display:flex;align-items:center;gap:8px;margin-top:8px"><div id="nav-rest" style="flex:1;font-size:13px;color:var(--hint)"></div><button onclick="mapNavStop()" style="padding:7px 14px;border-radius:8px;border:none;background:#c0392b;color:#fff;cursor:pointer">⏹ Стоп</button></div><div style="font-size:11px;opacity:.55;margin-top:6px">Без пробок. Работает, пока экран открыт.</div></div><div id="map-info" style="font-size:13px;color:var(--hint);margin-top:8px"></div></div>
 <div id="shop-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
+<div id="subs-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
+<div id="subs-overlay" class="modal-overlay">
+  <div class="modal">
+    <h3 id="subs-form-title">Новая подписка</h3>
+    <input type="hidden" id="subs-f-id">
+    <label for="subs-f-name">Название</label>
+    <input id="subs-f-name" maxlength="80" placeholder="Яндекс Плюс">
+    <div class="subs-form-row">
+      <div><label for="subs-f-amount">Сумма</label>
+        <input id="subs-f-amount" inputmode="decimal" placeholder="399"></div>
+      <div style="flex:0 0 96px"><label for="subs-f-cur">Валюта</label>
+        <select id="subs-f-cur"><option value="RUB">₽</option><option value="USD">$</option><option value="EUR">€</option></select></div>
+    </div>
+    <div id="subs-f-sched">
+      <label for="subs-f-period">Как часто</label>
+      <select id="subs-f-period" onchange="subsSyncForm()">
+        <option value="month">Каждый месяц</option>
+        <option value="year">Каждый год</option>
+        <option value="week">Каждую неделю</option>
+        <option value="days">Каждые N дней</option>
+      </select>
+      <div class="subs-form-row">
+        <div id="subs-f-day-box"><label for="subs-f-day">Число списания</label>
+          <input id="subs-f-day" inputmode="numeric" placeholder="15"></div>
+        <div id="subs-f-month-box" style="display:none"><label for="subs-f-month">Месяц</label>
+          <select id="subs-f-month"></select></div>
+        <div id="subs-f-n-box" style="display:none"><label for="subs-f-n">Дней</label>
+          <input id="subs-f-n" inputmode="numeric" placeholder="30"></div>
+      </div>
+      <div class="subs-hint" id="subs-f-hint">Пусто — через месяц от сегодня.</div>
+    </div>
+    <label for="subs-f-next">Оплачено до (следующее списание)</label>
+    <input id="subs-f-next" type="date">
+    <div class="subs-hint" id="subs-f-next-hint">Если уже заплачено наперёд — укажи дату, до неё не побеспокою.</div>
+    <label for="subs-f-rb">Напомнить за, дней</label>
+    <input id="subs-f-rb" inputmode="numeric" value="2">
+    <div class="modal-buttons">
+      <button class="btn-secondary" onclick="subsCloseForm()">Отмена</button>
+      <button class="btn-primary" id="subs-f-save" onclick="subsSave()">Сохранить</button>
+    </div>
+  </div>
+</div>
 <div id="vault-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
 <div id="gpt-list" style="display:none;padding-bottom:12px;">
   <div id="gpt-chat" style="display:flex;flex-direction:column;gap:10px;min-height:200px;padding-bottom:8px;"></div>
@@ -3749,6 +3824,265 @@ window.shopClearDone = async function () {
     showUndoBar('куплено: ' + d.count);
     loadShop();
   } catch (e) { toast('Ошибка'); }
+};
+
+// ─────── SUBS v1: подписки и регулярные платежи ───────
+var _subsMonths = ['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+var _subsOpen = null;
+
+window.loadSubs = loadSubs;
+async function loadSubs() {
+  var box = document.getElementById('subs-list');
+  if (!box) return;
+  _keepScroll('subs-list');
+  if (!box.querySelector('.subs-item, .subs-sum')) box.innerHTML = '<div class="loading">Загрузка...</div>';
+  try {
+    var d = await _cachedJson('/api/subs');
+    if (!d || !d.ok) throw new Error((d && d.detail) || 'bad');
+    _subsRender(box, d);
+  } catch (e) {
+    box.innerHTML = '<div class="empty">Ошибка загрузки</div>';
+  }
+}
+
+function _subsRender(box, d) {
+  var items = d.items || [];
+  var cnt = document.getElementById('subs-count');
+  if (cnt) cnt.textContent = d.active ? d.active : '';
+  var head = d.next
+    ? '<div class="lbl">Ближайшее списание</div>' +
+      '<div class="big">' + escHtml(d.next.amount_label) + '</div>' +
+      '<div class="what">' + escHtml(d.next.name) + ' · ' + escHtml(d.next.next_label) + '</div>' +
+      '<div class="sub">за ' + (d.upcoming_days || 30) + ' дней: ' + escHtml(d.upcoming_label || '0 ₽') +
+        ' · активных: ' + (d.active || 0) + '</div>'
+    : '<div class="lbl">Подписки</div><div class="sub">активных нет</div>';
+  var html =
+    '<div class="subs-sum"><div style="min-width:0">' + head + '</div>' +
+    '<button onclick="subsOpenForm()">＋ Добавить</button></div>' +
+    '<div class="subs-quick">' +
+      '<input id="subs-quick-in" placeholder="Яндекс Плюс 399 каждый месяц 15-го" ' +
+        'onkeydown="if(event.key===\'Enter\')subsQuick()">' +
+      '<button onclick="subsQuick()" aria-label="Разобрать">→</button>' +
+    '</div>';
+  if (!items.length) {
+    box.innerHTML = html + '<div class="empty">Подписок пока нет.<br>Напиши строкой выше или нажми «Добавить».</div>';
+    return;
+  }
+  var active = items.filter(function (s) { return s.status === 'active'; });
+  var paused = items.filter(function (s) { return s.status === 'paused'; });
+  html += active.map(_subsCard).join('');
+  if (paused.length) html += '<div class="subs-grp">На паузе</div>' + paused.map(_subsCard).join('');
+  box.innerHTML = html;
+}
+
+function _subsCard(s) {
+  var soon = s.status === 'active' && s.days_left <= s.remind_before;
+  var open = _subsOpen === s.id ? ' open' : '';
+  var toggle = s.status === 'paused'
+    ? '<button onclick="subsAct(' + s.id + ',\'resume\')">▶ Возобновить</button>'
+    : '<button onclick="subsAct(' + s.id + ',\'pause\')">⏸ Пауза</button>';
+  return '<div class="subs-item' + (s.status === 'paused' ? ' paused' : '') + open + '" id="subs-' + s.id + '">' +
+    '<div class="subs-row" onclick="subsToggle(' + s.id + ')">' +
+      '<div class="subs-name">' + escHtml(s.name) + '</div>' +
+      '<div class="subs-amt">' + escHtml(s.amount_label) + '</div>' +
+    '</div>' +
+    '<div class="subs-meta"><span' + (soon ? ' class="soon"' : '') + '>📅 ' + escHtml(s.next_label) + '</span>' +
+      '<span>' + escHtml(s.period_label) + '</span>' +
+    '</div>' +
+    '<div class="subs-acts">' +
+      (s.status === 'active' ? '<button class="pri" onclick="subsAct(' + s.id + ',\'paid\')">✅ Оплачено</button>' : '') +
+      toggle +
+      '<button onclick="subsEdit(' + s.id + ')">✏️ Изменить</button>' +
+      '<button onclick="subsAct(' + s.id + ',\'cancel\')">❌ Отменил</button>' +
+      '<button onclick="subsDel(' + s.id + ')">🗑</button>' +
+    '</div>' +
+  '</div>';
+}
+
+window.subsToggle = function (id) {
+  _subsOpen = _subsOpen === id ? null : id;
+  document.querySelectorAll('#subs-list .subs-item').forEach(function (el) {
+    el.classList.toggle('open', el.id === 'subs-' + _subsOpen);
+  });
+};
+
+window.subsAct = async function (id, action) {
+  if (action === 'cancel' && !confirm('Отметить подписку отменённой? Она исчезнет из списка.')) return;
+  try {
+    var r = await fetch('/api/subs/' + id + '/action', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: action })
+    });
+    var d = await r.json();
+    if (!d.ok) { toast('Ошибка: ' + (d.error || '?')); return; }
+    toast(action === 'paid' ? 'Следующее: ' + d.next_label
+        : action === 'pause' ? 'На паузе' : action === 'resume' ? 'Возобновлено' : 'Отменена');
+    loadSubs();
+  } catch (e) { toast('Ошибка'); }
+};
+
+window.subsDel = async function (id) {
+  if (!confirm('Удалить подписку совсем?')) return;
+  try {
+    var r = await fetch('/api/subs/' + id, { method: 'DELETE' });
+    var d = await r.json();
+    if (!d.ok) { toast('Ошибка: ' + (d.error || '?')); return; }
+    _subsOpen = null;
+    toast('Удалено');
+    loadSubs();
+  } catch (e) { toast('Ошибка'); }
+};
+
+window.subsQuick = async function () {
+  var inp = document.getElementById('subs-quick-in');
+  var v = inp ? (inp.value || '').trim() : '';
+  if (!v) { subsOpenForm(); return; }
+  try {
+    var r = await fetch('/api/subs/parse', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: v })
+    });
+    var d = await r.json();
+    if (!d.ok) { toast(d.error || 'Не понял'); return; }
+    inp.value = '';
+    subsOpenForm(d.item, 'Проверь и сохрани · ' + d.next_label);
+  } catch (e) { toast('Ошибка'); }
+};
+
+function _subsFillMonths() {
+  var sel = document.getElementById('subs-f-month');
+  if (sel && !sel.options.length) {
+    sel.innerHTML = _subsMonths.map(function (m, i) {
+      return '<option value="' + (i + 1) + '">' + m + '</option>';
+    }).join('');
+  }
+}
+
+window.subsSyncForm = function () {
+  var p = document.getElementById('subs-f-period').value;
+  document.getElementById('subs-f-day-box').style.display = (p === 'month' || p === 'year') ? '' : 'none';
+  document.getElementById('subs-f-month-box').style.display = p === 'year' ? '' : 'none';
+  document.getElementById('subs-f-n-box').style.display = p === 'days' ? '' : 'none';
+  document.getElementById('subs-f-hint').textContent =
+    p === 'month' ? 'Пусто — через месяц от сегодня.' :
+    p === 'year' ? 'Пусто — через год от сегодня.' :
+    p === 'week' ? 'Первое списание — через неделю.' : 'Первое списание — через N дней.';
+};
+
+// SUBS v1.1: черновик новой подписки — введённое не теряется при закрытии/перезагрузке
+var _SUBS_DRAFT = 'subs_draft_v1';
+var _subsDraftIds = ['subs-f-name', 'subs-f-amount', 'subs-f-cur', 'subs-f-period',
+                     'subs-f-day', 'subs-f-month', 'subs-f-n', 'subs-f-next', 'subs-f-rb'];
+function _subsDraftSave() {
+  if (document.getElementById('subs-f-id').value) return;   // правку не сохраняем
+  var d = {};
+  _subsDraftIds.forEach(function (id) { d[id] = document.getElementById(id).value; });
+  d.title = document.getElementById('subs-form-title').textContent;
+  try { localStorage.setItem(_SUBS_DRAFT, JSON.stringify(d)); } catch (e) {}
+}
+function _subsDraftLoad() {
+  try {
+    var d = JSON.parse(localStorage.getItem(_SUBS_DRAFT) || 'null');
+    return d && (d['subs-f-name'] || d['subs-f-amount']) ? d : null;
+  } catch (e) { return null; }
+}
+function _subsDraftClear() {
+  try { localStorage.removeItem(_SUBS_DRAFT); } catch (e) {}
+}
+document.addEventListener('DOMContentLoaded', function () {
+  var ov = document.getElementById('subs-overlay');
+  if (ov) {
+    ov.addEventListener('input', _subsDraftSave);
+    ov.addEventListener('change', _subsDraftSave);
+  }
+});
+
+window.subsOpenForm = function (pre, title) {
+  _subsFillMonths();
+  var draft = !pre ? _subsDraftLoad() : null;
+  pre = pre || {};
+  var period = String(pre.period || 'month');
+  var nDays = '';
+  if (period.indexOf('days:') === 0) { nDays = period.slice(5); period = 'days'; }
+  document.getElementById('subs-f-id').value = pre.id || '';
+  document.getElementById('subs-form-title').textContent = title || (pre.id ? 'Изменить подписку' : 'Новая подписка');
+  document.getElementById('subs-f-name').value = pre.name || '';
+  document.getElementById('subs-f-amount').value = pre.amount != null ? pre.amount : '';
+  document.getElementById('subs-f-cur').value = pre.currency || 'RUB';
+  document.getElementById('subs-f-period').value = period;
+  document.getElementById('subs-f-day').value = pre.anchor_day || '';
+  document.getElementById('subs-f-month').value = String(pre.anchor_month || (new Date().getMonth() + 1));
+  document.getElementById('subs-f-n').value = nDays;
+  document.getElementById('subs-f-rb').value = pre.remind_before != null ? pre.remind_before : 2;
+  document.getElementById('subs-f-next').value = pre.next_charge || '';
+  var _nh = document.getElementById('subs-f-next-hint');
+  if (_nh) _nh.textContent = pre.id
+    ? 'Продлил наперёд — поставь новую дату.'
+    : 'Если уже заплачено наперёд — укажи дату, до неё не побеспокою.';
+  // при правке расписание и валюту не меняем — проще удалить и завести заново
+  var editing = !!pre.id;
+  document.getElementById('subs-f-sched').style.display = editing ? 'none' : '';
+  document.getElementById('subs-f-cur').disabled = editing;
+  if (draft) {
+    _subsDraftIds.forEach(function (id) {
+      if (draft[id] != null) document.getElementById(id).value = draft[id];
+    });
+    document.getElementById('subs-form-title').textContent = draft.title || 'Новая подписка';
+    toast('Восстановил черновик');
+  }
+  subsSyncForm();
+  if (!pre.id) _subsDraftSave();          // данные из быстрого ввода — сразу в черновик
+  document.getElementById('subs-overlay').classList.add('show');
+  try { _focusField(pre.name ? 'subs-f-amount' : 'subs-f-name'); } catch (e) {}
+};
+
+window.subsCloseForm = function (keepDraft) {
+  if (!keepDraft) _subsDraftClear();
+  document.getElementById('subs-overlay').classList.remove('show');
+  try { _kbReset(); } catch (e) {}
+};
+
+window.subsEdit = async function (id) {
+  try {
+    var d = await _cachedJson('/api/subs');
+    var s = (d.items || []).find(function (x) { return x.id === id; });
+    if (s) subsOpenForm(s);
+  } catch (e) { toast('Ошибка'); }
+};
+
+window.subsSave = async function () {
+  var id = document.getElementById('subs-f-id').value;
+  var p = document.getElementById('subs-f-period').value;
+  var body = {
+    name: document.getElementById('subs-f-name').value.trim(),
+    amount: document.getElementById('subs-f-amount').value.trim(),
+    remind_before: document.getElementById('subs-f-rb').value.trim(),
+    next_charge: document.getElementById('subs-f-next').value
+  };
+  if (!body.name) { toast('Укажи название'); return; }
+  if (!body.amount) { toast('Укажи сумму'); return; }
+  if (!id) {
+    body.currency = document.getElementById('subs-f-cur').value;
+    body.period = p === 'days' ? 'days:' + (document.getElementById('subs-f-n').value.trim() || '0') : p;
+    if (p === 'month' || p === 'year') body.anchor_day = document.getElementById('subs-f-day').value.trim();
+    if (p === 'year') body.anchor_month = document.getElementById('subs-f-month').value;
+  }
+  var btn = document.getElementById('subs-f-save');
+  btn.disabled = true;
+  try {
+    var r = await fetch(id ? '/api/subs/' + id : '/api/subs', {
+      method: id ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    var d = await r.json();
+    if (!d.ok) { toast(d.error || 'Ошибка'); return; }
+    subsCloseForm();
+    toast(id ? 'Сохранено' : 'Добавлено');
+    if (!id) _subsDraftClear();
+    if (!id && d.id) _subsOpen = d.id;
+    loadSubs();
+  } catch (e) { toast('Ошибка'); }
+  finally { btn.disabled = false; }
 };
 
 window.saveTodosAutoclean = async function () {
@@ -6921,7 +7255,7 @@ function showTab(tab, focusId) {
   document.querySelectorAll('.tab').forEach(t => {
     t.classList.toggle('active', t.dataset.tab === tab);
   });
-  ['today', 'reminders', 'notes', 'todos', 'checks', 'checks2', 'calendar', 'search', 'birthdays', 'help', 'qa', 'system', 'shop', 'vault', 'gpt', 'storage', 'map'].forEach(t => {
+  ['today', 'reminders', 'notes', 'todos', 'checks', 'checks2', 'calendar', 'search', 'birthdays', 'help', 'qa', 'system', 'shop', 'subs', 'vault', 'gpt', 'storage', 'map'].forEach(t => {
     document.getElementById(t + '-list').style.display =
       tab === t ? '' : 'none';
   });
@@ -6969,6 +7303,7 @@ function showTab(tab, focusId) {
   if (tab === 'shop') loadShop();
 
   else if (tab === 'system') loadSystem();
+  else if (tab === 'subs') loadSubs();
   else if (tab === 'vault') loadVault();
   else if (tab === 'today') loadToday();
   else if (tab === 'reminders') loadReminders();
@@ -7572,7 +7907,7 @@ window.gptToNote = async function (idx) {
 };
 
 // === Свайп между вкладками (влево=следующая, вправо=предыдущая) ===
-const _SWIPE_TABS = ['today', 'reminders', 'notes', 'todos', 'checks', 'checks2', 'calendar', 'birthdays', 'search', 'help', 'qa', 'system', 'pos', 'shop', 'map'];
+const _SWIPE_TABS = ['today', 'reminders', 'notes', 'todos', 'checks', 'checks2', 'calendar', 'birthdays', 'search', 'help', 'qa', 'system', 'pos', 'shop', 'subs', 'map'];
 let _swipeX = 0, _swipeY = 0, _swipeT = 0;
 
 function _pullRefresh() {
@@ -7651,7 +7986,7 @@ async function loadCounts() {
     const d = await r.json();
     const map = {reminders: 'reminders-count', notes: 'notes-count',
                  todos: 'todos-count', checks: 'checks-count', checks2: 'checks2-count',
-                 birthdays: 'birthdays-count', shop: 'shop-count'};
+                 birthdays: 'birthdays-count', shop: 'shop-count', subs: 'subs-count'};
     Object.keys(map).forEach(function (k) {
       const el = document.getElementById(map[k]);
       if (el && !el.textContent) el.textContent = d[k] ? d[k] : '';
