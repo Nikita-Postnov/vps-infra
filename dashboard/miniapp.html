@@ -642,12 +642,16 @@ body {
 .wt-acts button, .wt-acts select { flex:1 1 auto; background:var(--overlay); color:var(--text); border:none;
   border-radius:8px; padding:8px 10px; font-size:13px; cursor:pointer; font-family:inherit; }
 /* ── RECALL v1 ── */
-.rc-ask { display:flex; gap:7px; margin-bottom:8px; }
-.rc-ask textarea { flex:1; min-width:0; min-height:44px; max-height:140px; resize:none; background:var(--secondary);
-  border:1px solid var(--overlay); color:var(--text); border-radius:10px; padding:11px 12px; font-size:15px;
-  font-family:inherit; line-height:1.35; }
-.rc-ask button { background:var(--btn); color:var(--btn-text); border:none; border-radius:10px; padding:0 16px;
-  font-size:15px; font-weight:600; cursor:pointer; }
+.rc-ask { display:flex; align-items:flex-end; gap:7px; margin-bottom:8px; }
+/* RECALL v1.1: поле растёт по тексту, без полосы прокрутки; подсказка в одну строку */
+.rc-ask textarea { flex:1 1 auto; min-width:0; box-sizing:border-box; height:44px; min-height:44px; max-height:140px;
+  resize:none; overflow-y:hidden; background:var(--secondary); border:1px solid var(--overlay); color:var(--text);
+  border-radius:10px; padding:11px 12px; font-size:15px; font-family:inherit; line-height:20px; scrollbar-width:none; }
+.rc-ask textarea::-webkit-scrollbar { display:none; }
+.rc-ask textarea:focus { outline:none; border-color:var(--btn); }
+.rc-ask textarea::placeholder { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.rc-ask button { flex:0 0 auto; height:44px; background:var(--btn); color:var(--btn-text); border:none;
+  border-radius:10px; padding:0 16px; font-size:15px; font-weight:600; cursor:pointer; }
 .rc-ask button:disabled { opacity:.6; }
 .rc-chips { display:flex; gap:6px; overflow-x:auto; padding-bottom:6px; margin-bottom:8px; scrollbar-width:none; }
 .rc-chips button { flex:0 0 auto; background:var(--overlay); color:var(--text); border:none; border-radius:14px;
@@ -4608,7 +4612,7 @@ function loadRecall() {
   if (!document.getElementById('rc-in')) {
     box.innerHTML =
       '<div class="rc-ask"><textarea id="rc-in" rows="1" maxlength="500" ' +
-        'placeholder="Спроси о своих заметках, задачах, подписках…" ' +
+        'placeholder="Спроси о своих записях…" oninput="_rcGrow(this)" ' +
         'onkeydown="if(event.key===\'Enter\'&&!event.shiftKey){event.preventDefault();rcAsk();}"></textarea>' +
         '<button id="rc-btn" onclick="rcAsk()">Спросить</button></div>' +
       '<div class="rc-chips">' + _RC_CHIPS.map(function (c, i) {
@@ -4618,6 +4622,16 @@ function loadRecall() {
   }
   _rcRenderFeed();
 }
+
+// высота поля по содержимому: одна строка → 44px, дальше растёт до 140px, потом прокрутка
+function _rcGrow(el) {
+  if (!el) return;
+  el.style.height = '44px';
+  var h = Math.min(el.scrollHeight + 2, 140);
+  el.style.height = Math.max(44, h) + 'px';
+  el.style.overflowY = el.scrollHeight + 2 > 140 ? 'auto' : 'hidden';
+}
+window._rcGrow = _rcGrow;
 
 window.rcChip = function (i) {
   var inp = document.getElementById('rc-in');
@@ -4666,6 +4680,7 @@ window.rcAsk = async function () {
   var btn = document.getElementById('rc-btn');
   btn.disabled = true;
   inp.value = '';
+  _rcGrow(inp);
   var item = { q: q, pending: true, ai: true };
   _rcHistory.unshift(item);
   if (_rcHistory.length > 10) _rcHistory.pop();
