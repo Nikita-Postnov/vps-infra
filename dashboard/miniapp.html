@@ -614,6 +614,33 @@ body {
 .sh-tools { display:flex; gap:6px; flex-wrap:wrap; margin-top:12px; }
 .sh-pick { background:var(--secondary); border-radius:12px; padding:12px 14px; margin-bottom:10px; }
 .sh-pick .row { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+/* ── PAGEWATCH v1 ── */
+.wt-form { background:var(--secondary); border-radius:12px; padding:12px; margin-bottom:12px; }
+.wt-form input, .wt-form select { width:100%; box-sizing:border-box; background:var(--bg); color:var(--text);
+  border:1px solid var(--overlay); border-radius:9px; padding:10px 12px; font-size:14px; font-family:inherit; }
+.wt-form .row { display:flex; gap:7px; margin-top:7px; }
+.wt-form .row > * { flex:1; min-width:0; }
+.wt-form button { flex:0 0 auto; background:var(--btn); color:var(--btn-text); border:none; border-radius:9px;
+  padding:0 16px; font-size:14px; font-weight:600; cursor:pointer; }
+.wt-form button:disabled { opacity:.6; }
+.wt-card { background:var(--secondary); border-radius:12px; padding:12px 14px; margin-bottom:8px; }
+.wt-card.paused { opacity:.55; }
+.wt-top { display:flex; align-items:flex-start; gap:10px; cursor:pointer; }
+.wt-title { flex:1; min-width:0; font-size:15px; font-weight:600; overflow-wrap:anywhere; }
+.wt-host { font-size:12px; color:var(--hint); font-weight:400; margin-top:2px; }
+.wt-val { font-size:17px; font-weight:700; white-space:nowrap; text-align:right; }
+.wt-val small { display:block; font-size:11px; font-weight:400; color:var(--hint); }
+.wt-meta { display:flex; flex-wrap:wrap; gap:8px; font-size:12px; color:var(--hint); margin-top:6px; }
+.wt-err { font-size:12px; color:#e5534b; margin-top:6px; overflow-wrap:anywhere; }
+.wt-spark { display:block; width:100%; height:34px; margin-top:8px; }
+.wt-spark path { fill:none; stroke:var(--link); stroke-width:2; vector-effect:non-scaling-stroke; }
+.wt-acts { display:none; gap:6px; flex-wrap:wrap; margin-top:10px; }
+.wt-card.open .wt-acts { display:flex; }
+.wt-cond-row { display:flex; gap:6px; flex:1 1 100%; }
+.wt-cond-row input { flex:1; min-width:0; background:var(--bg); color:var(--text); border:1px solid var(--overlay);
+  border-radius:8px; padding:8px 10px; font-size:13px; font-family:inherit; }
+.wt-acts button, .wt-acts select { flex:1 1 auto; background:var(--overlay); color:var(--text); border:none;
+  border-radius:8px; padding:8px 10px; font-size:13px; cursor:pointer; font-family:inherit; }
 .shop-add { display: flex; gap: 7px; margin-bottom: 12px; }
 .shop-add input { flex: 1; background: var(--secondary); border: 1px solid var(--overlay);
   color: var(--text); border-radius: 9px; padding: 10px 12px; font-size: 15px; }
@@ -873,6 +900,7 @@ html.fb-fake b, html.fb-fake strong { -webkit-text-stroke: .04em currentColor; p
   <button class="tab" data-tab="shop" onclick="showTab('shop')">🛒 Купить<span class="counter" id="shop-count"></span></button>
   <button class="tab" data-tab="subs" onclick="showTab('subs')">💳 Подписки<span class="counter" id="subs-count"></span></button>
   <button class="tab" data-tab="shared" onclick="showTab('shared')">👥 Общие<span class="counter" id="shared-count"></span></button>
+  <button class="tab" data-tab="watch" onclick="showTab('watch')">👁 Слежение<span class="counter" id="watch-count"></span></button>
   <button class="tab" data-tab="checks" onclick="showTab('checks')">🏋️ Тренировка<span class="counter" id="checks-count"></span></button>
   <button class="tab" data-tab="checks2" onclick="showTab('checks2')">📋 Чек-лист<span class="counter" id="checks2-count"></span></button>
   <button class="tab" data-tab="calendar" onclick="showTab('calendar')">📅 Календарь</button>
@@ -1021,6 +1049,7 @@ html.fb-fake b, html.fb-fake strong { -webkit-text-stroke: .04em currentColor; p
   </div>
 </div>
 <div id="shared-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
+<div id="watch-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
 <div id="vault-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
 <div id="gpt-list" style="display:none;padding-bottom:12px;">
   <div id="gpt-chat" style="display:flex;flex-direction:column;gap:10px;min-height:200px;padding-bottom:8px;"></div>
@@ -4365,6 +4394,182 @@ function _shStartPoll() {
   }, 15000);
 }
 
+// ─────── PAGEWATCH v1: слежение за страницей/ценой ───────
+var _wtOpen = null;
+var _wtIntervals = [];
+
+window.loadWatch = loadWatch;
+async function loadWatch() {
+  var box = document.getElementById('watch-list');
+  if (!box) return;
+  _keepScroll('watch-list');
+  if (!box.querySelector('.wt-card, .wt-form')) box.innerHTML = '<div class="loading">Загрузка...</div>';
+  try {
+    var d = await _cachedJson('/api/watch');
+    if (!d || !d.ok) throw new Error('bad');
+    _wtRender(box, d);
+  } catch (e) {
+    box.innerHTML = '<div class="empty">Ошибка загрузки</div>';
+  }
+}
+
+function _wtRender(box, d) {
+  _wtIntervals = d.intervals || _wtIntervals;
+  var keep = {};
+  ['wt-url', 'wt-cond'].forEach(function (id) { var el = document.getElementById(id); if (el) keep[id] = el.value; });
+  var items = d.items || [];
+  var cnt = document.getElementById('watch-count');
+  if (cnt) {
+    var bad = items.filter(function (w) { return w.last_error; }).length;
+    cnt.textContent = bad ? '⚠' + bad : '';
+  }
+  var opts = _wtIntervals.map(function (i) {
+    return '<option value="' + i.value + '"' + (i.value === d.default_interval ? ' selected' : '') + '>' +
+      'проверять: ' + escHtml(i.label) + '</option>';
+  }).join('');
+  var html =
+    '<div class="wt-form">' +
+      '<input id="wt-url" inputmode="url" placeholder="Ссылка на товар или страницу" ' +
+        'onkeydown="if(event.key===\'Enter\')wtAdd()">' +
+      '<div class="row"><input id="wt-cond" placeholder="ниже 5000 (необязательно)" ' +
+        'onkeydown="if(event.key===\'Enter\')wtAdd()">' +
+      '<select id="wt-int">' + opts + '</select></div>' +
+      '<div class="row"><span style="font-size:12px;color:var(--hint);align-self:center">' +
+        'Найду цену сам; если её нет — буду следить за текстом страницы.</span>' +
+      '<button id="wt-add" onclick="wtAdd()">👁 Следить</button></div>' +
+    '</div>';
+  if (!items.length) {
+    box.innerHTML = html + '<div class="empty">Сторожей пока нет.<br>Вставь ссылку — сообщу в бот, когда изменится.</div>';
+  } else {
+    box.innerHTML = html + items.map(_wtCard).join('');
+  }
+  Object.keys(keep).forEach(function (id) { var el = document.getElementById(id); if (el) el.value = keep[id]; });
+}
+
+function _wtSpark(h) {
+  if (!h || h.length < 2) return '';
+  var lo = Math.min.apply(null, h), hi = Math.max.apply(null, h), n = h.length;
+  var pts = h.map(function (v, i) {
+    var x = (i / (n - 1)) * 100;
+    var y = hi === lo ? 17 : 31 - ((v - lo) / (hi - lo)) * 28;
+    return (i ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1);
+  }).join(' ');
+  return '<svg class="wt-spark" viewBox="0 0 100 34" preserveAspectRatio="none" aria-label="история цены"><path d="' + pts + '"/></svg>';
+}
+
+function _wtCard(w) {
+  var mode = { price: 'цена', selector: 'элемент', page: 'страница' }[w.mode] || w.mode;
+  var val = w.mode === 'price'
+    ? escHtml(w.last_value) + (w.currency ? ' <small>' + escHtml(w.currency) + '</small>' : '')
+    : '<small>' + escHtml(mode) + '</small>';
+  var opts = _wtIntervals.map(function (i) {
+    return '<option value="' + i.value + '"' + (i.value === w.interval_min ? ' selected' : '') + '>' + escHtml(i.label) + '</option>';
+  }).join('');
+  return '<div class="wt-card' + (w.status === 'paused' ? ' paused' : '') + (_wtOpen === w.id ? ' open' : '') + '" id="wt-' + w.id + '">' +
+    '<div class="wt-top" onclick="wtToggle(' + w.id + ')">' +
+      '<div class="wt-title">' + escHtml(w.title || w.host) + '<div class="wt-host">' + escHtml(w.host) + '</div></div>' +
+      '<div class="wt-val">' + val + '</div>' +
+    '</div>' +
+    (w.mode === 'price' ? _wtSpark(w.history) : '') +
+    '<div class="wt-meta">' +
+      (w.op ? '<span>🎯 ' + (w.op === '<' ? 'ниже ' : 'выше ') + escHtml(w.threshold_label) + '</span>' : '') +
+      '<span>🔁 ' + escHtml(w.interval_label) + '</span>' +
+      '<span>проверено ' + escHtml(w.checked) + '</span>' +
+      (w.changed ? '<span>менялось ' + escHtml(w.changed) + '</span>' : '') +
+      (w.status === 'paused' ? '<span>⏸ пауза</span>' : '') +
+    '</div>' +
+    (w.last_error ? '<div class="wt-err">⚠️ ' + escHtml(w.last_error) + '</div>' : '') +
+    '<div class="wt-acts">' +
+      '<button onclick="wtCheck(' + w.id + ')">🔁 Проверить</button>' +
+      (w.status === 'paused'
+        ? '<button onclick="wtSet(' + w.id + ',{status:\'active\'})">▶ Возобновить</button>'
+        : '<button onclick="wtSet(' + w.id + ',{status:\'paused\'})">⏸ Пауза</button>') +
+      '<select onchange="wtSet(' + w.id + ',{interval:+this.value})">' + opts + '</select>' +
+      (w.mode === 'price'
+        ? '<div class="wt-cond-row"><input id="wt-c-' + w.id + '" placeholder="ниже 5000 — пусто: любое изменение" value="' +
+            (w.op ? (w.op === '<' ? 'ниже ' : 'выше ') + escHtml(w.threshold_label) : '') +
+            '" onkeydown="if(event.key===\'Enter\')wtCondSave(' + w.id + ')">' +
+          '<button onclick="wtCondSave(' + w.id + ')">🎯 Сохранить</button></div>' : '') +
+      '<button onclick="wtOpenUrl(' + w.id + ')">🔗</button>' +
+      '<button onclick="wtDel(' + w.id + ')">🗑</button>' +
+    '</div>' +
+  '</div>';
+}
+
+window.wtToggle = function (id) {
+  _wtOpen = _wtOpen === id ? null : id;
+  document.querySelectorAll('#watch-list .wt-card').forEach(function (el) {
+    el.classList.toggle('open', el.id === 'wt-' + _wtOpen);
+  });
+};
+
+async function _wtReq(url, method, body) {
+  try {
+    var r = await fetch(url, { method: method, headers: { 'Content-Type': 'application/json' },
+                               body: body ? JSON.stringify(body) : undefined });
+    if (r.status === 403) { toast('Нет доступа'); return null; }
+    var d = await r.json();
+    if (!d.ok) { toast(d.error || 'Ошибка'); return null; }
+    return d;
+  } catch (e) { toast('Нет связи'); return null; }
+}
+
+window.wtAdd = async function () {
+  var url = (document.getElementById('wt-url').value || '').trim();
+  if (!url) { document.getElementById('wt-url').focus(); return; }
+  if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+  var btn = document.getElementById('wt-add');
+  btn.disabled = true; btn.textContent = '⏳ Открываю…';
+  var d = await _wtReq('/api/watch', 'POST', {
+    url: url, cond: document.getElementById('wt-cond').value.trim(),
+    interval: +document.getElementById('wt-int').value
+  });
+  btn.disabled = false; btn.textContent = '👁 Следить';
+  if (!d) return;
+  document.getElementById('wt-url').value = '';
+  document.getElementById('wt-cond').value = '';
+  toast(d.note || ('Слежу: ' + (d.item.mode === 'price' ? d.item.last_value : 'страница')));
+  _wtOpen = d.id;
+  loadWatch();
+};
+
+window.wtCheck = async function (id) {
+  toast('Проверяю…');
+  var d = await _wtReq('/api/watch/' + id + '/check', 'POST');
+  if (d) toast(d.ok === false ? d.error : (d.changed ? 'Изменилось: ' + d.value : 'Без изменений'));
+  loadWatch();
+};
+
+window.wtSet = async function (id, body) {
+  if (await _wtReq('/api/watch/' + id, 'PATCH', body)) loadWatch();
+};
+
+// без prompt(): в Telegram WebView он ломает фокус — условие правится полем в карточке
+window.wtCondSave = async function (id) {
+  var el = document.getElementById('wt-c-' + id);
+  if (!el) return;
+  var v = el.value.replace(/\u00a0/g, ' ').trim();
+  if (await _wtReq('/api/watch/' + id, 'PATCH', { cond: v })) {
+    toast(v ? 'Условие: ' + v : 'Пишу при любом изменении цены');
+    loadWatch();
+  }
+};
+
+window.wtOpenUrl = async function (id) {
+  try {
+    var d = await _cachedJson('/api/watch');
+    var w = (d.items || []).find(function (x) { return x.id === id; });
+    if (!w) return;
+    var tgw = window.Telegram && Telegram.WebApp;
+    if (tgw && tgw.openLink) tgw.openLink(w.url); else window.open(w.url, '_blank');
+  } catch (e) {}
+};
+
+window.wtDel = async function (id) {
+  if (!confirm('Удалить сторожа?')) return;
+  if (await _wtReq('/api/watch/' + id, 'DELETE')) { _wtOpen = null; toast('Удалено'); loadWatch(); }
+};
+
 window.saveTodosAutoclean = async function () {
   var on = document.getElementById('todos-autoclean-on');
   var dd = document.getElementById('todos-autoclean-days');
@@ -7535,7 +7740,7 @@ function showTab(tab, focusId) {
   document.querySelectorAll('.tab').forEach(t => {
     t.classList.toggle('active', t.dataset.tab === tab);
   });
-  ['today', 'reminders', 'notes', 'todos', 'checks', 'checks2', 'calendar', 'search', 'birthdays', 'help', 'qa', 'system', 'shop', 'subs', 'shared', 'vault', 'gpt', 'storage', 'map'].forEach(t => {
+  ['today', 'reminders', 'notes', 'todos', 'checks', 'checks2', 'calendar', 'search', 'birthdays', 'help', 'qa', 'system', 'shop', 'subs', 'shared', 'watch', 'vault', 'gpt', 'storage', 'map'].forEach(t => {
     document.getElementById(t + '-list').style.display =
       tab === t ? '' : 'none';
   });
@@ -7583,6 +7788,7 @@ function showTab(tab, focusId) {
   if (tab === 'shop') loadShop();
 
   else if (tab === 'system') loadSystem();
+  else if (tab === 'watch') loadWatch();
   else if (tab === 'shared') loadShared();
   else if (tab === 'subs') loadSubs();
   else if (tab === 'vault') loadVault();
@@ -8188,7 +8394,7 @@ window.gptToNote = async function (idx) {
 };
 
 // === Свайп между вкладками (влево=следующая, вправо=предыдущая) ===
-const _SWIPE_TABS = ['today', 'reminders', 'notes', 'todos', 'checks', 'checks2', 'calendar', 'birthdays', 'search', 'help', 'qa', 'system', 'pos', 'shop', 'subs', 'shared', 'map'];
+const _SWIPE_TABS = ['today', 'reminders', 'notes', 'todos', 'checks', 'checks2', 'calendar', 'birthdays', 'search', 'help', 'qa', 'system', 'pos', 'shop', 'subs', 'shared', 'watch', 'map'];
 let _swipeX = 0, _swipeY = 0, _swipeT = 0;
 
 function _pullRefresh() {
