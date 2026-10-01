@@ -2652,6 +2652,11 @@ async def api_counts(request: Request = None):
         res["subs"] = sum(1 for _s in _subs().db_list(_uid) if _s["status"] == "active")
     except Exception:
         pass
+    try:
+        _sh = _shared().lists_for(_uid)
+        res["shared"] = sum(l["open"] for l in _sh["lists"]) + len(_sh["invites"])
+    except Exception:
+        pass
     return res
 
 
@@ -2945,6 +2950,182 @@ async def api_subs_delete(sub_id: int, request: Request = None):
     S = _subs()
     ok = await asyncio.to_thread(S.db_delete, uid, sub_id)
     return {"ok": True} if ok else {"ok": False, "error": "not found"}
+
+
+
+# ── SHARED v1: общие списки (вкладка MiniApp «👥 Общие») ─────────────────────
+# Логика общая с ботом: /root/telegram_bot/shared_core.py (только stdlib).
+# Доступ к любому списку/пункту проверяет ядро (require_member) — роут только
+# передаёт uid из гейта. Нет членства → 403.
+_SHARED_CORE_PATH = "/root/telegram_bot/shared_core.py"
+_shared_mod = None
+
+
+def _shared():
+    global _shared_mod
+    if _shared_mod is None:
+        import importlib.util as _ilu
+        try:
+            _spec = _ilu.spec_from_file_location("shared_core_dash", _SHARED_CORE_PATH)
+            _m = _ilu.module_from_spec(_spec)
+            _spec.loader.exec_module(_m)
+            _m.DB_PATH = Path(DB_PATH)
+            _m.USERS_PATH = Path("/root/telegram_bot/Data/users.json")
+            _m.init_db()
+        except Exception as _e:
+            raise HTTPException(status_code=503,
+                                detail="shared_core недоступен: " + type(_e).__name__)
+        _shared_mod = _m
+    return _shared_mod
+
+
+def _shared_uid(request) -> int:
+    uid = getattr(getattr(request, "state", None), "uid", None)
+    if uid is None:
+        raise HTTPException(status_code=403, detail="Нет пользователя")
+    return int(uid)
+
+
+async def _shared_call(fn, *args):
+    """Вызов ядра в потоке + единая обработка ошибок."""
+    S = _shared()
+    try:
+        return True, await asyncio.to_thread(fn, *args)
+    except S.AccessDenied as e:
+        raise HTTPException(status_code=403, detail=str(e))
+    except S.Conflict as e:
+        return False, {"ok": False, "conflict": True, "error": str(e)}
+    except (S.NotFound, ValueError) as e:
+        return False, {"ok": False, "error": str(e)}
+
+
+# роуты пунктов ДО /api/shared/{list_id}: иначе «items» уйдёт в list_id → 422
+@app.patch("/api/shared/items/{item_id}")
+async def api_shared_item(item_id: int, body: dict, request: Request = None):
+    """{"done": true|false} — явная отметка; {"text": "...", "version": N} — правка."""
+    uid = _shared_uid(request)
+    S = _shared()
+    if "done" in body:
+        ok, r = await _shared_call(S.set_done, item_id, uid, bool(body.get("done")))
+        return {"ok": True, **r} if ok else r
+    if "text" in body:
+        v = body.get("version")
+        ok, r = await _shared_call(S.edit_item, item_id, uid, str(body.get("text") or ""),
+                                   int(v) if v not in (None, "") else None)
+        return {"ok": True, "version": r} if ok else r
+    return {"ok": False, "error": "нечего менять"}
+
+
+@app.delete("/api/shared/items/{item_id}")
+async def api_shared_item_delete(item_id: int, request: Request = None):
+    uid = _shared_uid(request)
+    ok, r = await _shared_call(_shared().delete_item, item_id, uid)
+    return {"ok": True} if ok else r
+
+
+@app.get("/api/shared")
+async def api_shared_lists(request: Request = None):
+    uid = _shared_uid(request)
+    ok, r = await _shared_call(_shared().lists_for, uid)
+    return {"ok": True, **r} if ok else r
+
+
+@app.post("/api/shared")
+async def api_shared_create(body: dict, request: Request = None):
+    uid = _shared_uid(request)
+    ok, r = await _shared_call(_shared().create_list, uid, str(body.get("title") or ""),
+                               str(body.get("kind") or "shop"))
+    return {"ok": True, "id": r} if ok else r
+
+
+@app.get("/api/shared/{list_id}")
+async def api_shared_detail(list_id: int, rev: int = -1, request: Request = None):
+    """?rev=N — если список не менялся, отвечаем коротко (для опроса раз в 15 с)."""
+    uid = _shared_uid(request)
+    S = _shared()
+    ok, cur = await _shared_call(S.list_rev, list_id, uid)
+    if not ok:
+        return cur
+    if rev == cur:
+        return {"ok": True, "unchanged": True, "rev": cur}
+    ok, r = await _shared_call(S.list_detail, list_id, uid)
+    return {"ok": True, **r} if ok else r
+
+
+@app.patch("/api/shared/{list_id}")
+async def api_shared_update(list_id: int, body: dict, request: Request = None):
+    """title (владелец) и/или muted (свои уведомления)."""
+    uid = _shared_uid(request)
+    S = _shared()
+    if "title" in body:
+        ok, r = await _shared_call(S.rename_list, list_id, uid, str(body.get("title") or ""))
+        if not ok:
+            return r
+    if "muted" in body:
+        ok, r = await _shared_call(S.set_muted, list_id, uid, bool(body.get("muted")))
+        if not ok:
+            return r
+    return {"ok": True}
+
+
+@app.delete("/api/shared/{list_id}")
+async def api_shared_archive(list_id: int, request: Request = None):
+    uid = _shared_uid(request)
+    ok, r = await _shared_call(_shared().archive_list, list_id, uid)
+    return {"ok": True} if ok else r
+
+
+@app.post("/api/shared/{list_id}/items")
+async def api_shared_add(list_id: int, body: dict, request: Request = None):
+    uid = _shared_uid(request)
+    ok, r = await _shared_call(_shared().add_items, list_id, uid, [str(body.get("text") or "")])
+    return {"ok": True, "ids": r} if ok else r
+
+
+@app.post("/api/shared/{list_id}/clear_done")
+async def api_shared_clear(list_id: int, request: Request = None):
+    uid = _shared_uid(request)
+    ok, r = await _shared_call(_shared().clear_done, list_id, uid)
+    return {"ok": True, "count": r} if ok else r
+
+
+@app.get("/api/shared/{list_id}/invitable")
+async def api_shared_invitable(list_id: int, request: Request = None):
+    uid = _shared_uid(request)
+    ok, r = await _shared_call(_shared().invitable, list_id, uid)
+    return {"ok": True, "items": r} if ok else r
+
+
+@app.post("/api/shared/{list_id}/invite")
+async def api_shared_invite(list_id: int, body: dict, request: Request = None):
+    uid = _shared_uid(request)
+    try:
+        target = int(body.get("uid"))
+    except Exception:
+        return {"ok": False, "error": "кого приглашать?"}
+    ok, r = await _shared_call(_shared().invite, list_id, uid, target)
+    return {"ok": True} if ok else r
+
+
+@app.post("/api/shared/{list_id}/respond")
+async def api_shared_respond(list_id: int, body: dict, request: Request = None):
+    uid = _shared_uid(request)
+    ok, r = await _shared_call(_shared().respond_invite, list_id, uid, bool(body.get("accept")))
+    return {"ok": True} if ok else r
+
+
+@app.post("/api/shared/{list_id}/leave")
+async def api_shared_leave(list_id: int, request: Request = None):
+    uid = _shared_uid(request)
+    ok, r = await _shared_call(_shared().leave, list_id, uid)
+    return {"ok": True} if ok else r
+
+
+@app.delete("/api/shared/{list_id}/members/{target}")
+async def api_shared_kick(list_id: int, target: int, request: Request = None):
+    uid = _shared_uid(request)
+    ok, r = await _shared_call(_shared().remove_member, list_id, uid, target)
+    return {"ok": True} if ok else r
 
 
 
