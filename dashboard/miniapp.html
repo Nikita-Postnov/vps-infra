@@ -581,6 +581,39 @@ body {
 .modal select { width:100%; background:var(--bg); color:var(--text); border:1px solid var(--overlay);
   border-radius:8px; padding:10px; font-size:14px; margin-bottom:12px; font-family:inherit; }
 .subs-hint { font-size:12px; color:var(--hint); margin:-6px 0 12px; }
+/* ── SHARED v1 ── */
+.sh-new { display:flex; gap:7px; margin-bottom:12px; }
+.sh-new input { flex:1; min-width:0; background:var(--secondary); border:1px solid var(--overlay);
+  color:var(--text); border-radius:9px; padding:10px 12px; font-size:14px; font-family:inherit; }
+.sh-new select { background:var(--secondary); border:1px solid var(--overlay); color:var(--text);
+  border-radius:9px; padding:0 8px; font-size:14px; font-family:inherit; }
+.sh-new button, .sh-add button { background:var(--btn); color:var(--btn-text); border:none;
+  border-radius:9px; padding:0 14px; font-size:18px; cursor:pointer; }
+.sh-card { background:var(--secondary); border-radius:12px; padding:12px 14px; margin-bottom:8px; cursor:pointer; }
+.sh-card .t { display:flex; align-items:baseline; gap:8px; font-size:15px; font-weight:600; }
+.sh-card .t span:first-child { flex:1; min-width:0; overflow-wrap:anywhere; }
+.sh-card .n { font-size:13px; font-weight:600; color:var(--link); white-space:nowrap; }
+.sh-card .m { font-size:12px; color:var(--hint); margin-top:4px; }
+.sh-inv { background:var(--secondary); border:1px dashed var(--btn); border-radius:12px;
+  padding:12px 14px; margin-bottom:8px; }
+.sh-inv .row { display:flex; gap:6px; margin-top:10px; }
+.sh-inv button, .sh-tools button, .sh-pick button { flex:1 1 auto; background:var(--overlay); color:var(--text);
+  border:none; border-radius:8px; padding:8px 10px; font-size:13px; cursor:pointer; }
+.sh-inv button.pri, .sh-pick button.pri { background:var(--btn); color:var(--btn-text); }
+.sh-head { display:flex; align-items:center; gap:8px; margin-bottom:6px; }
+.sh-head .back { background:none; border:none; color:var(--link); font-size:15px; cursor:pointer; padding:6px 4px; }
+.sh-head .title { flex:1; min-width:0; font-size:17px; font-weight:700; overflow-wrap:anywhere; }
+.sh-people { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
+.sh-chip { font-size:12px; background:var(--overlay); border-radius:12px; padding:3px 9px; }
+.sh-chip.pending { opacity:.6; }
+.sh-chip button { background:none; border:none; color:var(--hint); cursor:pointer; padding:0 0 0 4px; }
+.sh-add { display:flex; gap:7px; margin-bottom:12px; }
+.sh-add input { flex:1; min-width:0; background:var(--secondary); border:1px solid var(--overlay);
+  color:var(--text); border-radius:9px; padding:10px 12px; font-size:14px; font-family:inherit; }
+.sh-by { font-size:11px; color:var(--hint); margin-left:6px; white-space:nowrap; }
+.sh-tools { display:flex; gap:6px; flex-wrap:wrap; margin-top:12px; }
+.sh-pick { background:var(--secondary); border-radius:12px; padding:12px 14px; margin-bottom:10px; }
+.sh-pick .row { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
 .shop-add { display: flex; gap: 7px; margin-bottom: 12px; }
 .shop-add input { flex: 1; background: var(--secondary); border: 1px solid var(--overlay);
   color: var(--text); border-radius: 9px; padding: 10px 12px; font-size: 15px; }
@@ -839,6 +872,7 @@ html.fb-fake b, html.fb-fake strong { -webkit-text-stroke: .04em currentColor; p
   <button class="tab" data-tab="map" onclick="showTab('map')">🗺️ Карта</button>
   <button class="tab" data-tab="shop" onclick="showTab('shop')">🛒 Купить<span class="counter" id="shop-count"></span></button>
   <button class="tab" data-tab="subs" onclick="showTab('subs')">💳 Подписки<span class="counter" id="subs-count"></span></button>
+  <button class="tab" data-tab="shared" onclick="showTab('shared')">👥 Общие<span class="counter" id="shared-count"></span></button>
   <button class="tab" data-tab="checks" onclick="showTab('checks')">🏋️ Тренировка<span class="counter" id="checks-count"></span></button>
   <button class="tab" data-tab="checks2" onclick="showTab('checks2')">📋 Чек-лист<span class="counter" id="checks2-count"></span></button>
   <button class="tab" data-tab="calendar" onclick="showTab('calendar')">📅 Календарь</button>
@@ -986,6 +1020,7 @@ html.fb-fake b, html.fb-fake strong { -webkit-text-stroke: .04em currentColor; p
     </div>
   </div>
 </div>
+<div id="shared-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
 <div id="vault-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
 <div id="gpt-list" style="display:none;padding-bottom:12px;">
   <div id="gpt-chat" style="display:flex;flex-direction:column;gap:10px;min-height:200px;padding-bottom:8px;"></div>
@@ -4084,6 +4119,251 @@ window.subsSave = async function () {
   } catch (e) { toast('Ошибка'); }
   finally { btn.disabled = false; }
 };
+
+// ─────── SHARED v1: общие списки ───────
+var _shOpen = null;          // id открытого списка или null — обзор
+var _shRev = -1;
+var _shPicker = false;
+var _shTimer = null;
+
+window.loadShared = loadShared;
+async function loadShared() {
+  var box = document.getElementById('shared-list');
+  if (!box) return;
+  _shStartPoll();
+  if (_shOpen) return _shLoadList(true);
+  _keepScroll('shared-list');
+  if (!box.querySelector('.sh-card, .sh-new')) box.innerHTML = '<div class="loading">Загрузка...</div>';
+  try {
+    var d = await _cachedJson('/api/shared');
+    if (!d || !d.ok) throw new Error('bad');
+    _shRenderOverview(box, d);
+  } catch (e) {
+    box.innerHTML = '<div class="empty">Ошибка загрузки</div>';
+  }
+}
+
+function _shCount(d) {
+  var cnt = document.getElementById('shared-count');
+  if (!cnt) return;
+  var n = (d.invites || []).length;
+  (d.lists || []).forEach(function (l) { n += l.open; });
+  cnt.textContent = n ? n : '';
+}
+
+function _shRenderOverview(box, d) {
+  _shCount(d);
+  var _old = document.getElementById('sh-new-title');
+  var _keep = _old ? _old.value : '';
+  var _focus = _old && document.activeElement === _old;
+  var html =
+    '<div class="sh-new">' +
+      '<input id="sh-new-title" maxlength="60" placeholder="Новый общий список" ' +
+        'onkeydown="if(event.key===\'Enter\')shCreate()">' +
+      '<select id="sh-new-kind"><option value="shop">🛒</option><option value="todo">✅</option></select>' +
+      '<button onclick="shCreate()" aria-label="Создать">+</button>' +
+    '</div>';
+  (d.invites || []).forEach(function (l) {
+    html += '<div class="sh-inv">✉️ <b>' + escHtml(l.invited_by) + '</b> зовёт в «' + escHtml(l.title) + '»' +
+      '<div class="row"><button class="pri" onclick="shRespond(' + l.id + ',true)">✅ Вступить</button>' +
+      '<button onclick="shRespond(' + l.id + ',false)">Отказаться</button></div></div>';
+  });
+  if (!(d.lists || []).length && !(d.invites || []).length) {
+    box.innerHTML = html + '<div class="empty">Общих списков пока нет.<br>' +
+      'Создай список и позови людей — изменения увидят все участники.</div>';
+    _shRestoreNew(_keep, _focus);
+    return;
+  }
+  (d.lists || []).forEach(function (l) {
+    var others = l.members.filter(function (m) { return !m.me; }).map(function (m) {
+      return m.name + (m.status === 'invited' ? ' (ждём)' : '');
+    });
+    html += '<div class="sh-card" onclick="shOpen(' + l.id + ')">' +
+      '<div class="t"><span>' + (l.kind === 'todo' ? '✅ ' : '🛒 ') + escHtml(l.title) + '</span>' +
+      '<span class="n">' + l.open + (l.total ? ' / ' + l.total : '') + '</span></div>' +
+      '<div class="m">👥 ' + escHtml(others.length ? others.join(', ') : 'только ты') +
+        (l.muted ? ' · 🔕' : '') + '</div></div>';
+  });
+  box.innerHTML = html;
+  _shRestoreNew(_keep, _focus);
+}
+
+function _shRestoreNew(v, focus) {
+  var inp = document.getElementById('sh-new-title');
+  if (!inp) return;
+  inp.value = v || '';
+  if (focus) try { inp.focus(); } catch (e) {}
+}
+
+window.shCreate = async function () {
+  var inp = document.getElementById('sh-new-title');
+  var t = inp ? inp.value.trim() : '';
+  if (!t) { if (inp) inp.focus(); return; }
+  var d = await _shPost('/api/shared', 'POST', { title: t, kind: document.getElementById('sh-new-kind').value });
+  if (!d) return;
+  _shOpen = d.id; _shRev = -1; _shPicker = true;
+  _shLoadList(true);
+};
+
+window.shRespond = async function (id, accept) {
+  var d = await _shPost('/api/shared/' + id + '/respond', 'POST', { accept: accept });
+  if (!d) return;
+  toast(accept ? 'Ты в списке' : 'Приглашение отклонено');
+  if (accept) { _shOpen = id; _shRev = -1; _shLoadList(true); } else loadShared();
+};
+
+window.shOpen = function (id) { _shOpen = id; _shRev = -1; _shPicker = false; _shLoadList(true); };
+window.shBack = function () { _shOpen = null; _shPicker = false; loadShared(); };
+
+async function _shLoadList(force) {
+  var box = document.getElementById('shared-list');
+  if (!box || !_shOpen) return;
+  var id = _shOpen;
+  try {
+    var r = await fetch('/api/shared/' + id + (force ? '' : '?rev=' + _shRev));
+    if (r.status === 403) { toast('Нет доступа к списку'); _shOpen = null; return loadShared(); }
+    var d = await r.json();
+    if (_shOpen !== id) return;
+    if (!d.ok) { toast(d.error || 'Ошибка'); return; }
+    if (d.unchanged) return;
+    _shRev = d.rev;
+    var people = _shPicker && d.role === 'owner' ? await _shInvitable(id) : null;
+    _shRenderList(box, d, people);
+  } catch (e) {
+    if (force) box.innerHTML = '<div class="empty">Ошибка загрузки</div>';
+  }
+}
+
+async function _shInvitable(id) {
+  try {
+    var r = await fetch('/api/shared/' + id + '/invitable');
+    var d = await r.json();
+    return d.ok ? d.items : [];
+  } catch (e) { return []; }
+}
+
+function _shRenderList(box, d, people) {
+  var active = document.activeElement && document.activeElement.id === 'sh-add-in';
+  var draft = active ? document.getElementById('sh-add-in').value : '';
+  var open = d.items.filter(function (i) { return !i.done; });
+  var done = d.items.filter(function (i) { return i.done; });
+  var html =
+    '<div class="sh-head"><button class="back" onclick="shBack()">‹ Списки</button>' +
+      '<div class="title">' + (d.kind === 'todo' ? '✅ ' : '🛒 ') + escHtml(d.title) + '</div></div>' +
+    '<div class="sh-people">' + d.members.map(function (m) {
+      var kick = d.role === 'owner' && !m.me
+        ? '<button onclick="shKick(' + d.id + ',' + m.uid + ')" aria-label="Убрать">✕</button>' : '';
+      return '<span class="sh-chip' + (m.status === 'invited' ? ' pending' : '') + '">' +
+        (m.role === 'owner' ? '👑 ' : '') + escHtml(m.name) + (m.me ? ' (ты)' : '') +
+        (m.status === 'invited' ? ' · ждём' : '') + kick + '</span>';
+    }).join('') + '</div>';
+  if (people) {
+    html += '<div class="sh-pick">Кого позвать?' + (people.length
+      ? '<div class="row">' + people.map(function (p) {
+          return '<button class="pri" onclick="shInvite(' + d.id + ',' + p.uid + ')">➕ ' + escHtml(p.name) + '</button>';
+        }).join('') + '<button onclick="shPickerClose()">Готово</button></div>'
+      : '<div class="row"><span style="font-size:13px;color:var(--hint)">Все пользователи бота уже здесь.</span>' +
+        '<button onclick="shPickerClose()">Ок</button></div>') + '</div>';
+  }
+  html += '<div class="sh-add"><input id="sh-add-in" maxlength="600" placeholder="' +
+      (d.kind === 'todo' ? 'Что сделать? (через запятую — несколько)' : 'Что купить? (через запятую — несколько)') +
+      '" onkeydown="if(event.key===\'Enter\')shAdd()"><button onclick="shAdd()" aria-label="Добавить">+</button></div>';
+  if (!d.items.length) html += '<div class="empty">Пусто</div>';
+  html += open.concat(done).map(function (it) {
+    return '<div class="shop-item' + (it.done ? ' done' : '') + '">' +
+      '<div class="shop-check' + (it.done ? ' done' : '') + '" onclick="shDone(' + it.id + ',' + (!it.done) + ')"></div>' +
+      '<div class="shop-text" onclick="shDone(' + it.id + ',' + (!it.done) + ')">' + escHtml(it.text) +
+        '<span class="sh-by">' + escHtml(it.done ? '✓ ' + it.done_by : it.added_by) + '</span></div>' +
+      '<button class="icon-btn del" onclick="shDel(' + it.id + ')">' + _icon('trash') + '</button></div>';
+  }).join('');
+  html += '<div class="sh-tools">' +
+    (done.length ? '<button onclick="shClear(' + d.id + ')">🧹 Убрать отмеченное (' + done.length + ')</button>' : '') +
+    (d.role === 'owner' && !people ? '<button onclick="shPicker()">➕ Позвать</button>' : '') +
+    '<button onclick="shMute(' + d.id + ',' + (!d.muted) + ')">' + (d.muted ? '🔔 Включить уведомления' : '🔕 Без уведомлений') + '</button>' +
+    (d.role === 'owner'
+      ? '<button onclick="shArchive(' + d.id + ')">🗑 Удалить список</button>'
+      : '<button onclick="shLeave(' + d.id + ')">🚪 Выйти</button>') +
+    '</div>';
+  box.innerHTML = html;
+  if (active) {
+    var inp = document.getElementById('sh-add-in');
+    inp.value = draft;
+    try { inp.focus(); } catch (e) {}
+  }
+}
+
+async function _shPost(url, method, body) {
+  try {
+    var r = await fetch(url, {
+      method: method, headers: { 'Content-Type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined
+    });
+    if (r.status === 403) { toast('Нет доступа'); return null; }
+    var d = await r.json();
+    if (!d.ok) { toast(d.error || 'Ошибка'); return null; }
+    return d;
+  } catch (e) { toast('Нет связи'); return null; }
+}
+
+window.shAdd = async function () {
+  var inp = document.getElementById('sh-add-in');
+  var v = inp ? inp.value.trim() : '';
+  if (!v || !_shOpen) return;
+  inp.value = '';
+  var d = await _shPost('/api/shared/' + _shOpen + '/items', 'POST', { text: v });
+  if (!d) { inp.value = v; return; }
+  await _shLoadList(true);
+  var again = document.getElementById('sh-add-in');
+  if (again) try { again.focus(); } catch (e) {}
+};
+
+window.shDone = async function (iid, done) {
+  if (await _shPost('/api/shared/items/' + iid, 'PATCH', { done: done })) _shLoadList(true);
+};
+window.shDel = async function (iid) {
+  if (await _shPost('/api/shared/items/' + iid, 'DELETE')) _shLoadList(true);
+};
+window.shClear = async function (id) {
+  var d = await _shPost('/api/shared/' + id + '/clear_done', 'POST');
+  if (d) { toast('Убрано: ' + d.count); _shLoadList(true); }
+};
+window.shMute = async function (id, muted) {
+  if (await _shPost('/api/shared/' + id, 'PATCH', { muted: muted })) {
+    toast(muted ? 'Уведомления выключены' : 'Уведомления включены');
+    _shLoadList(true);
+  }
+};
+window.shPicker = function () { _shPicker = true; _shLoadList(true); };
+window.shPickerClose = function () { _shPicker = false; _shLoadList(true); };
+window.shInvite = async function (id, uid) {
+  if (await _shPost('/api/shared/' + id + '/invite', 'POST', { uid: uid })) {
+    toast('Приглашение уйдёт в бот в течение минуты');
+    _shLoadList(true);
+  }
+};
+window.shKick = async function (id, uid) {
+  if (!confirm('Убрать участника из списка?')) return;
+  if (await _shPost('/api/shared/' + id + '/members/' + uid, 'DELETE')) _shLoadList(true);
+};
+window.shLeave = async function (id) {
+  if (!confirm('Выйти из списка? Вернуться можно только по новому приглашению.')) return;
+  if (await _shPost('/api/shared/' + id + '/leave', 'POST')) shBack();
+};
+window.shArchive = async function (id) {
+  if (!confirm('Удалить список у всех участников?')) return;
+  if (await _shPost('/api/shared/' + id, 'DELETE')) { toast('Список удалён'); shBack(); }
+};
+
+// Опрос раз в 15 с, пока вкладка видна: чужие изменения появляются сами.
+function _shStartPoll() {
+  if (_shTimer) return;
+  _shTimer = setInterval(function () {
+    if (typeof currentTab !== 'undefined' && currentTab !== 'shared') return;
+    if (document.hidden) return;
+    if (_shOpen) _shLoadList(false);
+    else loadShared();
+  }, 15000);
+}
 
 window.saveTodosAutoclean = async function () {
   var on = document.getElementById('todos-autoclean-on');
@@ -7255,7 +7535,7 @@ function showTab(tab, focusId) {
   document.querySelectorAll('.tab').forEach(t => {
     t.classList.toggle('active', t.dataset.tab === tab);
   });
-  ['today', 'reminders', 'notes', 'todos', 'checks', 'checks2', 'calendar', 'search', 'birthdays', 'help', 'qa', 'system', 'shop', 'subs', 'vault', 'gpt', 'storage', 'map'].forEach(t => {
+  ['today', 'reminders', 'notes', 'todos', 'checks', 'checks2', 'calendar', 'search', 'birthdays', 'help', 'qa', 'system', 'shop', 'subs', 'shared', 'vault', 'gpt', 'storage', 'map'].forEach(t => {
     document.getElementById(t + '-list').style.display =
       tab === t ? '' : 'none';
   });
@@ -7303,6 +7583,7 @@ function showTab(tab, focusId) {
   if (tab === 'shop') loadShop();
 
   else if (tab === 'system') loadSystem();
+  else if (tab === 'shared') loadShared();
   else if (tab === 'subs') loadSubs();
   else if (tab === 'vault') loadVault();
   else if (tab === 'today') loadToday();
@@ -7907,7 +8188,7 @@ window.gptToNote = async function (idx) {
 };
 
 // === Свайп между вкладками (влево=следующая, вправо=предыдущая) ===
-const _SWIPE_TABS = ['today', 'reminders', 'notes', 'todos', 'checks', 'checks2', 'calendar', 'birthdays', 'search', 'help', 'qa', 'system', 'pos', 'shop', 'subs', 'map'];
+const _SWIPE_TABS = ['today', 'reminders', 'notes', 'todos', 'checks', 'checks2', 'calendar', 'birthdays', 'search', 'help', 'qa', 'system', 'pos', 'shop', 'subs', 'shared', 'map'];
 let _swipeX = 0, _swipeY = 0, _swipeT = 0;
 
 function _pullRefresh() {
@@ -7986,7 +8267,7 @@ async function loadCounts() {
     const d = await r.json();
     const map = {reminders: 'reminders-count', notes: 'notes-count',
                  todos: 'todos-count', checks: 'checks-count', checks2: 'checks2-count',
-                 birthdays: 'birthdays-count', shop: 'shop-count', subs: 'subs-count'};
+                 birthdays: 'birthdays-count', shop: 'shop-count', subs: 'subs-count', shared: 'shared-count'};
     Object.keys(map).forEach(function (k) {
       const el = document.getElementById(map[k]);
       if (el && !el.textContent) el.textContent = d[k] ? d[k] : '';
