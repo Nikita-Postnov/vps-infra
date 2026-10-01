@@ -3129,6 +3129,126 @@ async def api_shared_kick(list_id: int, target: int, request: Request = None):
 
 
 
+# ── PAGEWATCH v1: слежение за страницей/ценой (вкладка MiniApp «👁 Слежение») ─────
+# Логика и безопасное скачивание (SSRF) — /root/telegram_bot/watch_core.py (stdlib).
+# Проверки по расписанию и рассылку делает бот; здесь — создание, «проверить сейчас»,
+# пауза/интервал/удаление. Всё строго по uid из гейта.
+_WATCH_CORE_PATH = "/root/telegram_bot/watch_core.py"
+_watch_mod = None
+
+
+def _watch():
+    global _watch_mod
+    if _watch_mod is None:
+        import importlib.util as _ilu
+        try:
+            _spec = _ilu.spec_from_file_location("watch_core_dash", _WATCH_CORE_PATH)
+            _m = _ilu.module_from_spec(_spec)
+            _spec.loader.exec_module(_m)
+            _m.DB_PATH = Path(DB_PATH)
+            _m.init_db()
+        except Exception as _e:
+            raise HTTPException(status_code=503,
+                                detail="watch_core недоступен: " + type(_e).__name__)
+        _watch_mod = _m
+    return _watch_mod
+
+
+def _watch_uid(request) -> int:
+    uid = getattr(getattr(request, "state", None), "uid", None)
+    if uid is None:
+        raise HTTPException(status_code=403, detail="Нет пользователя")
+    return int(uid)
+
+
+def _watch_pub(W, w: dict) -> dict:
+    from urllib.parse import urlsplit as _us
+    return {**{k: w.get(k) for k in ("id", "url", "title", "mode", "selector", "op", "threshold",
+                                     "interval_min", "currency", "last_value", "last_num",
+                                     "last_error", "fail_count", "status", "history")},
+            "host": _us(w["url"]).hostname or "",
+            "checked": W.ago(w.get("last_check")),
+            "changed": W.ago(w.get("last_change")) if w.get("last_change") else "",
+            "interval_label": W.interval_label(w["interval_min"]),
+            "threshold_label": W._fmt_num(w["threshold"]) if w.get("threshold") is not None else ""}
+
+
+@app.get("/api/watch")
+async def api_watch_list(request: Request = None):
+    uid = _watch_uid(request)
+    W = _watch()
+    rows = await asyncio.to_thread(W.list_for, uid)
+    return {"ok": True, "items": [_watch_pub(W, w) for w in rows],
+            "intervals": [{"value": m, "label": W.interval_label(m)} for m in W.INTERVALS],
+            "default_interval": W.DEFAULT_INTERVAL}
+
+
+@app.post("/api/watch")
+async def api_watch_create(body: dict, request: Request = None):
+    """{url, cond?: "ниже 5000", interval?: мин, selector?: css} — открыть страницу и начать следить."""
+    uid = _watch_uid(request)
+    W = _watch()
+    url = str(body.get("url") or "").strip()
+    selector = str(body.get("selector") or "").strip()[:200]
+    try:
+        op, thr = W.parse_condition(str(body.get("cond") or ""))
+        interval = int(body.get("interval") or W.DEFAULT_INTERVAL)
+        mode = "selector" if selector and not op else "auto"
+        snap = await asyncio.to_thread(W.snapshot, url, mode, selector)
+        if op and snap["mode"] != "price":
+            return {"ok": False, "error": "условие «ниже/выше» работает только с ценой, а цену на странице не нашёл"}
+        wid = await asyncio.to_thread(W.create, uid, url, snap, op, thr, interval, selector)
+    except (W.FetchError, ValueError) as e:
+        return {"ok": False, "error": str(e)}
+    w = await asyncio.to_thread(W.get, uid, wid)
+    w["history"] = []
+    return {"ok": True, "id": wid, "item": _watch_pub(W, w),
+            "note": "" if snap["mode"] == "price" else "Цену не нашёл — слежу за изменениями текста."}
+
+
+@app.post("/api/watch/{wid}/check")
+async def api_watch_check(wid: int, request: Request = None):
+    uid = _watch_uid(request)
+    W = _watch()
+    if not await asyncio.to_thread(W.get, uid, wid):
+        return {"ok": False, "error": "not found"}
+    r = await asyncio.to_thread(W.check, wid)
+    return {"ok": True, **r}
+
+
+@app.patch("/api/watch/{wid}")
+async def api_watch_update(wid: int, body: dict, request: Request = None):
+    """status (active/paused), interval (мин), cond («ниже 5000» или пусто — снять условие)."""
+    uid = _watch_uid(request)
+    W = _watch()
+    cur = await asyncio.to_thread(W.get, uid, wid)
+    if not cur:
+        return {"ok": False, "error": "not found"}
+    f = {}
+    try:
+        if "status" in body:
+            f["status"] = str(body["status"])
+        if "interval" in body:
+            f["interval_min"] = int(body["interval"])
+        if "cond" in body:
+            op, thr = W.parse_condition(str(body.get("cond") or ""))
+            if op and cur["mode"] != "price":
+                return {"ok": False, "error": "условие — только для цены"}
+            f["op"], f["threshold"] = op, thr
+        await asyncio.to_thread(W.update, uid, wid, **f)
+    except ValueError as e:
+        return {"ok": False, "error": str(e)}
+    return {"ok": True}
+
+
+@app.delete("/api/watch/{wid}")
+async def api_watch_delete(wid: int, request: Request = None):
+    uid = _watch_uid(request)
+    ok = await asyncio.to_thread(_watch().delete, uid, wid)
+    return {"ok": True} if ok else {"ok": False, "error": "not found"}
+
+
+
 @app.post("/api/pos/tlv")
 async def api_pos_tlv(body: dict):
     """Разбор TLV/EMV-дампа."""
