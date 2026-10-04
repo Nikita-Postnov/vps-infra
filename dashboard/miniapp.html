@@ -12612,8 +12612,19 @@ window._qrOk = function () {
   var tg = _qrTg();
   if (!tg || typeof tg.showScanQrPopup !== 'function') return false;
   if (typeof tg.isVersionAtLeast === 'function' && !tg.isVersionAtLeast('6.4')) return false;
-  return ['android', 'ios', 'android_x'].indexOf(String(tg.platform || '')) >= 0;   // на ПК камеры нет
+  // на ПК и в веб-версии камеры нет; остальное (Android, iOS, их варианты) — можно
+  return ['tdesktop', 'macos', 'web', 'weba', 'webk', 'unigram', 'unknown', ''].indexOf(String(tg.platform || '')) < 0;
 };
+// вкладка «Сегодня» открывается при старте раньше, чем загружается этот код, — показать кнопку сразу
+(function () {
+  function sync() {
+    var b = document.getElementById('today-qr');
+    if (b) b.style.display = ((typeof currentTab === 'undefined' || currentTab === 'today') && _qrOk()) ? '' : 'none';
+  }
+  sync();
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sync);
+  window.addEventListener('load', sync);
+})();
 window.qrScan = function (onText) {
   var tg = _qrTg();
   try {
