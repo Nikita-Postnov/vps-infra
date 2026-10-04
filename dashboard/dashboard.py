@@ -2061,7 +2061,7 @@ def _groq_parse_when(text: str) -> dict:
 
 
 @app.post("/api/voice_create")
-async def api_voice_create(kind: str, file: UploadFile = File(...)):
+async def api_voice_create(kind: str, file: UploadFile = File(...), request: Request = None):
     """Голосом создать заметку / задачу / напоминание.
 
     kind: note | todo | reminder. Аудио → Whisper → (для reminder ещё и Groq-парсер даты).
@@ -2084,11 +2084,11 @@ async def api_voice_create(kind: str, file: UploadFile = File(...)):
         return {"ok": False, "error": "не удалось распознать речь"}
 
     if kind == "note":
-        r = await api_notes_create({"text": text, "tags": []})
+        r = await api_notes_create({"text": text, "tags": []}, request)
         return {"ok": bool(r.get("ok")), "kind": "note", "text": text, "id": r.get("id")}
 
     if kind == "todo":
-        r = await api_todos_create({"text": text, "list": "default"})
+        r = await api_todos_create({"text": text, "list": "default"}, request)
         return {"ok": bool(r.get("ok")), "kind": "todo", "text": text, "id": r.get("id")}
 
     # reminder: нужна дата — просим Groq распарсить
@@ -2107,7 +2107,7 @@ async def api_voice_create(kind: str, file: UploadFile = File(...)):
         text=body_text,
         datetime=dt.strftime("%Y-%m-%dT%H:%M"),
         kind="once",
-    ))
+    ), request)
     return {"ok": bool(r.get("ok")), "kind": "reminder", "text": body_text,
             "datetime_local": dt.strftime("%Y-%m-%d %H:%M"), "id": r.get("id")}
 
@@ -3432,6 +3432,183 @@ async def api_words_delete(body: dict, request: Request = None):
     _words_save(left)
     return {"ok": True}
 
+
+
+# ── TABORDER v1: свой порядок вкладок (перетаскиванием), общий для телефона и ПК ──────
+_UI_PREFS_PATH = "/root/telegram_bot/Data/ui_prefs.json"
+
+
+def _req_uid(request):
+    return getattr(getattr(request, "state", None), "uid", None) or _ADMIN_USER_ID
+
+
+@app.get("/api/ui_prefs")
+async def api_ui_prefs(request: Request = None):
+    d = _read_json(_UI_PREFS_PATH)
+    me = d.get(str(_req_uid(request)), {}) if isinstance(d, dict) else {}
+    return {"ok": True, "tab_order": me.get("tab_order") or []}
+
+
+@app.post("/api/ui_prefs/tab_order")
+async def api_ui_tab_order(body: dict, request: Request = None):
+    import re as _r
+    order = body.get("order")
+    if not isinstance(order, list) or len(order) > 60 or \
+            not all(isinstance(t, str) and _r.fullmatch(r"[a-z0-9_]{1,24}", t) for t in order):
+        return {"ok": False, "error": "bad order"}
+    seen, clean = set(), []
+    for t in order:
+        if t not in seen:
+            seen.add(t)
+            clean.append(t)
+    d = _read_json(_UI_PREFS_PATH)
+    if not isinstance(d, dict):
+        d = {}
+    d.setdefault(str(_req_uid(request)), {})["tab_order"] = clean
+    import os as _o
+    import tempfile as _tf
+    fd, tmp = _tf.mkstemp(dir=_o.path.dirname(_UI_PREFS_PATH), suffix=".tmp")
+    with _o.fdopen(fd, "w", encoding="utf-8") as f:
+        _mjson.dump(d, f, ensure_ascii=False, indent=1)
+    _o.replace(tmp, _UI_PREFS_PATH)
+    return {"ok": True, "order": clean}
+
+
+# ── QUICKADD v1: «✨» — написал/сказал как есть, ИИ раскладывает по разделам ──────────
+_QUICK_TYPES = ("reminder", "todo", "note", "shop")
+_WD_RU = ["понедельник", "вторник", "среда", "четверг", "пятница", "суббота", "воскресенье"]
+
+
+def _quick_user_tz(uid):
+    """Пояс пользователя из user_settings (как у бота), иначе Москва."""
+    from zoneinfo import ZoneInfo
+    try:
+        c = sqlite3.connect(DB_PATH, timeout=5)
+        try:
+            row = c.execute("SELECT timezone FROM user_settings WHERE user_id=?", (uid,)).fetchone()
+        finally:
+            c.close()
+        if row and row[0]:
+            return ZoneInfo(str(row[0]))
+    except Exception:
+        pass
+    return ZoneInfo("Europe/Moscow")
+
+
+def _quick_prompt(text, now):
+    return (
+        "Разложи запись пользователя по разделам личного органайзера. Сейчас " + now.strftime("%Y-%m-%d %H:%M")
+        + " (" + _WD_RU[now.weekday()] + ").\n"
+        "Разделы:\n"
+        "- reminder — нужно напомнить в конкретное время/день («завтра в 9 позвонить», «в пятницу оплатить»);\n"
+        "- todo — дело без конкретного времени («починить кран», «разобрать почту»);\n"
+        "- shop — что купить; каждый товар отдельной записью («молоко и хлеб» → две записи);\n"
+        "- note — мысль, идея, факт, ссылка, всё остальное.\n"
+        "Если в тексте несколько разных вещей — несколько записей. Текст записи — коротко, по-русски, "
+        "без слов «напомни», «купить», «задача», с большой буквы. Для reminder поле when — «YYYY-MM-DD HH:MM» "
+        "в будущем; дата без времени → 09:00; «через 2 часа» считай от текущего времени. Для остальных when = null.\n"
+        "Ответ — только JSON: {\"items\": [{\"type\": \"reminder|todo|note|shop\", \"text\": \"…\", \"when\": \"…\"|null}]}\n\n"
+        "Запись: " + text
+    )
+
+
+def _quick_llm(prompt):
+    """→ сырой ответ модели (строка). Отдельная функция — тесты её подменяют."""
+    import httpx
+    key = open(_GROQ_KEY_PATH, encoding="utf-8").read().strip()
+    with httpx.Client(proxy=_groq_proxy_url(), timeout=40) as c:
+        r = c.post("https://api.groq.com/openai/v1/chat/completions",
+                   headers={"Authorization": f"Bearer {key}"},
+                   json={"model": "openai/gpt-oss-120b", "temperature": 0,
+                         "response_format": {"type": "json_object"},
+                         "messages": [{"role": "user", "content": prompt}]})
+    if r.status_code != 200:
+        raise ValueError(f"Groq ответил {r.status_code}")
+    return r.json()["choices"][0]["message"]["content"] or ""
+
+
+def _quick_json(raw):
+    raw = (raw or "").replace("```json", "").replace("```", "").strip()
+    try:
+        return _mjson.loads(raw)
+    except Exception:
+        a, b = raw.find("{"), raw.rfind("}")
+        if a >= 0 and b > a:
+            return _mjson.loads(raw[a:b + 1])
+        raise
+
+
+def _quick_clean(data, tz, now):
+    items = []
+    for it in (data.get("items") if isinstance(data, dict) else None) or []:
+        if not isinstance(it, dict):
+            continue
+        typ = str(it.get("type") or "").strip().lower()
+        txt = " ".join(str(it.get("text") or "").split())[:2000]
+        if typ not in _QUICK_TYPES or not txt:
+            continue
+        out = {"type": typ, "text": txt, "when": None, "at_ts": None}
+        if typ == "reminder":
+            try:
+                w = datetime.strptime(str(it.get("when") or "").strip().replace("T", " ")[:16], "%Y-%m-%d %H:%M")
+                w = w.replace(tzinfo=tz)
+                if w > now:
+                    out["when"] = w.strftime("%Y-%m-%dT%H:%M")
+                    out["at_ts"] = int(w.timestamp())
+            except Exception:
+                pass                                   # время не понял — спросим в окне
+        items.append(out)
+        if len(items) >= 10:
+            break
+    return items
+
+
+@app.post("/api/quick_parse")
+async def api_quick_parse(body: dict, request: Request = None):
+    text = " ".join(str((body or {}).get("text") or "").split())
+    if not text:
+        return {"ok": False, "error": "пусто"}
+    text = text[:3000]
+    tz = _quick_user_tz(_req_uid(request))
+    now = datetime.now(tz)
+    try:
+        raw = await asyncio.to_thread(_quick_llm, _quick_prompt(text, now))
+        items = _quick_clean(_quick_json(raw), tz, now)
+        if items:
+            return {"ok": True, "ai": True, "items": items}
+    except Exception as e:
+        print(f"[quick_parse] ИИ не ответил: {type(e).__name__}", flush=True)
+    # ИИ недоступен или ничего не понял — одной заметкой, тип можно сменить в окне
+    return {"ok": True, "ai": False, "items": [{"type": "note", "text": text, "when": None, "at_ts": None}]}
+
+
+@app.post("/api/quick_reminder_ts")
+async def api_quick_reminder_ts(body: dict, request: Request = None):
+    """Время, исправленное руками в окне («YYYY-MM-DDTHH:MM» в поясе пользователя) → unix."""
+    tz = _quick_user_tz(_req_uid(request))
+    try:
+        w = datetime.strptime(str((body or {}).get("when") or "")[:16], "%Y-%m-%dT%H:%M").replace(tzinfo=tz)
+    except Exception:
+        return {"ok": False, "error": "время: ГГГГ-ММ-ДДTЧЧ:ММ"}
+    if w <= datetime.now(tz):
+        return {"ok": False, "error": "это время уже прошло"}
+    return {"ok": True, "at_ts": int(w.timestamp())}
+
+
+@app.post("/api/quick_voice")
+async def api_quick_voice(file: UploadFile = File(...)):
+    """Голос → текст (Whisper). Разбор — тем же /api/quick_parse."""
+    raw = await file.read()
+    if not raw:
+        return {"ok": False, "error": "пустая запись"}
+    if len(raw) > _ATTACH_MAX_BYTES:
+        return {"ok": False, "error": "слишком длинная запись"}
+    src_ext = (_safe_filename(file.filename or "voice.webm").rsplit(".", 1)[-1] or "webm").lower()
+    audio, ext, _m = await asyncio.to_thread(_fix_audio_duration, raw, src_ext)
+    text = await asyncio.to_thread(_whisper_transcribe, audio, "voice." + ext)
+    if not text:
+        return {"ok": False, "error": "не разобрал речь"}
+    return {"ok": True, "text": text}
 
 
 @app.post("/api/pos/tlv")
