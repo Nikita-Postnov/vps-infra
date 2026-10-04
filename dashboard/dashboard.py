@@ -5095,16 +5095,9 @@ async def api_prometheus():
         "ram_history": ram_history,
     }
 
-@app.get("/vkapp", response_class=FileResponse)
-async def vkapp_page():
-    return FileResponse(
-        "/root/dashboard/miniapp.html",
-        headers={
-            "Cache-Control": "no-cache, no-store, must-revalidate",
-            "Pragma": "no-cache",
-            "Expires": "0",
-        },
-    )
+@app.get("/vkapp")
+async def vkapp_page(request: Request):
+    return _app_html_response(request, "/root/dashboard/miniapp.html")
 
 
 @app.get("/vkapp_old", response_class=FileResponse)
@@ -5115,16 +5108,39 @@ async def vkapp_old_page():
     )
 
 
-@app.get("/miniapp", response_class=FileResponse)
-async def miniapp_page():
-    return FileResponse(
-        "/root/dashboard/miniapp.html",
-        headers={
-            "Cache-Control": "no-cache, no-store, must-revalidate",
-            "Pragma": "no-cache",
-            "Expires": "0",
-        },
-    )
+# APPHTML v1: miniapp.html ~630 КБ. Раньше уходил целиком без сжатия и с no-store — на слабом
+# 4G страница грузилась десятки секунд. Теперь gzip (~155 КБ) и ETag: телефон хранит копию и
+# переспрашивает «не изменилась?» — без изменений ответ 304 в пару сотен байт; после деплоя ETag
+# другой, новая версия приходит сразу.
+_APP_HTML_CACHE = {}
+
+
+def _app_html_response(request, path):
+    import gzip as _gz
+    import hashlib as _hl
+    from fastapi.responses import Response
+    st = os.stat(path)
+    key = (path, st.st_mtime_ns, st.st_size)
+    ent = _APP_HTML_CACHE.get(path)
+    if not ent or ent["key"] != key:
+        raw = open(path, "rb").read()
+        ent = {"key": key, "raw": raw, "gz": _gz.compress(raw, 6),
+               "etag": '"' + _hl.sha1(raw).hexdigest()[:20] + '"'}
+        _APP_HTML_CACHE[path] = ent
+    hdr = {"ETag": ent["etag"], "Cache-Control": "no-cache", "Vary": "Accept-Encoding"}
+    inm = request.headers.get("if-none-match", "") if request is not None else ""
+    if ent["etag"] in [t.strip().removeprefix("W/") for t in inm.split(",")]:
+        return Response(status_code=304, headers=hdr)
+    ae = request.headers.get("accept-encoding", "") if request is not None else ""
+    if "gzip" in ae.lower():
+        return Response(ent["gz"], media_type="text/html; charset=utf-8",
+                        headers={**hdr, "Content-Encoding": "gzip"})
+    return Response(ent["raw"], media_type="text/html; charset=utf-8", headers=hdr)
+
+
+@app.get("/miniapp")
+async def miniapp_page(request: Request):
+    return _app_html_response(request, "/root/dashboard/miniapp.html")
 
 
 

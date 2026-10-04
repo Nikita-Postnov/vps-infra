@@ -675,6 +675,7 @@ body {
 .rc-s .h b { color:var(--link); }
 .rc-s .t { margin-top:3px; overflow-wrap:anywhere; }
 /* ── UXPACK v1 ── */
+.wd-retry { background:none; border:none; color:var(--link, #5b9bd5); font-size:inherit; cursor:pointer; padding:0; text-decoration:underline; }
 .rc-clear { display:block; margin:-2px 0 8px auto; background:none; border:none; color:var(--hint); font-size:13px; cursor:pointer; padding:4px 2px; }
 .txt-more.txt-top { margin:0 0 4px; }
 .today-more.today-top { padding:0 0 3px; }
@@ -4869,14 +4870,20 @@ async function loadWords() {
       '<div class="wd-bar"><span id="wd-cnt"></span><button onclick="wdQuiz()">🎯 Проверь себя</button></div>' +
       '<div id="wd-quiz"></div><div id="wd-feed"><div class="loading">Загрузка...</div></div>';
   }
+  // без таймаута «Загрузка...» висела вечно, если сеть подвисла
+  var ac = (typeof AbortController === 'function') ? new AbortController() : null;
+  var tmo = ac ? setTimeout(function () { ac.abort(); }, 15000) : null;
   try {
-    var r = await fetch('/api/words');
+    var r = await fetch('/api/words', ac ? { signal: ac.signal } : undefined);
     if (r.status === 403) { document.getElementById('wd-feed').innerHTML = '<div class="empty">Только для владельца</div>'; return; }
     var d = await r.json();
     _wdItems = d.items || [];
   } catch (e) {
-    document.getElementById('wd-feed').innerHTML = '<div class="empty">Ошибка загрузки</div>';
+    if (!_wdItems.length) document.getElementById('wd-feed').innerHTML =
+      '<div class="empty">Не загрузилось · <button class="wd-retry" onclick="loadWords()">Повторить</button></div>';
     return;
+  } finally {
+    if (tmo) clearTimeout(tmo);
   }
   _wdRender();
 }
