@@ -621,7 +621,7 @@ body {
 .wt-form .row { display:flex; gap:7px; margin-top:7px; }
 .wt-form .row > * { flex:1; min-width:0; }
 .wt-form button { flex:0 0 auto; background:var(--btn); color:var(--btn-text); border:none; border-radius:9px;
-  padding:0 16px; font-size:14px; font-weight:600; cursor:pointer; }
+  padding:10px 16px; min-height:40px; font-size:14px; font-weight:600; cursor:pointer; }
 .wt-form button:disabled { opacity:.6; }
 .wt-card { background:var(--secondary); border-radius:12px; padding:12px 14px; margin-bottom:8px; }
 .wt-card.paused { opacity:.55; }
@@ -4507,7 +4507,7 @@ function _wtRender(box, d) {
     '<div class="wt-form">' +
       '<input id="wt-url" inputmode="url" placeholder="Ссылка на товар или страницу" ' +
         'onkeydown="if(event.key===\'Enter\')wtAdd()">' +
-      '<div class="row"><input id="wt-cond" placeholder="ниже 5000 (необязательно)" ' +
+      '<div class="row"><input id="wt-cond" placeholder="ниже 5000" ' +
         'onkeydown="if(event.key===\'Enter\')wtAdd()">' +
       '<select id="wt-int">' + opts + '</select></div>' +
       '<div class="row" style="justify-content:flex-end"><button id="wt-add" onclick="wtAdd()">👁 Следить</button></div>' +
