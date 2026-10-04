@@ -6954,7 +6954,8 @@ window.tmTimerStart = async function () {
   try {
     var r = await fetch('/api/reminders', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: '\u23f3 ' + label, datetime: _tmLocalStr(end) })
+      // at_ts — точная секунда конца: по одному «HH:MM» бот писал раньше на 0–59 с
+      body: JSON.stringify({ text: '\u23f3 ' + label, datetime: _tmLocalStr(end), at_ts: end })
     });
     var j = await r.json();
     if (j && j.id) _tmTimer.remId = j.id;

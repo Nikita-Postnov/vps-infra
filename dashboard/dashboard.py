@@ -5328,6 +5328,7 @@ class _RemCreateBody(_RemBaseModel):
     text: str
     datetime: str  # "YYYY-MM-DDTHH:MM" local Europe/Moscow
     kind: str = "once"
+    at_ts: _RemOptional[int] = None  # точный момент (unix, с секундами) — таймер MiniApp; важнее datetime
 
 
 class _RemPatchBody(_RemBaseModel):
@@ -5737,11 +5738,17 @@ async def api_reminders_create(body: _RemCreateBody, request: Request = None):
     text = (body.text or "").strip()
     if not text:
         return {"ok": False, "error": "empty text"}
-    try:
-        next_ts = _rem_local_to_utc_ts(body.datetime)
-    except Exception as e:
-        return {"ok": False, "error": f"bad datetime: {e}"}
     now_ts = int(time.time())
+    if body.at_ts is not None:
+        # таймер: «HH:MM» срезал бы секунды и сообщение пришло бы раньше конца
+        next_ts = int(body.at_ts)
+        if next_ts > now_ts + 366 * 86400:
+            return {"ok": False, "error": "at_ts too far"}
+    else:
+        try:
+            next_ts = _rem_local_to_utc_ts(body.datetime)
+        except Exception as e:
+            return {"ok": False, "error": f"bad datetime: {e}"}
     if next_ts <= now_ts:
         return {"ok": False, "error": "datetime is in the past"}
 
