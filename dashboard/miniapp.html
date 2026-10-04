@@ -698,6 +698,13 @@ body {
 .qadd-it .err { color:#e74c3c; font-size:12px; margin-top:4px; }
 .qadd-it.need input[type=datetime-local] { border-color:#e67e22; }
 .qadd-note { font-size:12px; color:var(--hint); margin-top:6px; }
+/* VAULTBIO v1 / QRSCAN v1 */
+.qr-btn { flex:0 0 auto !important; background:var(--bg) !important; color:var(--text) !important; border:1px solid var(--overlay) !important; font-size:17px !important; padding:0 12px !important; }
+.vault-bio { width:100%; max-width:320px; padding:11px; border-radius:9px; border:none; cursor:pointer; margin-bottom:10px;
+  background:var(--btn); color:var(--btn-text); font-size:15px; font-weight:600; }
+.vault-bio-row { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:13px; color:var(--hint);
+  margin:-4px 0 12px; }
+.vault-bio-row button { background:var(--secondary); color:var(--text); border:none; border-radius:8px; padding:6px 12px; font-size:13px; cursor:pointer; }
 .rc-clear { display:block; margin:-2px 0 8px auto; background:none; border:none; color:var(--hint); font-size:13px; cursor:pointer; padding:4px 2px; }
 .txt-more.txt-top { margin:0 0 4px; }
 .today-more.today-top { padding:0 0 3px; }
@@ -4528,8 +4535,9 @@ function _wtRender(box, d) {
   }).join('');
   var html =
     '<div class="wt-form">' +
-      '<input id="wt-url" inputmode="url" placeholder="Ссылка на товар или страницу" ' +
-        'onkeydown="if(event.key===\'Enter\')wtAdd()">' +
+      (_qrOk() ? '<div class="row" style="margin-top:0"><input id="wt-url" inputmode="url" placeholder="Ссылка на товар или страницу" onkeydown="if(event.key===\'Enter\')wtAdd()"><button class="qr-btn" title="QR-код" onclick="qrScan(function(t){var u=document.getElementById(\'wt-url\');u.value=t;u.focus();})">📷</button></div>' : '') +
+      (_qrOk() ? '' : '<input id="wt-url" inputmode="url" placeholder="Ссылка на товар или страницу" ' +
+        'onkeydown="if(event.key===\'Enter\')wtAdd()">') +
       '<div class="row"><input id="wt-cond" placeholder="ниже 5000" ' +
         'onkeydown="if(event.key===\'Enter\')wtAdd()">' +
       '<select id="wt-int">' + opts + '</select></div>' +
@@ -5303,6 +5311,7 @@ async function _vaultSaveSession(rawKey) {
       k: _bytesToB64(raw),
       exp: Date.now() + _VAULT_SESS_TTL
     }));
+    if (typeof _bioKeyChanged === 'function') _bioKeyChanged(rawKey);
   } catch (e) {}
 }
 
@@ -5378,6 +5387,7 @@ function renderVaultLock(errMsg) {
     + hint
     + '<div class="vault-warn" style="margin-top:20px;">Пароль не отправляется на сервер: '
     + 'записи расшифровываются здесь, на устройстве.</div></div>';
+  if (typeof _bioLockScreen === 'function' && _bioLockScreen(el, errMsg)) return;   // по отпечатку — без клавиатуры
   setTimeout(function () {
     const i = document.getElementById('vault-pw');
     if (i) i.focus();
@@ -5447,7 +5457,7 @@ async function vaultUnlock() {
     _vaultKey = (_vaultMeta.fmt === 2 && _vaultMeta.dek_master)
       ? await _unwrapDek(key, _vaultMeta.dek_master)
       : key;
-    await _vaultSaveSession(key);
+    await _vaultSaveSession(_vaultKey);
     await vaultReload();
   } catch (e) {
     renderVaultLock('Неверный мастер-пароль');
@@ -5999,7 +6009,8 @@ function renderVault(keepFocus) {
     + '\uD83D\uDD11</button>'
     + '<button class="icon-btn" style="padding:10px 14px;border-radius:9px;'
     + 'background:var(--secondary);cursor:pointer;" onclick="vaultLock()" title="Заблокировать">'
-    + '🔒</button></div>';
+    + '🔒</button></div><div id="vault-bio-row"></div>';
+  setTimeout(function () { if (typeof _bioRow === 'function') _bioRow(); }, 0);
   if (_vaultSelMode) {
     html += '<div style="display:flex;gap:7px;margin-bottom:10px;align-items:center;">'
       + '<span style="flex:1;font-size:13px;opacity:.7;">\u0412\u044b\u0431\u0440\u0430\u043d\u043e: ' + _vaultSel.size + '</span>'
@@ -6645,7 +6656,7 @@ function _renderSystem(d) {
   html += '<div class="sys-sec"><div class="sys-hd">\ud83d\udcca \u041c\u0435\u0442\u0440\u0438\u043a\u0438 (24\u0447)</div>'
     + '<div id="metrics-chart"><div class="loading" style="padding:8px">\u0417\u0430\u0433\u0440\u0443\u0437\u043a\u0430\u2026</div></div></div>';
   html += '<div class="sys-sec"><div class="sys-hd">📖 Справка по вкладкам</div>'
-    + '<details class="tab-help"><summary>☀️ Сегодня</summary><div class="tab-help-body">Что на сегодня: напоминания, задачи, ДР. Курсы, погода. Секундомер и таймер (у Сегодня и Тренировки своё время), калькулятор времени, тихий час.</div></details><details class="tab-help"><summary>🔔 Напоминания</summary><div class="tab-help-body">Дата, время, повторы, второе время. Шаблоны ⭐, вложения, голос. ✏️ правка, ⧉ дубль, ⎘ копировать, +1ч / +3ч / Завтра.</div></details><details class="tab-help"><summary>📝 Заметки</summary><div class="tab-help-body">Теги, вложения, Markdown (Ж / К / код), чекбоксы «- [ ]». ✏️ правка, ⧉ дубль, голос. Длинные сворачиваются — «Свернуть» и сверху, и снизу.</div></details><details class="tab-help"><summary>✅ Задачи</summary><div class="tab-help-body">Несколько списков, вложения, голос. Тап — правка, ⎘ копировать. Автоочистка выполненных.</div></details><details class="tab-help"><summary>🗺️ Карта</summary><div class="tab-help-body">Адреса, маршрут, ▶ Вести — пошагово. Мои места, ⇔ разворот.</div></details><details class="tab-help"><summary>🛒 Купить</summary><div class="tab-help-body">Покупки: тап — куплено, 🧹 убрать купленное.</div></details><details class="tab-help"><summary>💳 Подписки</summary><div class="tab-help-body">Регулярные платежи. Сверху — ближайшее списание и сколько уйдёт за 30 дней. Строка понимает «яндекс плюс 399 каждый месяц 15-го». «Оплачено до» — если заплачено наперёд. Бот напоминает за N дней.</div></details><details class="tab-help"><summary>👥 Общие</summary><div class="tab-help-body">Списки вместе с другими из бота: позвать, отметить, видно кто что добавил. Изменения — сводкой в бот после 2 мин тишины.</div></details><details class="tab-help"><summary>👁 Слежение</summary><div class="tab-help-body">Цена или текст страницы. Условие «ниже 5000», как часто проверять. Изменилось — пишет в бот. 🔁 — проверить сейчас.</div></details><details class="tab-help"><summary>🧠 Спроси</summary><div class="tab-help-body">Вопрос по своим записям — ответ со ссылками [1]; тап по источнику открывает запись. Ищет на сервере, Groq только формулирует. 🧹 — очистить.</div></details><details class="tab-help"><summary>📚 Словарь</summary><div class="tab-help-body">Слова с объяснением от ИИ: значение, пример, синонимы. 🎯 Проверь себя. Тот же словарь, что /word в боте.</div></details><details class="tab-help"><summary>🏋️ Тренировка</summary><div class="tab-help-body">Чек-листы подходов, отметки, сброс. Таймер отдыха (своё время), радио.</div></details><details class="tab-help"><summary>📋 Чек-лист</summary><div class="tab-help-body">Обычные чек-листы с подпунктами.</div></details><details class="tab-help"><summary>📅 Календарь</summary><div class="tab-help-body">Напоминания и ДР по дням месяца.</div></details><details class="tab-help"><summary>🎂 Дни рождения</summary><div class="tab-help-body">Список, возраст, поздравление от ИИ, напоминания.</div></details><details class="tab-help"><summary>🔍 Поиск</summary><div class="tab-help-body">По заметкам, задачам, чек-листам, напоминаниям. «Перейти» — к записи.</div></details><details class="tab-help"><summary>📖 Команды</summary><div class="tab-help-body">Все команды бота по разделам, поиск, тап — скопировать.</div></details><details class="tab-help"><summary>🧪 Тестирование</summary><div class="tab-help-body">Конспекты QA от ИИ (📖 подробнее, 💼 вопросы с собесов). Инструменты: Pairwise, BVA, классы эквивалентности, злые значения, таблица решений.</div></details><details class="tab-help"><summary>🖥️ Система</summary><div class="tab-help-body">Сервисы, ресурсы, метрики за 24 ч. AI-Ops: автопочинка, аудит, журнал (🧹 очистить). Пользователи, кэш, эта справка.</div></details><details class="tab-help"><summary>🔐 Пароли</summary><div class="tab-help-body">Сейф. Мастер-пароль не уходит с устройства.</div></details><details class="tab-help"><summary>💬 GPT</summary><div class="tab-help-body">Чат с ИИ, история сохраняется.</div></details><details class="tab-help"><summary>📁 Хранилище</summary><div class="tab-help-body">Файлы на сервере: папки, загрузка, превью.</div></details><details class="tab-help"><summary>🎮 Игра</summary><div class="tab-help-body">NP Runner.</div></details><details class="tab-help"><summary>✨ Быстро записать</summary><div class="tab-help-body">Кнопка ✨ внизу слева. Пишу или говорю как есть — ИИ раскладывает: напоминание, задача, заметка, покупки. Перед сохранением можно поправить раздел, текст и время.</div></details><details class="tab-help"><summary>↕ Порядок вкладок</summary><div class="tab-help-body">Телефон: удержать вкладку и тащить. ПК: тащить мышью. Порядок общий для всех устройств, свайпы идут по нему. Вернуть как было — Система → Кэш.</div></details><details class="tab-help"><summary>🖱 На ПК</summary><div class="tab-help-body">Правый клик — копировать / вставить / выделить всё.</div></details>' + '</div>';
+    + '<details class="tab-help"><summary>☀️ Сегодня</summary><div class="tab-help-body">Что на сегодня: напоминания, задачи, ДР. Курсы, погода. Секундомер и таймер (у Сегодня и Тренировки своё время), калькулятор времени, тихий час.</div></details><details class="tab-help"><summary>🔔 Напоминания</summary><div class="tab-help-body">Дата, время, повторы, второе время. Шаблоны ⭐, вложения, голос. ✏️ правка, ⧉ дубль, ⎘ копировать, +1ч / +3ч / Завтра.</div></details><details class="tab-help"><summary>📝 Заметки</summary><div class="tab-help-body">Теги, вложения, Markdown (Ж / К / код), чекбоксы «- [ ]». ✏️ правка, ⧉ дубль, голос. Длинные сворачиваются — «Свернуть» и сверху, и снизу.</div></details><details class="tab-help"><summary>✅ Задачи</summary><div class="tab-help-body">Несколько списков, вложения, голос. Тап — правка, ⎘ копировать. Автоочистка выполненных.</div></details><details class="tab-help"><summary>🗺️ Карта</summary><div class="tab-help-body">Адреса, маршрут, ▶ Вести — пошагово. Мои места, ⇔ разворот.</div></details><details class="tab-help"><summary>🛒 Купить</summary><div class="tab-help-body">Покупки: тап — куплено, 🧹 убрать купленное.</div></details><details class="tab-help"><summary>💳 Подписки</summary><div class="tab-help-body">Регулярные платежи. Сверху — ближайшее списание и сколько уйдёт за 30 дней. Строка понимает «яндекс плюс 399 каждый месяц 15-го». «Оплачено до» — если заплачено наперёд. Бот напоминает за N дней.</div></details><details class="tab-help"><summary>👥 Общие</summary><div class="tab-help-body">Списки вместе с другими из бота: позвать, отметить, видно кто что добавил. Изменения — сводкой в бот после 2 мин тишины.</div></details><details class="tab-help"><summary>👁 Слежение</summary><div class="tab-help-body">Цена или текст страницы. Условие «ниже 5000», как часто проверять. Изменилось — пишет в бот. 🔁 — проверить сейчас. 📷 — ссылка с QR-кода.</div></details><details class="tab-help"><summary>🧠 Спроси</summary><div class="tab-help-body">Вопрос по своим записям — ответ со ссылками [1]; тап по источнику открывает запись. Ищет на сервере, Groq только формулирует. 🧹 — очистить.</div></details><details class="tab-help"><summary>📚 Словарь</summary><div class="tab-help-body">Слова с объяснением от ИИ: значение, пример, синонимы. 🎯 Проверь себя. Тот же словарь, что /word в боте.</div></details><details class="tab-help"><summary>🏋️ Тренировка</summary><div class="tab-help-body">Чек-листы подходов, отметки, сброс. Таймер отдыха (своё время), радио.</div></details><details class="tab-help"><summary>📋 Чек-лист</summary><div class="tab-help-body">Обычные чек-листы с подпунктами.</div></details><details class="tab-help"><summary>📅 Календарь</summary><div class="tab-help-body">Напоминания и ДР по дням месяца.</div></details><details class="tab-help"><summary>🎂 Дни рождения</summary><div class="tab-help-body">Список, возраст, поздравление от ИИ, напоминания.</div></details><details class="tab-help"><summary>🔍 Поиск</summary><div class="tab-help-body">По заметкам, задачам, чек-листам, напоминаниям. «Перейти» — к записи.</div></details><details class="tab-help"><summary>📖 Команды</summary><div class="tab-help-body">Все команды бота по разделам, поиск, тап — скопировать.</div></details><details class="tab-help"><summary>🧪 Тестирование</summary><div class="tab-help-body">Конспекты QA от ИИ (📖 подробнее, 💼 вопросы с собесов). Инструменты: Pairwise, BVA, классы эквивалентности, злые значения, таблица решений.</div></details><details class="tab-help"><summary>🖥️ Система</summary><div class="tab-help-body">Сервисы, ресурсы, метрики за 24 ч. AI-Ops: автопочинка, аудит, журнал (🧹 очистить). Пользователи, кэш, эта справка.</div></details><details class="tab-help"><summary>🔐 Пароли</summary><div class="tab-help-body">Сейф. Мастер-пароль не уходит с устройства. На телефоне — вход по отпечатку/лицу: включить внутри, под кнопками.</div></details><details class="tab-help"><summary>💬 GPT</summary><div class="tab-help-body">Чат с ИИ, история сохраняется.</div></details><details class="tab-help"><summary>📁 Хранилище</summary><div class="tab-help-body">Файлы на сервере: папки, загрузка, превью.</div></details><details class="tab-help"><summary>🎮 Игра</summary><div class="tab-help-body">NP Runner.</div></details><details class="tab-help"><summary>✨ Быстро записать</summary><div class="tab-help-body">Кнопка ✨ внизу слева. Пишу или говорю как есть — ИИ раскладывает: напоминание, задача, заметка, покупки. Перед сохранением можно поправить раздел, текст и время. 📷 — с QR-кода.</div></details><details class="tab-help"><summary>↕ Порядок вкладок</summary><div class="tab-help-body">Телефон: удержать вкладку и тащить. ПК: тащить мышью. Порядок общий для всех устройств, свайпы идут по нему. Вернуть как было — Система → Кэш.</div></details><details class="tab-help"><summary>🖱 На ПК</summary><div class="tab-help-body">Правый клик — копировать / вставить / выделить всё.</div></details>' + '</div>';
   html += '<div class="sys-ts">Обновлено: ' + escHtml(d.ts || '') +
     ' · <a href="#" onclick="event.preventDefault();loadSystem()">Обновить</a></div>';
   return html;
@@ -12335,6 +12346,7 @@ window._storagePreview=function(rel,name,kind){
     <textarea id="qadd-in" placeholder="Что записать?" spellcheck="true" lang="ru" oninput="if(_qaItems.length){_qaItems=[];_qaRender();}"></textarea>
     <div class="qadd-row">
       <button class="qadd-mic" id="qadd-mic" onclick="qaddMic()" title="Голосом">🎤</button>
+      <button class="qadd-mic" id="qadd-qr" onclick="qaddQr()" title="QR-код" style="display:none">📷</button>
       <span class="grow"></span>
       <button class="btn-secondary" style="padding:9px 14px;border:none;border-radius:8px;font-weight:600;cursor:pointer" onclick="qaddClose()">✕</button>
       <button class="btn-primary" id="qadd-go" style="padding:9px 16px;border:none;border-radius:8px;font-weight:600;cursor:pointer" onclick="qaddGo()">Разобрать</button>
@@ -12460,6 +12472,7 @@ window._qaddSync = function (tab) {
 };
 window.qaddOpen = function () {
   var ov = document.getElementById('qadd-ov');
+  var qb = document.getElementById('qadd-qr'); if (qb) qb.style.display = _qrOk() ? '' : 'none';
   ov.classList.add('show');
   _qaItems = []; _qaRender();
   var i = document.getElementById('qadd-in'); i.value = '';
@@ -12585,6 +12598,169 @@ window.qaddMic = async function () {
     btn.classList.add('rec'); btn.textContent = '⏹';
     setTimeout(function () { if (rec.state === 'recording') rec.stop(); }, 120000);
   } catch (e) { toast('Нет доступа к микрофону'); }
+};
+</script>
+<script>
+// ─────── QRSCAN v1: сканер QR-кодов Telegram (телефон) ───────
+function _qrTg() { return window.Telegram && Telegram.WebApp; }
+window._qrOk = function () {
+  var tg = _qrTg();
+  if (!tg || typeof tg.showScanQrPopup !== 'function') return false;
+  if (typeof tg.isVersionAtLeast === 'function' && !tg.isVersionAtLeast('6.4')) return false;
+  return ['android', 'ios', 'android_x'].indexOf(String(tg.platform || '')) >= 0;   // на ПК камеры нет
+};
+window.qrScan = function (onText) {
+  var tg = _qrTg();
+  try {
+    tg.showScanQrPopup({ text: 'Наведи на QR-код' }, function (data) {
+      var t = String(data || '').trim();
+      if (!t) return false;
+      setTimeout(function () { onText(t); }, 0);
+      return true;                                      // закрыть сканер
+    });
+  } catch (e) { toast('Сканер недоступен'); }
+};
+window.qaddQr = function () {
+  qrScan(function (t) {
+    var inp = document.getElementById('qadd-in');
+    inp.value = (inp.value.trim() ? inp.value.trim() + ' ' : '') + t;
+    _qaItems = []; qaddGo();
+  });
+};
+
+// ─────── VAULTBIO v1: «Пароли» по отпечатку/лицу ───────
+// Ключ, которым расшифровываются записи, лежит в защищённом хранилище телефона (Keychain/Keystore)
+// через BiometricManager Telegram и отдаётся только после отпечатка. На сервер ничего не уходит.
+var _BIO_FP = 'vault_bio_fp_v1';
+function _bioMgr() {
+  var tg = _qrTg();
+  if (!tg || !tg.BiometricManager) return null;
+  if (typeof tg.isVersionAtLeast === 'function' && !tg.isVersionAtLeast('7.2')) return null;
+  return tg.BiometricManager;
+}
+function _bioInit(cb) {
+  var m = _bioMgr();
+  if (!m) return cb(null);
+  if (m.isInited) return cb(m);
+  try { m.init(function () { cb(m); }); } catch (e) { cb(null); }
+}
+function _bioUsable(m) { return !!(m && m.isInited && m.isBiometricAvailable); }
+function _bioWord(m) { return m && m.biometricType === 'face' ? 'лицу' : 'отпечатку'; }
+function _bioIcon(m) { return m && m.biometricType === 'face' ? '🙂' : '👆'; }
+async function _bioFp(key) {
+  var raw = await crypto.subtle.exportKey('raw', key);
+  var h = await crypto.subtle.digest('SHA-256', raw);
+  return _bytesToB64(new Uint8Array(h).slice(0, 12));
+}
+function _lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function _lsSet(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
+async function _bioStore(m, key, cb) {
+  var raw = await crypto.subtle.exportKey('raw', key);
+  var fp = await _bioFp(key);
+  m.updateBiometricToken(JSON.stringify({ v: 1, k: _bytesToB64(raw) }), function (ok) {
+    if (ok) _lsSet(_BIO_FP, fp);
+    if (cb) cb(ok);
+  });
+}
+window._bioKeyChanged = function (key) {           // сменил мастер-пароль → обновить ключ и в биометрии
+  var old = _lsGet(_BIO_FP);
+  if (!old) return;
+  _bioFp(key).then(function (fp) {
+    if (fp === old) return;
+    _bioInit(function (m) { if (_bioUsable(m) && m.isBiometricTokenSaved) _bioStore(m, key); });
+  });
+};
+window._bioRow = function () {
+  var row = document.getElementById('vault-bio-row');
+  if (!row) return;
+  _bioInit(function (m) {
+    if (!_bioUsable(m) || !_vaultKey) { row.innerHTML = ''; return; }
+    var on = m.isBiometricTokenSaved && m.isAccessGranted;
+    row.innerHTML = '<div class="vault-bio-row"><span>' + _bioIcon(m) + ' Вход по ' + _bioWord(m) + ': ' + (on ? 'вкл' : 'выкл') + '</span>'
+      + '<button onclick="' + (on ? 'vaultBioOff()' : 'vaultBioOn()') + '">' + (on ? 'Выключить' : 'Включить') + '</button></div>';
+  });
+};
+window.vaultBioOn = function () {
+  _bioInit(function (m) {
+    if (!_bioUsable(m)) { toast('Биометрия недоступна'); return; }
+    var go = function () {
+      _bioStore(m, _vaultKey, function (ok) {
+        toast(ok ? 'Теперь — по ' + _bioWord(m) : 'Не сохранилось');
+        _bioRow();
+      });
+    };
+    if (m.isAccessGranted) return go();
+    if (m.isAccessRequested) {                       // раньше отказал — разрешить можно только в настройках
+      toast('Разреши биометрию в настройках бота');
+      try { m.openSettings(); } catch (e) {}
+      return;
+    }
+    m.requestAccess({ reason: 'Открывать пароли по ' + _bioWord(m) }, function (granted) {
+      if (granted) go(); else { toast('Доступ не дан'); _bioRow(); }
+    });
+  });
+};
+window.vaultBioOff = function () {
+  _bioInit(function (m) {
+    if (!m) return;
+    m.updateBiometricToken('', function () { _lsSet(_BIO_FP, null); toast('Выключено'); _bioRow(); });
+  });
+};
+async function _bioVerify(key) {
+  // формат 1: ключ из пароля → проверочный блок; формат 2: ключ данных → пробуем расшифровать запись
+  if (!_vaultMeta) return true;
+  if (_vaultMeta.fmt !== 2) {
+    var chk = _b64ToBytes(_vaultMeta.check);
+    return (await _vaultDecrypt(key, chk.slice(0, 12), chk.slice(12))) === 'vault-ok';
+  }
+  var r = await fetch('/api/vault/items');
+  var d = await r.json();
+  var it = (Array.isArray(d) ? d : (d.items || []))[0];
+  if (!it) return true;
+  await _vaultDecrypt(key, _b64ToBytes(it.nonce), _b64ToBytes(it.blob));
+  return true;
+}
+window.vaultBioUnlock = function (auto) {
+  _bioInit(function (m) {
+    if (!_bioUsable(m) || !m.isBiometricTokenSaved) return;
+    m.authenticate({ reason: 'Открыть пароли' }, async function (ok, token) {
+      if (!ok || !token) { if (!auto) toast('Не подтвердилось'); return; }
+      try {
+        var rec = JSON.parse(token);
+        var key = await crypto.subtle.importKey('raw', _b64ToBytes(rec.k), { name: 'AES-GCM' }, true, ['encrypt', 'decrypt']);
+        if (!(await _bioVerify(key))) throw new Error('stale');
+        _vaultKey = key;
+        _vaultDropSearchCache();
+        await _vaultSaveSession(key);
+        await vaultReload();
+      } catch (e) {                                   // ключ устарел (пароль меняли на другом устройстве)
+        m.updateBiometricToken('', function () {});
+        _lsSet(_BIO_FP, null);
+        renderVaultLock('Вход по ' + _bioWord(m) + ' сброшен — введи пароль и включи снова');
+      }
+    });
+  });
+};
+window._bioLockScreen = function (el, errMsg) {
+  var m = _bioMgr();
+  if (!m) return false;
+  _bioInit(function (m2) {
+    if (!_bioUsable(m2) || !m2.isBiometricTokenSaved || !m2.isAccessGranted) {
+      var i = document.getElementById('vault-pw'); if (i) i.focus();
+      return;
+    }
+    var lock = el.querySelector('.vault-lock');
+    var pw = document.getElementById('vault-pw');
+    if (lock && pw && !document.getElementById('vault-bio-btn')) {
+      var b = document.createElement('button');
+      b.id = 'vault-bio-btn'; b.className = 'vault-bio';
+      b.textContent = _bioIcon(m2) + ' По ' + _bioWord(m2);
+      b.onclick = function () { vaultBioUnlock(false); };
+      pw.parentNode.insertBefore(b, pw);
+    }
+    if (!errMsg && !window._bioAutoDone) { window._bioAutoDone = true; vaultBioUnlock(true); }   // сразу спросить, один раз
+  });
+  return true;
 };
 </script>
 </body>
