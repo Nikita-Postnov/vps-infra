@@ -674,6 +674,41 @@ body {
 .rc-s .h { display:flex; gap:6px; color:var(--hint); font-size:12px; }
 .rc-s .h b { color:var(--link); }
 .rc-s .t { margin-top:3px; overflow-wrap:anywhere; }
+/* ── UXPACK v1 ── */
+.rc-clear { display:block; margin:-2px 0 8px auto; background:none; border:none; color:var(--hint); font-size:13px; cursor:pointer; padding:4px 2px; }
+.txt-more.txt-top { margin:0 0 4px; }
+.today-more.today-top { padding:0 0 3px; }
+.ctx-menu { position:fixed; z-index:10000; min-width:170px; background:var(--secondary); border:1px solid var(--overlay);
+  border-radius:10px; box-shadow:0 8px 24px rgba(0,0,0,.45); padding:4px; }
+.ctx-menu button { display:block; width:100%; text-align:left; background:none; border:none; color:var(--text);
+  font-size:14px; padding:8px 12px; border-radius:7px; cursor:pointer; font-family:inherit; }
+.ctx-menu button:hover { background:var(--overlay); }
+.wd-add { display:flex; gap:7px; margin-bottom:8px; }
+.wd-add input { flex:1; min-width:0; background:var(--secondary); border:1px solid var(--overlay); color:var(--text);
+  border-radius:9px; padding:10px 12px; font-size:15px; font-family:inherit; }
+.wd-add input:focus { outline:none; border-color:var(--btn); }
+.wd-add button { flex:0 0 auto; background:var(--btn); color:var(--btn-text); border:none; border-radius:9px; padding:0 14px;
+  font-size:14px; font-weight:600; cursor:pointer; }
+.wd-add button:disabled { opacity:.6; }
+.wd-bar { display:flex; justify-content:space-between; align-items:center; font-size:12px; color:var(--hint); margin:0 0 10px; }
+.wd-bar button { background:var(--overlay); color:var(--text); border:none; border-radius:14px; padding:6px 12px; font-size:13px; cursor:pointer; }
+.wd-quiz { background:var(--secondary); border:1px dashed var(--btn); border-radius:12px; padding:14px; margin-bottom:10px; text-align:center; }
+.wd-quiz .w { font-size:22px; font-weight:700; margin-bottom:8px; overflow-wrap:anywhere; }
+.wd-quiz .d { font-size:14px; line-height:1.4; margin:8px 0; text-align:left; }
+.wd-quiz .row { display:flex; gap:6px; justify-content:center; }
+.wd-quiz button { background:var(--overlay); color:var(--text); border:none; border-radius:8px; padding:8px 14px; font-size:13px; cursor:pointer; }
+.wd-quiz button.pri { background:var(--btn); color:var(--btn-text); }
+.wd-card { background:var(--secondary); border-radius:12px; padding:11px 14px; margin-bottom:8px; cursor:pointer; }
+.wd-card .h { display:flex; align-items:baseline; gap:8px; }
+.wd-card .w { flex:1; min-width:0; font-size:15px; font-weight:600; overflow-wrap:anywhere; }
+.wd-card .dt { font-size:11px; color:var(--hint); white-space:nowrap; }
+.wd-card .def { font-size:14px; margin-top:4px; line-height:1.4; }
+.wd-card:not(.open) .def { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.wd-more { display:none; font-size:13px; margin-top:8px; line-height:1.4; }
+.wd-card.open .wd-more { display:block; }
+.wd-more .ex { color:var(--hint); margin-bottom:6px; }
+.wd-acts { display:flex; gap:6px; margin-top:10px; }
+.wd-acts button { flex:1; background:var(--overlay); color:var(--text); border:none; border-radius:8px; padding:8px; font-size:13px; cursor:pointer; }
 .shop-add { display: flex; gap: 7px; margin-bottom: 12px; }
 .shop-add input { flex: 1; background: var(--secondary); border: 1px solid var(--overlay);
   color: var(--text); border-radius: 9px; padding: 10px 12px; font-size: 15px; }
@@ -790,6 +825,20 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
     }
     return document.getElementById('__dbg_log__');
   }
+  // Хранилище и Словарь — только владельцу (сервер всё равно отвечает 403).
+  // Раньше это сидело в ветке ?debug=1 и без неё не срабатывало.
+  window.addEventListener('DOMContentLoaded', function(){
+    try {
+      var _tg = window.Telegram && window.Telegram.WebApp;
+      var _uid = _tg && _tg.initDataUnsafe && _tg.initDataUnsafe.user && _tg.initDataUnsafe.user.id;
+      if (_uid && _uid !== 507121583) {
+        ['storage', 'words'].forEach(function (t) {
+          var b = document.querySelector('.tab[data-tab="' + t + '"]');
+          if (b) b.style.display = 'none';
+        });
+      }
+    } catch(e){}
+  });
   var _DBG_ON = /[?&]debug=1\b/.test(location.search);
   if (!_DBG_ON) {
     window._dbg = function(msg){ try { console.log('_dbg:', msg); } catch(e){} };
@@ -804,14 +853,6 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
   };
   window.addEventListener('DOMContentLoaded', function(){
     _dbg('DOM ready');
-    try {
-      var _tg = window.Telegram && window.Telegram.WebApp;
-      var _uid = _tg && _tg.initDataUnsafe && _tg.initDataUnsafe.user && _tg.initDataUnsafe.user.id;
-      if (_uid && _uid !== 507121583) {
-        var _sb = document.querySelector('[data-tab="storage"]');
-        if (_sb) _sb.style.display = 'none';
-      }
-    } catch(e){}
   });
   window.addEventListener('error', function(e) {
     _dbg('ERROR ' + (e.lineno||'?') + ':' + (e.colno||'?') + ' ' + (e.message||'?'));
@@ -935,6 +976,7 @@ html.fb-fake b, html.fb-fake strong { -webkit-text-stroke: .04em currentColor; p
   <button class="tab" data-tab="shared" onclick="showTab('shared')">👥 Общие<span class="counter" id="shared-count"></span></button>
   <button class="tab" data-tab="watch" onclick="showTab('watch')">👁 Слежение<span class="counter" id="watch-count"></span></button>
   <button class="tab" data-tab="recall" onclick="showTab('recall')">🧠 Спроси</button>
+  <button class="tab" data-tab="words" onclick="showTab('words')">📚 Словарь</button>
   <button class="tab" data-tab="checks" onclick="showTab('checks')">🏋️ Тренировка<span class="counter" id="checks-count"></span></button>
   <button class="tab" data-tab="checks2" onclick="showTab('checks2')">📋 Чек-лист<span class="counter" id="checks2-count"></span></button>
   <button class="tab" data-tab="calendar" onclick="showTab('calendar')">📅 Календарь</button>
@@ -1069,11 +1111,11 @@ html.fb-fake b, html.fb-fake strong { -webkit-text-stroke: .04em currentColor; p
         <div id="subs-f-n-box" style="display:none"><label for="subs-f-n">Дней</label>
           <input id="subs-f-n" inputmode="numeric" placeholder="30"></div>
       </div>
-      <div class="subs-hint" id="subs-f-hint">Пусто — через месяц от сегодня.</div>
+      <div class="subs-hint" id="subs-f-hint">Пусто — через месяц</div>
     </div>
-    <label for="subs-f-next">Оплачено до (следующее списание)</label>
+    <label for="subs-f-next">Оплачено до</label>
     <input id="subs-f-next" type="date">
-    <div class="subs-hint" id="subs-f-next-hint">Если уже заплачено наперёд — укажи дату, до неё не побеспокою.</div>
+    <div class="subs-hint" id="subs-f-next-hint">Если уже оплачено наперёд</div>
     <label for="subs-f-rb">Напомнить за, дней</label>
     <input id="subs-f-rb" inputmode="numeric" value="2">
     <div class="modal-buttons">
@@ -1085,6 +1127,7 @@ html.fb-fake b, html.fb-fake strong { -webkit-text-stroke: .04em currentColor; p
 <div id="shared-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
 <div id="watch-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
 <div id="recall-list" style="display:none;padding-bottom:88px;"></div>
+<div id="words-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
 <div id="vault-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
 <div id="gpt-list" style="display:none;padding-bottom:12px;">
   <div id="gpt-chat" style="display:flex;flex-direction:column;gap:10px;min-height:200px;padding-bottom:8px;"></div>
@@ -1127,7 +1170,7 @@ html.fb-fake b, html.fb-fake strong { -webkit-text-stroke: .04em currentColor; p
 <div id="storage-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
 <div id="search-list" style="display:none">
   <div style="padding:8px 4px;">
-    <input id="search-input" type="text" placeholder="Поиск: заметки, задачи, чек-листы, напоминания" oninput="onSearchInput()" style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--input-bg);color:var(--text);font-size:15px;">
+    <input id="search-input" type="text" placeholder="Поиск по всему" oninput="onSearchInput()" style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--input-bg);color:var(--text);font-size:15px;">
   </div>
   <div id="search-results"></div>
 </div>
@@ -2243,7 +2286,7 @@ async function createCheck(kind, elId) {
   if (!name) {
     inp.focus();
     inp.style.borderColor = '#ff6b6b';
-    if (typeof toast === 'function') toast('Сначала введите название чек-листа');
+    if (typeof toast === 'function') toast('Сначала название чек-листа');
     return;
   }
   inp.style.borderColor = '';
@@ -2987,8 +3030,7 @@ function loadQA() {
         '<div id="ec-result" style="margin-top:10px;"></div>' +
       '</div>' +
       '<div class="qa-tool">' +
-        '<div class="qa-tool-hd">\u0413\u0435\u043d\u0435\u0440\u0430\u0442\u043e\u0440 \u0442\u0435\u0441\u0442-\u0434\u0430\u043d\u043d\u044b\u0445</div>' +
-        '<div class="qa-tool-desc">\u0417\u043b\u044b\u0435 \u0437\u043d\u0430\u0447\u0435\u043d\u0438\u044f \u043f\u043e \u043a\u0430\u0442\u0435\u0433\u043e\u0440\u0438\u044f\u043c \u2014 \u043a\u043e\u043f\u0438\u0440\u0443\u0439 \u0432 \u043f\u043e\u043b\u0435</div>' +
+        '<div class="qa-tool-hd" style="margin-bottom:8px">Злые значения по категориям</div>' +
         '<select id="td-cat" ' +
           'style="width:100%;padding:9px 12px;border-radius:8px;border:1px solid var(--border);background:var(--input-bg);color:var(--text);font-size:14px;box-sizing:border-box;margin-bottom:6px;">' +
           '<option value="attack">\u0421\u0442\u0440\u043e\u043a\u0438-\u0430\u0442\u0430\u043a\u0438</option>' +
@@ -3964,7 +4006,7 @@ function _subsRender(box, d) {
       '<button onclick="subsQuick()" aria-label="Разобрать">→</button>' +
     '</div>';
   if (!items.length) {
-    box.innerHTML = html + '<div class="empty">Подписок пока нет.<br>Напиши строкой выше или нажми «Добавить».</div>';
+    box.innerHTML = html + '<div class="empty">Подписок нет</div>';
     return;
   }
   var active = items.filter(function (s) { return s.status === 'active'; });
@@ -4044,7 +4086,7 @@ window.subsQuick = async function () {
     var d = await r.json();
     if (!d.ok) { toast(d.error || 'Не понял'); return; }
     inp.value = '';
-    subsOpenForm(d.item, 'Проверь и сохрани · ' + d.next_label);
+    subsOpenForm(d.item, 'Проверь · ' + d.next_label);
   } catch (e) { toast('Ошибка'); }
 };
 
@@ -4063,9 +4105,9 @@ window.subsSyncForm = function () {
   document.getElementById('subs-f-month-box').style.display = p === 'year' ? '' : 'none';
   document.getElementById('subs-f-n-box').style.display = p === 'days' ? '' : 'none';
   document.getElementById('subs-f-hint').textContent =
-    p === 'month' ? 'Пусто — через месяц от сегодня.' :
-    p === 'year' ? 'Пусто — через год от сегодня.' :
-    p === 'week' ? 'Первое списание — через неделю.' : 'Первое списание — через N дней.';
+    p === 'month' ? 'Пусто — через месяц' :
+    p === 'year' ? 'Пусто — через год' :
+    p === 'week' ? 'Первое — через неделю' : 'Первое — через N дней';
 };
 
 // SUBS v1.1: черновик новой подписки — введённое не теряется при закрытии/перезагрузке
@@ -4116,8 +4158,8 @@ window.subsOpenForm = function (pre, title) {
   document.getElementById('subs-f-next').value = pre.next_charge || '';
   var _nh = document.getElementById('subs-f-next-hint');
   if (_nh) _nh.textContent = pre.id
-    ? 'Продлил наперёд — поставь новую дату.'
-    : 'Если уже заплачено наперёд — укажи дату, до неё не побеспокою.';
+    ? 'Продлил — новая дата'
+    : 'Если уже оплачено наперёд';
   // при правке расписание и валюту не меняем — проще удалить и завести заново
   var editing = !!pre.id;
   document.getElementById('subs-f-sched').style.display = editing ? 'none' : '';
@@ -4127,7 +4169,7 @@ window.subsOpenForm = function (pre, title) {
       if (draft[id] != null) document.getElementById(id).value = draft[id];
     });
     document.getElementById('subs-form-title').textContent = draft.title || 'Новая подписка';
-    toast('Восстановил черновик');
+    toast('Черновик восстановлен');
   }
   subsSyncForm();
   if (!pre.id) _subsDraftSave();          // данные из быстрого ввода — сразу в черновик
@@ -4233,8 +4275,7 @@ function _shRenderOverview(box, d) {
       '<button onclick="shRespond(' + l.id + ',false)">Отказаться</button></div></div>';
   });
   if (!(d.lists || []).length && !(d.invites || []).length) {
-    box.innerHTML = html + '<div class="empty">Общих списков пока нет.<br>' +
-      'Создай список и позови людей — изменения увидят все участники.</div>';
+    box.innerHTML = html + '<div class="empty">Общих списков нет</div>';
     _shRestoreNew(_keep, _focus);
     return;
   }
@@ -4326,7 +4367,7 @@ function _shRenderList(box, d, people) {
       ? '<div class="row">' + people.map(function (p) {
           return '<button class="pri" onclick="shInvite(' + d.id + ',' + p.uid + ')">➕ ' + escHtml(p.name) + '</button>';
         }).join('') + '<button onclick="shPickerClose()">Готово</button></div>'
-      : '<div class="row"><span style="font-size:13px;color:var(--hint)">Все пользователи бота уже здесь.</span>' +
+      : '<div class="row"><span style="font-size:13px;color:var(--hint)">Все уже здесь</span>' +
         '<button onclick="shPickerClose()">Ок</button></div>') + '</div>';
   }
   html += '<div class="sh-add"><input id="sh-add-in" maxlength="600" placeholder="' +
@@ -4401,7 +4442,7 @@ window.shPicker = function () { _shPicker = true; _shLoadList(true); };
 window.shPickerClose = function () { _shPicker = false; _shLoadList(true); };
 window.shInvite = async function (id, uid) {
   if (await _shPost('/api/shared/' + id + '/invite', 'POST', { uid: uid })) {
-    toast('Приглашение уйдёт в бот в течение минуты');
+    toast('Позвал');
     _shLoadList(true);
   }
 };
@@ -4469,12 +4510,10 @@ function _wtRender(box, d) {
       '<div class="row"><input id="wt-cond" placeholder="ниже 5000 (необязательно)" ' +
         'onkeydown="if(event.key===\'Enter\')wtAdd()">' +
       '<select id="wt-int">' + opts + '</select></div>' +
-      '<div class="row"><span style="font-size:12px;color:var(--hint);align-self:center">' +
-        'Найду цену сам; если её нет — буду следить за текстом страницы.</span>' +
-      '<button id="wt-add" onclick="wtAdd()">👁 Следить</button></div>' +
+      '<div class="row" style="justify-content:flex-end"><button id="wt-add" onclick="wtAdd()">👁 Следить</button></div>' +
     '</div>';
   if (!items.length) {
-    box.innerHTML = html + '<div class="empty">Сторожей пока нет.<br>Вставь ссылку — сообщу в бот, когда изменится.</div>';
+    box.innerHTML = html + '<div class="empty">Сторожей нет</div>';
   } else {
     box.innerHTML = html + items.map(_wtCard).join('');
   }
@@ -4585,7 +4624,7 @@ window.wtCondSave = async function (id) {
   if (!el) return;
   var v = el.value.replace(/\u00a0/g, ' ').trim();
   if (await _wtReq('/api/watch/' + id, 'PATCH', { cond: v })) {
-    toast(v ? 'Условие: ' + v : 'Пишу при любом изменении цены');
+    toast(v ? 'Условие: ' + v : 'Условие снято');
     loadWatch();
   }
 };
@@ -4624,6 +4663,7 @@ function loadRecall() {
       '<div class="rc-chips">' + _RC_CHIPS.map(function (c, i) {
         return '<button onclick="rcChip(' + i + ')">' + escHtml(c) + '</button>';
       }).join('') + '</div>' +
+      '<button id="rc-clear" class="rc-clear" onclick="rcClear()" style="display:none">🧹 Очистить</button>' +
       '<div id="rc-feed"></div>';
   }
   _rcRenderFeed();
@@ -4666,11 +4706,9 @@ function _rcAnswerHtml(item, idx) {
 function _rcRenderFeed() {
   var feed = document.getElementById('rc-feed');
   if (!feed) return;
-  if (!_rcHistory.length) {
-    feed.innerHTML = '<div class="empty">Отвечаю только по твоим записям и показываю, откуда взял.<br>' +
-      'Чужие заметки и списки, где ты не участник, в поиск не попадают.</div>';
-    return;
-  }
+  var _clr = document.getElementById('rc-clear');
+  if (_clr) _clr.style.display = _rcHistory.length ? '' : 'none';
+  if (!_rcHistory.length) { feed.innerHTML = ''; return; }
   feed.innerHTML = _rcHistory.map(_rcAnswerHtml).join('');
 }
 
@@ -4693,6 +4731,8 @@ window.rcOpen = function (id) {
     if (kind === 'shop') { showTab('shop'); return; }
   } catch (e) { toast('Не удалось открыть'); }
 };
+
+window.rcClear = function () { _rcHistory = []; _rcRenderFeed(); };
 
 window.rcRef = function (idx, n) {
   var el = document.getElementById('rc-s-' + idx + '-' + n);
@@ -4729,6 +4769,221 @@ window.rcAsk = async function () {
   btn.disabled = false;
   _rcRenderFeed();
 };
+
+// ─────── UXPACK v1: своё меню по правому клику (Telegram Desktop своё не показывает) ───────
+(function () {
+  var lastPtr = 'mouse', menu = null;
+  document.addEventListener('pointerdown', function (e) { lastPtr = e.pointerType || 'mouse'; }, true);
+  function hide() { if (menu && menu.parentNode) menu.parentNode.removeChild(menu); menu = null; }
+  function copy(t) {
+    if (!t) return;
+    var ok = function () { if (typeof toast === 'function') toast('Скопировано'); };
+    var fb = function () {
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = t; ta.style.cssText = 'position:fixed;left:-9999px;top:0;';
+        document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); ok();
+      } catch (e) {}
+    };
+    try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(t).then(ok, fb); return; } } catch (e) {}
+    fb();
+  }
+  function isEditable(el) {
+    if (!el) return false;
+    if (el.tagName === 'TEXTAREA') return !el.readOnly && !el.disabled;
+    if (el.tagName === 'INPUT') return /^(text|search|url|email|tel|number|password|)$/i.test(el.type || '') && !el.readOnly && !el.disabled;
+    return !!el.isContentEditable;
+  }
+  function insertText(el, text, a, b) {
+    try { el.focus(); el.setRangeText(text, a, b, 'end'); }
+    catch (e) { el.value = el.value.slice(0, a) + text + el.value.slice(b); }
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  window._ctxOpen = function (x, y, items) {
+    hide();
+    menu = document.createElement('div');
+    menu.className = 'ctx-menu';
+    items.forEach(function (it) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.textContent = it[0];
+      b.addEventListener('click', function (ev) { ev.stopPropagation(); hide(); it[1](); });
+      menu.appendChild(b);
+    });
+    menu.addEventListener('mousedown', function (ev) { ev.preventDefault(); });   // фокус и выделение остаются
+    document.body.appendChild(menu);
+    var w = menu.offsetWidth, h = menu.offsetHeight;
+    menu.style.left = Math.max(4, Math.min(x, innerWidth - w - 4)) + 'px';
+    menu.style.top = Math.max(4, Math.min(y, innerHeight - h - 4)) + 'px';
+  };
+  document.addEventListener('contextmenu', function (e) {
+    if (e.defaultPrevented) return;                         // у элемента своё меню (сейф, кнопка +)
+    var pt = e.pointerType || lastPtr;
+    if (pt && pt !== 'mouse') return;                       // телефон: долгое нажатие — системное меню
+    var t = e.target;
+    var items = [];
+    if (isEditable(t) && t.selectionStart != null) {
+      var a = t.selectionStart, b = t.selectionEnd, sel = t.value.slice(a, b);
+      if (sel) {
+        items.push(['Вырезать', function () { copy(sel); insertText(t, '', a, b); }]);
+        items.push(['Копировать', function () { copy(sel); }]);
+      }
+      items.push(['Вставить', function () {
+        var fail = function () { if (typeof toast === 'function') toast('Вставка: Ctrl+V'); t.focus(); };
+        try {
+          if (!navigator.clipboard || !navigator.clipboard.readText) return fail();
+          navigator.clipboard.readText().then(function (txt) { insertText(t, txt, a, b); }, fail);
+        } catch (er) { fail(); }
+      }]);
+      if (t.value) items.push(['Выделить всё', function () { t.focus(); t.select(); }]);
+    } else if (!isEditable(t)) {
+      var gs = String(window.getSelection ? window.getSelection() : '');
+      if (gs.trim()) items.push(['Копировать', function () { copy(gs); }]);
+      var blk = t.closest && t.closest('.text, .shop-text, .rc-a, .rc-s, .wt-title, .subs-name, .wd-card, .tab-help-body, td, li, p, pre');
+      var bt = blk ? String(blk.innerText || '').trim() : '';
+      if (bt && bt !== gs.trim()) items.push(['Копировать текст', function () { copy(bt); }]);
+    }
+    if (!items.length) return;
+    e.preventDefault();
+    window._ctxOpen(e.clientX, e.clientY, items);
+  });
+  document.addEventListener('mousedown', function (e) { if (menu && !menu.contains(e.target)) hide(); }, true);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') hide(); });
+  window.addEventListener('blur', hide);
+  window.addEventListener('scroll', hide, true);
+})();
+
+// ─────── UXPACK v1: «📚 Словарь» (тот же Data/words.json, что /word в боте) ───────
+var _wdItems = [];
+var _wdOpen = null;
+var _wdQuiz = null;   // {word, shown}
+
+window.loadWords = loadWords;
+async function loadWords() {
+  var box = document.getElementById('words-list');
+  if (!box) return;
+  if (!document.getElementById('wd-in')) {
+    box.innerHTML =
+      '<div class="wd-add"><input id="wd-in" maxlength="60" placeholder="Слово" autocomplete="off" ' +
+        'oninput="_wdRender()" onkeydown="if(event.key===\'Enter\')wdAdd()">' +
+        '<button id="wd-btn" onclick="wdAdd()">＋</button></div>' +
+      '<div class="wd-bar"><span id="wd-cnt"></span><button onclick="wdQuiz()">🎯 Проверь себя</button></div>' +
+      '<div id="wd-quiz"></div><div id="wd-feed"><div class="loading">Загрузка...</div></div>';
+  }
+  try {
+    var r = await fetch('/api/words');
+    if (r.status === 403) { document.getElementById('wd-feed').innerHTML = '<div class="empty">Только для владельца</div>'; return; }
+    var d = await r.json();
+    _wdItems = d.items || [];
+  } catch (e) {
+    document.getElementById('wd-feed').innerHTML = '<div class="empty">Ошибка загрузки</div>';
+    return;
+  }
+  _wdRender();
+}
+
+function _wdCard(w) {
+  var syn = (w.synonyms || []).join(', ');
+  return '<div class="wd-card' + (_wdOpen === w.word ? ' open' : '') + '" data-w="' + escHtml(w.word) + '" onclick="wdToggle(this.dataset.w)">' +
+    '<div class="h"><div class="w">' + escHtml(w.word) + '</div><div class="dt">' + escHtml(String(w.added || '').slice(0, 10)) + '</div></div>' +
+    '<div class="def">' + escHtml(w.definition || '—') + '</div>' +
+    '<div class="wd-more">' +
+      (w.example ? '<div class="ex">💬 ' + escHtml(w.example) + '</div>' : '') +
+      (syn ? '<div>🔗 ' + escHtml(syn) + '</div>' : '') +
+      '<div class="wd-acts">' +
+        '<button data-w="' + escHtml(w.word) + '" onclick="event.stopPropagation();wdRefresh(this.dataset.w,this)">🔄 Заново</button>' +
+        '<button data-t="' + escHtml(w.word + ' — ' + (w.definition || '')) + '" onclick="event.stopPropagation();copyNoteText(this.dataset.t)">⎘</button>' +
+        '<button data-w="' + escHtml(w.word) + '" onclick="event.stopPropagation();wdDel(this.dataset.w)">🗑</button>' +
+      '</div>' +
+    '</div></div>';
+}
+
+function _wdRender() {
+  var feed = document.getElementById('wd-feed');
+  if (!feed) return;
+  var q = ((document.getElementById('wd-in') || {}).value || '').trim().toLowerCase();
+  var list = q ? _wdItems.filter(function (w) {
+    return String(w.word).toLowerCase().indexOf(q) >= 0 || String(w.definition || '').toLowerCase().indexOf(q) >= 0;
+  }) : _wdItems;
+  var cnt = document.getElementById('wd-cnt');
+  if (cnt) cnt.textContent = q ? ('найдено: ' + list.length + ' из ' + _wdItems.length) : ('слов: ' + _wdItems.length);
+  feed.innerHTML = list.length ? list.map(_wdCard).join('')
+    : '<div class="empty">' + (q ? 'Нет — Enter добавит' : 'Словарь пуст') + '</div>';
+  _wdQuizPaint();
+}
+
+window.wdToggle = function (w) {
+  _wdOpen = _wdOpen === w ? null : w;
+  document.querySelectorAll('#wd-feed .wd-card').forEach(function (el) {
+    el.classList.toggle('open', el.dataset.w === _wdOpen);
+  });
+};
+
+window.wdAdd = async function () {
+  var inp = document.getElementById('wd-in');
+  var w = (inp && inp.value || '').trim();
+  if (!w) { if (inp) inp.focus(); return; }
+  var btn = document.getElementById('wd-btn');
+  btn.disabled = true; btn.textContent = '⏳';
+  try {
+    var r = await fetch('/api/words', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify({ word: w }) });
+    var d = r.status === 403 ? { ok: false, error: 'Только для владельца' } : await r.json();
+    if (!d.ok) { toast(d.error || 'Не вышло'); return; }
+    inp.value = '';
+    _wdOpen = d.item.word;
+    toast(d.exists ? 'Уже есть' : 'Добавлено');
+    await loadWords();
+    var el = document.querySelector('#wd-feed .wd-card.open');
+    if (el) try { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+  } catch (e) { toast('Нет связи'); }
+  finally { btn.disabled = false; btn.textContent = '＋'; }
+};
+
+window.wdRefresh = async function (w, btn) {
+  if (btn) { btn.disabled = true; btn.textContent = '⏳'; }
+  try {
+    var r = await fetch('/api/words/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                                body: JSON.stringify({ word: w }) });
+    var d = await r.json();
+    toast(d.ok ? 'Обновлено' : (d.error || 'Не вышло'));
+    _wdOpen = w;
+    loadWords();
+  } catch (e) { toast('Нет связи'); if (btn) { btn.disabled = false; btn.textContent = '🔄 Заново'; } }
+};
+
+window.wdDel = async function (w) {
+  if (!confirm('Удалить «' + w + '»?')) return;
+  try {
+    var r = await fetch('/api/words/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                               body: JSON.stringify({ word: w }) });
+    var d = await r.json();
+    if (!d.ok) { toast(d.error || 'Не вышло'); return; }
+    _wdOpen = null;
+    toast('Удалено');
+    loadWords();
+  } catch (e) { toast('Нет связи'); }
+};
+
+window.wdQuiz = function () {
+  if (!_wdItems.length) { toast('Словарь пуст'); return; }
+  var pool = _wdItems.length > 1 && _wdQuiz ? _wdItems.filter(function (x) { return x.word !== _wdQuiz.word; }) : _wdItems;
+  _wdQuiz = { word: pool[Math.floor(Math.random() * pool.length)].word, shown: false };
+  _wdQuizPaint();
+};
+window.wdQuizShow = function () { if (_wdQuiz) { _wdQuiz.shown = true; _wdQuizPaint(); } };
+window.wdQuizClose = function () { _wdQuiz = null; _wdQuizPaint(); };
+function _wdQuizPaint() {
+  var box = document.getElementById('wd-quiz');
+  if (!box) return;
+  var w = _wdQuiz && _wdItems.find(function (x) { return x.word === _wdQuiz.word; });
+  if (!w) { box.innerHTML = ''; return; }
+  box.innerHTML = '<div class="wd-quiz"><div class="w">' + escHtml(w.word) + '</div>' +
+    (_wdQuiz.shown
+      ? '<div class="d">' + escHtml(w.definition || '—') + (w.example ? '<br><span style="color:var(--hint)">💬 ' + escHtml(w.example) + '</span>' : '') + '</div>'
+      : '<div class="d" style="text-align:center;color:var(--hint)">Вспомни значение</div>') +
+    '<div class="row">' + (_wdQuiz.shown ? '' : '<button class="pri" onclick="wdQuizShow()">Показать</button>') +
+      '<button onclick="wdQuiz()">Дальше</button><button onclick="wdQuizClose()">✕</button></div></div>';
+}
 
 window.saveTodosAutoclean = async function () {
   var on = document.getElementById('todos-autoclean-on');
@@ -5080,7 +5335,7 @@ function renderVaultLock(errMsg) {
     ? '<div class="vault-hint">Подсказка: ' + escHtml(_vaultMeta.hint) + '</div>' : '';
   el.innerHTML = '<div class="vault-lock">'
     + '<div style="font-size:40px;margin-bottom:6px;">\uD83D\uDD12</div>'
-    + '<div style="opacity:.7;font-size:14px;">Введите мастер-пароль</div>'
+    + '<div style="opacity:.7;font-size:14px;">Мастер-пароль</div>'
     + '<input id="vault-pw" type="password" placeholder="Мастер-пароль" '
     + 'onkeydown="if(event.key===\'Enter\')vaultUnlock()">'
     + '<button class="btn-primary" style="width:100%;max-width:320px;padding:11px;'
@@ -6359,7 +6614,7 @@ function _renderSystem(d) {
   html += '<div class="sys-sec"><div class="sys-hd">\ud83d\udcca \u041c\u0435\u0442\u0440\u0438\u043a\u0438 (24\u0447)</div>'
     + '<div id="metrics-chart"><div class="loading" style="padding:8px">\u0417\u0430\u0433\u0440\u0443\u0437\u043a\u0430\u2026</div></div></div>';
   html += '<div class="sys-sec"><div class="sys-hd">📖 Справка по вкладкам</div>'
-    + '<details class="tab-help"><summary>☀️ Сегодня</summary><div class="tab-help-body">Стартовый экран. Сводка на день: ближайшие напоминания, задачи, дни рождения. Курсы валют и погода. Секундомер и таймер, калькулятор времени, настройка тихого часа (напоминания без звука).</div></details><details class="tab-help"><summary>🔔 Напоминания</summary><div class="tab-help-body">Создание с выбором даты через календарь и времени. Можно задать второе время срабатывания (кнопка «➕ Добавить ещё время»). Повторы, шаблоны, вложения (фото/файлы), голосовой ввод. Тап по тексту или ✏️ — правка, ⧉ — дубликат, кнопки сдвига времени (±час / ±10 мин / ±день).</div></details><details class="tab-help"><summary>📝 Заметки</summary><div class="tab-help-body">Теги, вложения, форматирование Markdown (кнопки Ж / К / код над полем). Тап по тексту или ✏️ — правка, ⧉ — дубликат, голосовой ввод. Фильтр и поиск по тегам.</div></details><details class="tab-help"><summary>✅ Задачи</summary><div class="tab-help-body">Списки задач с переключением между ними, отметки выполнения, вложения, голосовой ввод. Тап по тексту — правка.</div></details><details class="tab-help"><summary>🗺️ Карта</summary><div class="tab-help-body">Поиск адресов, построение маршрута и пошаговая навигация прямо в приложении (кнопка «▶ Вести»), избранные точки («Мои места»), геолокация, разворот маршрута (⇔).</div></details><details class="tab-help"><summary>🛒 Купить</summary><div class="tab-help-body">Список покупок с отметками «куплено».</div></details><details class="tab-help"><summary>🏋️ Тренировка</summary><div class="tab-help-body">Чек-листы с подпунктами (подходы / повторы), отметки выполнения, копирование листов, сброс всех отметок. Таймер отдыха между подходами, радио.</div></details><details class="tab-help"><summary>📅 Календарь</summary><div class="tab-help-body">Напоминания и дни рождения, разложенные по датам месяца.</div></details><details class="tab-help"><summary>🎂 Дни рождения</summary><div class="tab-help-body">Список дней рождения с автоматическими напоминаниями.</div></details><details class="tab-help"><summary>🔍 Поиск</summary><div class="tab-help-body">Единый поиск по заметкам, задачам, чек-листам и напоминаниям.</div></details><details class="tab-help"><summary>📖 Команды</summary><div class="tab-help-body">Справка по всем командам бота.</div></details><details class="tab-help"><summary>🧪 Тестирование</summary><div class="tab-help-body">QA-конспекты по темам тестирования (генерирует AI), режим «📖 Подробнее» для развёрнутой статьи и «💼 Вопросы с собеседований» по выбранной теме.</div></details><details class="tab-help"><summary>🖥️ Система</summary><div class="tab-help-body">Статус сервисов, ресурсы (CPU / RAM / диск / нагрузка), метрики за 24 ч, управление пользователями, очистка офлайн-кэша и эта справка.</div></details><details class="tab-help"><summary>🔐 Пароли</summary><div class="tab-help-body">Зашифрованный сейф. Мастер-пароль не уходит на сервер — расшифровка происходит на устройстве.</div></details><details class="tab-help"><summary>💬 GPT</summary><div class="tab-help-body">Чат с AI-ассистентом, история диалога сохраняется.</div></details><details class="tab-help"><summary>🎮 Игра</summary><div class="tab-help-body">NP Runner — 3D-раннер.</div></details>' + '</div>';
+    + '<details class="tab-help"><summary>☀️ Сегодня</summary><div class="tab-help-body">Что на сегодня: напоминания, задачи, ДР. Курсы, погода. Секундомер и таймер (у Сегодня и Тренировки своё время), калькулятор времени, тихий час.</div></details><details class="tab-help"><summary>🔔 Напоминания</summary><div class="tab-help-body">Дата, время, повторы, второе время. Шаблоны ⭐, вложения, голос. ✏️ правка, ⧉ дубль, ⎘ копировать, +1ч / +3ч / Завтра.</div></details><details class="tab-help"><summary>📝 Заметки</summary><div class="tab-help-body">Теги, вложения, Markdown (Ж / К / код), чекбоксы «- [ ]». ✏️ правка, ⧉ дубль, голос. Длинные сворачиваются — «Свернуть» и сверху, и снизу.</div></details><details class="tab-help"><summary>✅ Задачи</summary><div class="tab-help-body">Несколько списков, вложения, голос. Тап — правка, ⎘ копировать. Автоочистка выполненных.</div></details><details class="tab-help"><summary>🗺️ Карта</summary><div class="tab-help-body">Адреса, маршрут, ▶ Вести — пошагово. Мои места, ⇔ разворот.</div></details><details class="tab-help"><summary>🛒 Купить</summary><div class="tab-help-body">Покупки: тап — куплено, 🧹 убрать купленное.</div></details><details class="tab-help"><summary>💳 Подписки</summary><div class="tab-help-body">Регулярные платежи. Сверху — ближайшее списание и сколько уйдёт за 30 дней. Строка понимает «яндекс плюс 399 каждый месяц 15-го». «Оплачено до» — если заплачено наперёд. Бот напоминает за N дней.</div></details><details class="tab-help"><summary>👥 Общие</summary><div class="tab-help-body">Списки вместе с другими из бота: позвать, отметить, видно кто что добавил. Изменения — сводкой в бот после 2 мин тишины.</div></details><details class="tab-help"><summary>👁 Слежение</summary><div class="tab-help-body">Цена или текст страницы. Условие «ниже 5000», как часто проверять. Изменилось — пишет в бот. 🔁 — проверить сейчас.</div></details><details class="tab-help"><summary>🧠 Спроси</summary><div class="tab-help-body">Вопрос по своим записям — ответ со ссылками [1]; тап по источнику открывает запись. Ищет на сервере, Groq только формулирует. 🧹 — очистить.</div></details><details class="tab-help"><summary>📚 Словарь</summary><div class="tab-help-body">Слова с объяснением от ИИ: значение, пример, синонимы. 🎯 Проверь себя. Тот же словарь, что /word в боте.</div></details><details class="tab-help"><summary>🏋️ Тренировка</summary><div class="tab-help-body">Чек-листы подходов, отметки, сброс. Таймер отдыха (своё время), радио.</div></details><details class="tab-help"><summary>📋 Чек-лист</summary><div class="tab-help-body">Обычные чек-листы с подпунктами.</div></details><details class="tab-help"><summary>📅 Календарь</summary><div class="tab-help-body">Напоминания и ДР по дням месяца.</div></details><details class="tab-help"><summary>🎂 Дни рождения</summary><div class="tab-help-body">Список, возраст, поздравление от ИИ, напоминания.</div></details><details class="tab-help"><summary>🔍 Поиск</summary><div class="tab-help-body">По заметкам, задачам, чек-листам, напоминаниям. «Перейти» — к записи.</div></details><details class="tab-help"><summary>📖 Команды</summary><div class="tab-help-body">Все команды бота по разделам, поиск, тап — скопировать.</div></details><details class="tab-help"><summary>🧪 Тестирование</summary><div class="tab-help-body">Конспекты QA от ИИ (📖 подробнее, 💼 вопросы с собесов). Инструменты: Pairwise, BVA, классы эквивалентности, злые значения, таблица решений.</div></details><details class="tab-help"><summary>🖥️ Система</summary><div class="tab-help-body">Сервисы, ресурсы, метрики за 24 ч. AI-Ops: автопочинка, аудит, журнал (🧹 очистить). Пользователи, кэш, эта справка.</div></details><details class="tab-help"><summary>🔐 Пароли</summary><div class="tab-help-body">Сейф. Мастер-пароль не уходит с устройства.</div></details><details class="tab-help"><summary>💬 GPT</summary><div class="tab-help-body">Чат с ИИ, история сохраняется.</div></details><details class="tab-help"><summary>📁 Хранилище</summary><div class="tab-help-body">Файлы на сервере: папки, загрузка, превью.</div></details><details class="tab-help"><summary>🎮 Игра</summary><div class="tab-help-body">NP Runner.</div></details><details class="tab-help"><summary>🖱 На ПК</summary><div class="tab-help-body">Правый клик — копировать / вставить / выделить всё.</div></details>' + '</div>';
   html += '<div class="sys-ts">Обновлено: ' + escHtml(d.ts || '') +
     ' · <a href="#" onclick="event.preventDefault();loadSystem()">Обновить</a></div>';
   return html;
@@ -6385,37 +6640,47 @@ async function _aiopsLoad() {
     var d = await r.json();
     var st = d.paused ? '⏸ на паузе' : (d.timer === 'active' ? '🟢 работает' : '🔴 таймер: ' + escHtml(d.timer || '?'));
     var h = '<div class="sys-row"><span class="sys-name">Статус</span><span>' + st + '</span></div>';
-    h += '<div style="font-size:12px;opacity:.7;margin:2px 0 6px;">' + (d.paused
-      ? 'Автопроверки остановлены: AI-Ops ничего не проверяет и не перезапускает, пока не возобновишь.'
-      : 'Раз в 3 мин проверяет сервисы, VPN, Telegram и Groq; при сбое сам перезапускает и присылает разбор в топик.') + '</div>';
     if (d.last) h += '<div style="font-size:12px;opacity:.7;margin:2px 0 6px;">Последняя проверка: ' + escHtml(_aiopsHuman(d.last)) + '</div>';
     if (d.pending && d.pending.length) h += '<div style="font-size:12px;margin:4px 0;">⏳ Ждёт подтверждения: ' + escHtml(d.pending.join(', ')) + '</div>';
     h += '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 8px;">'
       + '<button class="sys-btn" onclick="aiopsPause(' + (d.paused ? 'false' : 'true') + ')">' + (d.paused ? '▶ Возобновить автопочинку' : '⏸ Пауза автопочинки') + '</button>'
       + '<button class="sys-btn" onclick="aiopsAudit()">🔍 ИИ-аудит</button>'
-      + '<button class="sys-btn" onclick="_aiopsLoad()">↻ Обновить</button></div>';
+      + '<button class="sys-btn" onclick="_aiopsLoad()">↻ Обновить</button>'
+      + ((d.reports || []).length ? '<button class="sys-btn" onclick="aiopsClear()">🧹 Очистить</button>' : '')
+      + '</div>';
     var reps = d.reports || [];
-    if (!reps.length) h += '<div style="font-size:12px;opacity:.7;">Инцидентов пока не было</div>';
+    if (!reps.length) h += '<div style="font-size:12px;opacity:.7;">Журнал пуст</div>';
     h += reps.map(function (x) {
       var dt = new Date((x.ts || 0) * 1000).toLocaleString('ru-RU', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'});
       var found = (x.found || []).join('; ');
-      var icon, title;
+      var icon, title, left = (x.now || []).length, res = '';
+      // итог виден без раскрытия записи
       if (x.sig === 'recovered') { icon = '✅'; title = 'всё восстановлено'; }
-      else if (x.manual) { icon = '🔍'; title = 'ручной аудит'; }
-      else if (x.now && x.now.length) { icon = '⚠️'; title = found || x.sig; }
-      else { icon = '🛠'; title = found || x.sig; }
+      else if (x.manual) { icon = left ? '⚠️' : '🔍'; title = 'аудит'; res = left ? ' · проблем: ' + left : ' · ✓ всё ок'; }
+      else if (left) { icon = '⚠️'; title = found || x.sig; res = ' · ✗ не решено'; }
+      else { icon = '🛠'; title = found || x.sig; res = ' · ✓ починено'; }
       var body = '';
       if (found) body += '<b>Обнаружено:</b> ' + escHtml(found) + '<br>';
       body += '<b>Действия:</b> ' + escHtml((x.actions && x.actions.length) ? x.actions.join('; ') : 'нет') + '<br>';
       body += '<b>Итог:</b> ' + ((x.now && x.now.length) ? '⚠️ ' + escHtml(x.now.join('; ')) : '✅ норма');
-      if (x.report) body += '<div style="white-space:pre-wrap;margin-top:6px;">' + escHtml(x.report) + '</div>';
-      return '<details class="tab-help"><summary>' + icon + ' ' + escHtml(dt) + ' — ' + escHtml(String(title).slice(0, 80)) + '</summary><div class="tab-help-body">' + body + '</div></details>';
+      if (x.report) body += '<div style="white-space:pre-wrap;margin-top:6px;">' + escHtml(String(x.report).replace(/👤 Нужно от Никиты:/g, '✋ Вручную:')) + '</div>';
+      return '<details class="tab-help"><summary>' + icon + ' ' + escHtml(dt) + ' — ' + escHtml(String(title).slice(0, 70)) + '<b>' + escHtml(res) + '</b></summary><div class="tab-help-body">' + body + '</div></details>';
     }).join('');
     box.innerHTML = h;
   } catch (e) {
     box.innerHTML = '<div style="font-size:12px;">❌ Не удалось загрузить статус AI-Ops</div>';
   }
 }
+async function aiopsClear() {
+  if (!confirm('Очистить журнал AI-Ops?')) return;
+  try {
+    var r = await fetch('/api/aiops/clear', { method: 'POST' });
+    var d = r.status === 403 ? { ok: false, error: 'Только для владельца' } : await r.json();
+    if (typeof toast === 'function') toast(d.ok ? 'Журнал очищен' : (d.error || 'Не удалось'));
+  } catch (e) { if (typeof toast === 'function') toast('Ошибка'); }
+  _aiopsLoad();
+}
+window.aiopsClear = aiopsClear;
 async function aiopsPause(on) {
   try {
     var r = await fetch('/api/aiops/pause', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({paused: !!on})});
@@ -6592,9 +6857,34 @@ var _tmMode = (function () {
   try { var v = localStorage.getItem('tm_mode_v1'); return (v === 'timer' || v === 'watch') ? v : 'watch'; }
   catch (e) { return 'watch'; }
 })();
-var _tmMin = (function () { try { var v = parseInt(localStorage.getItem('tm_last_min'), 10); return isNaN(v) ? 25 : v; } catch (e) { return 25; } })();
-var _tmSec = (function () { try { var v = parseInt(localStorage.getItem('tm_last_sec'), 10); return isNaN(v) ? 0 : v; } catch (e) { return 0; } })();
-function _tmSaveLast() { try { localStorage.setItem('tm_last_min', _tmMin); localStorage.setItem('tm_last_sec', _tmSec); } catch (e) {} }
+// TMSPLIT v1: у «Сегодня» и «Тренировки» своё последнее время таймера
+var _TM_DEF = { today: [25, 0], checks: [1, 30] };
+function _tmKey() { var h = _tmHost(); return (h && h.id === 'checks-list') ? 'checks' : 'today'; }
+function _tmReadLast(k) {
+  var d = _TM_DEF[k] || _TM_DEF.today, m = NaN, sc = NaN;
+  try {
+    m = parseInt(localStorage.getItem('tm_last_min_' + k), 10);
+    sc = parseInt(localStorage.getItem('tm_last_sec_' + k), 10);
+    if (isNaN(m) && k === 'today') {           // старое общее значение достаётся «Сегодня»
+      m = parseInt(localStorage.getItem('tm_last_min'), 10);
+      sc = parseInt(localStorage.getItem('tm_last_sec'), 10);
+    }
+  } catch (e) {}
+  return [isNaN(m) ? d[0] : m, isNaN(sc) ? d[1] : sc];
+}
+var _tmLastKey = 'today';
+var _tmMin = _tmReadLast('today')[0];
+var _tmSec = _tmReadLast('today')[1];
+function _tmUseHost() {
+  var k = _tmKey();
+  if (k === _tmLastKey) return;
+  _tmLastKey = k;
+  var v = _tmReadLast(k);
+  _tmMin = v[0]; _tmSec = v[1];
+}
+function _tmSaveLast() {
+  try { localStorage.setItem('tm_last_min_' + _tmLastKey, _tmMin); localStorage.setItem('tm_last_sec_' + _tmLastKey, _tmSec); } catch (e) {}
+}
 var _tmTimer = null;   // {label, end, remId}
 var _tmDone = false;
 window.tmSetMode = function (m) {
@@ -6714,6 +7004,7 @@ function _tmBeep() {
 function _tmPaint() {
   var box = document.getElementById('tm-box');
   if (!box || !_tmState) return;
+  _tmUseHost();
   var d = _tmState, h = '', act = d.active;
   if (_tmTimer) {
     var left = Math.max(0, _tmTimer.end - _tmNow());
@@ -7133,7 +7424,7 @@ window.mapSave = async function (i) {
   }
   if (!name) {
     document.getElementById('map-info').textContent =
-      'Впишите название в поле поиска и нажмите \u2b50';
+      'Впиши название в поиск и нажми \u2b50';
     return;
   }
   if (_in) _in.value = '';
@@ -7601,10 +7892,23 @@ function _todayText(s) {
   });
 }
 window.todayMore = function (btn) {
-  var el = btn.previousElementSibling;
+  var top = btn.classList.contains('today-top');
+  var el = top ? btn.nextElementSibling : btn.previousElementSibling;
   if (!el) return;
+  var bottom = top ? el.nextElementSibling : btn;
+  var prev = el.previousElementSibling;
+  var hasTop = !!(prev && prev.classList && prev.classList.contains('today-top'));
   var clamped = el.classList.toggle('clamp');
-  btn.textContent = clamped ? 'ещё' : 'свернуть';
+  if (bottom) { bottom.textContent = 'ещё'; bottom.style.display = clamped ? '' : 'none'; }
+  if (!clamped && !hasTop) {
+    var b = document.createElement('button');
+    b.className = 'today-more today-top';
+    b.textContent = 'свернуть';
+    b.setAttribute('onclick', 'event.stopPropagation();todayMore(this)');
+    el.parentNode.insertBefore(b, el);
+  } else if (clamped && hasTop) {
+    prev.parentNode.removeChild(prev);
+  }
 };
 window.todayDoneRem = async function (id) {
   try { await fetch('/api/reminders/' + id + '/done', { method: 'POST' }); }
@@ -7900,7 +8204,7 @@ function showTab(tab, focusId) {
   document.querySelectorAll('.tab').forEach(t => {
     t.classList.toggle('active', t.dataset.tab === tab);
   });
-  ['today', 'reminders', 'notes', 'todos', 'checks', 'checks2', 'calendar', 'search', 'birthdays', 'help', 'qa', 'system', 'shop', 'subs', 'shared', 'watch', 'recall', 'vault', 'gpt', 'storage', 'map'].forEach(t => {
+  ['today', 'reminders', 'notes', 'todos', 'checks', 'checks2', 'calendar', 'search', 'birthdays', 'help', 'qa', 'system', 'shop', 'subs', 'shared', 'watch', 'recall', 'words', 'vault', 'gpt', 'storage', 'map'].forEach(t => {
     document.getElementById(t + '-list').style.display =
       tab === t ? '' : 'none';
   });
@@ -7949,6 +8253,7 @@ function showTab(tab, focusId) {
 
   else if (tab === 'system') loadSystem();
   else if (tab === 'recall') loadRecall();
+  else if (tab === 'words') loadWords();
   else if (tab === 'watch') loadWatch();
   else if (tab === 'shared') loadShared();
   else if (tab === 'subs') loadSubs();
@@ -8555,7 +8860,7 @@ window.gptToNote = async function (idx) {
 };
 
 // === Свайп между вкладками (влево=следующая, вправо=предыдущая) ===
-const _SWIPE_TABS = ['today', 'reminders', 'notes', 'todos', 'checks', 'checks2', 'calendar', 'birthdays', 'search', 'help', 'qa', 'system', 'pos', 'shop', 'subs', 'shared', 'watch', 'recall', 'map'];
+const _SWIPE_TABS = ['today', 'reminders', 'notes', 'todos', 'checks', 'checks2', 'calendar', 'birthdays', 'search', 'help', 'qa', 'system', 'pos', 'shop', 'subs', 'shared', 'watch', 'recall', 'words', 'map'];
 let _swipeX = 0, _swipeY = 0, _swipeT = 0;
 
 function _pullRefresh() {
@@ -8745,7 +9050,7 @@ function loadSearch() {
 async function doSearch() {
   const q = (document.getElementById('search-input').value || '').trim();
   const box = document.getElementById('search-results');
-  if (q.length < 2) { box.innerHTML = '<div class="empty">Введите минимум 2 символа</div>'; return; }
+  if (q.length < 2) { box.innerHTML = '<div class="empty">Минимум 2 символа</div>'; return; }
   box.innerHTML = '<div class="loading">Поиск...</div>';
   try {
     const r = await fetch('/api/search?q=' + encodeURIComponent(q));
@@ -9018,6 +9323,7 @@ async function loadReminders() {
           }).replace(/'/g, "&#39;")})'>${_icon('edit')}</button>
           <button class="icon-btn" title="Пометить как шаблон" onclick="toggleRemTemplate(${r.id})" style="${_isTpl ? 'filter:none;opacity:1;text-shadow:0 0 6px rgba(255,200,0,.5);' : 'filter:grayscale(1);opacity:.5;'}">\u2b50</button>
           <button class="icon-btn" title="Дублировать" onclick='dupReminder(${JSON.stringify(r.text).replace(/'/g, "&#39;")})'>⧉</button>
+          <button class="icon-btn" title="Копировать" onclick="copyNoteText(this.dataset.t)" data-t="${escHtml(r.text)}">⎘</button>
           <button class="icon-btn" title="Перенести" onclick="convertRecord('reminder',${r.id})">${_icon('convert')}</button>
           <button class="icon-btn del" title="Удалить" onclick="delRem(${r.id})">${_icon('trash')}</button>
         </div>
@@ -10198,16 +10504,30 @@ function _collapsibleText(innerHtml, rawLen, clickAttr) {
 }
 // Toggle: меняем max-height напрямую — CSS-класс в Telegram WebView
 // срабатывает не всегда (тот же урок, что с -webkit-line-clamp).
+// UXPACK v1: у раскрытой записи «Свернуть» ещё и сверху — не листать до конца
 function _toggleClamp(btn) {
-  var t = btn.previousElementSibling;
+  var top = btn.classList.contains('txt-top');
+  var t = top ? btn.nextElementSibling : btn.previousElementSibling;
   if (!t) return;
+  var bottom = top ? t.nextElementSibling : btn;
+  var prev = t.previousElementSibling;
+  var hasTop = !!(prev && prev.classList && prev.classList.contains('txt-top'));
   var open = t.classList.toggle('clamped') === false;
   if (open) {
     t.style.maxHeight = 'none'; t.style.overflow = 'visible';
-    btn.textContent = '\u25b4 \u0421\u0432\u0435\u0440\u043d\u0443\u0442\u044c';
+    if (bottom) bottom.style.display = 'none';      // «Свернуть» — только сверху
+    if (!hasTop) {
+      var b = document.createElement('span');
+      b.className = 'txt-more txt-top';
+      b.textContent = '▴ Свернуть';
+      b.setAttribute('onclick', '_toggleClamp(this)');
+      t.parentNode.insertBefore(b, t);
+    }
   } else {
     t.style.maxHeight = ''; t.style.overflow = '';
-    btn.textContent = '\u25be \u041f\u043e\u043a\u0430\u0437\u0430\u0442\u044c \u043f\u043e\u043b\u043d\u043e\u0441\u0442\u044c\u044e';
+    if (bottom) { bottom.textContent = '▾ Показать полностью'; bottom.style.display = ''; }
+    if (hasTop) prev.parentNode.removeChild(prev);
+    try { if (t.getBoundingClientRect().top < 0) t.scrollIntoView({ block: 'start' }); } catch (e) {}
   }
 }
 // Чекбоксы-подзадачи: строки '- [ ] текст' / '- [x] текст' → кликабельный чекбокс.
@@ -11397,7 +11717,7 @@ function escCal(s) {
 
   window.qcSave = async function() {
     const text = document.getElementById('qc-text').value.trim();
-    if (!text) { if (typeof toast === 'function') toast('Введите текст'); return; }
+    if (!text) { if (typeof toast === 'function') toast('Нет текста'); return; }
     let url, body;
     if (window._qcMode === 'note') {
       const tagsStr = document.getElementById('qc-tags').value.trim();
@@ -11420,7 +11740,7 @@ function escCal(s) {
       if (list === '__custom') {
         list = document.getElementById('qc-list-custom').value.trim();
         if (!list) {
-          if (typeof toast === 'function') toast('Введите имя списка');
+          if (typeof toast === 'function') toast('Нужно имя списка');
           document.getElementById('qc-list-custom').focus();
           return;
         }
@@ -11564,7 +11884,7 @@ function doConvert(fromType, id, toType) {
 
 function _confirmDatetime(fromType, id) {
   const val = document.getElementById('conv-dt').value;  // "YYYY-MM-DDTHH:MM"
-  if (!val) { alert('Укажите дату и время'); return; }
+  if (!val) { alert('Нужны дата и время'); return; }
   _postConvert(fromType, id, 'reminder', val);
 }
 
@@ -11666,7 +11986,7 @@ function onRecurringKindChange(prefix) {
 function readRecurring(prefix) {
   const kind = document.getElementById(prefix+'-kind').value;
   const hhmm = document.getElementById(prefix+'-time').value;
-  if (!/^([01]?\d|2[0-3]):[0-5]\d$/.test(hhmm)) { alert('Укажите время'); return null; }
+  if (!/^([01]?\d|2[0-3]):[0-5]\d$/.test(hhmm)) { alert('Нужно время'); return null; }
   const out = {kind, hhmm};
   if (kind === 'daily') {
     out.kind = 'multi_weekly';
@@ -11674,17 +11994,17 @@ function readRecurring(prefix) {
   } else if (kind === 'yearly') {
     const d = parseInt(document.getElementById(prefix+'-y-day').value,10);
     const m = parseInt(document.getElementById(prefix+'-y-month').value,10);
-    if (!(d>=1&&d<=31)) { alert('Укажите день (1–31)'); return null; }
+    if (!(d>=1&&d<=31)) { alert('Нужен день (1–31)'); return null; }
     out.day = d; out.month = m;
   } else if (kind === 'monthly') {
     const d = parseInt(document.getElementById(prefix+'-m-day').value,10);
-    if (!(d>=1&&d<=31)) { alert('Укажите число месяца (1–31)'); return null; }
+    if (!(d>=1&&d<=31)) { alert('Нужно число месяца (1–31)'); return null; }
     out.day = d;
   } else if (kind === 'weekly') {
     out.weekday = parseInt(document.getElementById(prefix+'-w-day').value,10);
   } else if (kind === 'multi_weekly') {
     const wd = Array.from(document.querySelectorAll('.'+prefix+'-mwd:checked')).map(c=>parseInt(c.value,10));
-    if (!wd.length) { alert('Выберите хотя бы один день'); return null; }
+    if (!wd.length) { alert('Хотя бы один день'); return null; }
     out.weekdays = wd.sort((a,b)=>a-b);
   }
   return out;
@@ -11710,7 +12030,7 @@ function closeRecurringModal() {
 }
 async function saveRecurring() {
   const text = (document.getElementById('rec-text').value || '').trim();
-  if (!text) { alert('Введите текст'); return; }
+  if (!text) { alert('Нет текста'); return; }
   const rec = readRecurring('rec');
   if (!rec) return;
   try {
@@ -11763,7 +12083,7 @@ function _confirmConvert(fromType, id) {
   const mode = document.querySelector('input[name="conv-mode"]:checked').value;
   if (mode === 'once') {
     const val = document.getElementById('conv-dt').value;
-    if (!val) { alert('Укажите дату и время'); return; }
+    if (!val) { alert('Нужны дата и время'); return; }
     _postConvert(fromType, id, 'reminder', val);
   } else {
     const rec = readRecurring('convrec');

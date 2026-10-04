@@ -3203,7 +3203,7 @@ async def api_watch_create(body: dict, request: Request = None):
     w = await asyncio.to_thread(W.get, uid, wid)
     w["history"] = []
     return {"ok": True, "id": wid, "item": _watch_pub(W, w),
-            "note": "" if snap["mode"] == "price" else "Цену не нашёл — слежу за изменениями текста."}
+            "note": "" if snap["mode"] == "price" else "Цены нет — слежу за текстом."}
 
 
 @app.post("/api/watch/{wid}/check")
@@ -3279,6 +3279,158 @@ async def api_recall(body: dict, request: Request = None):
         return {"ok": False, "error": f"бот ответил {r.status_code}"}
     except Exception as e:
         return {"ok": False, "error": "бот недоступен: " + type(e).__name__}
+
+
+
+# ── AI-Ops: очистка журнала (UXPACK v1) ──────────────────────────────────────
+@app.post("/api/aiops/clear")
+async def api_aiops_clear(request: Request = None):
+    """Журнал в «Системе» — с нуля. Старый файл сохраняется как reports.cleared.jsonl."""
+    if getattr(getattr(request, "state", None), "uid", None) != _ADMIN_USER_ID:
+        raise HTTPException(status_code=403, detail="Только для владельца")
+    try:
+        _f = _AIOPS_DIR / "reports.jsonl"
+        if _f.exists():
+            _f.replace(_AIOPS_DIR / "reports.cleared.jsonl")
+        return {"ok": True}
+    except Exception as _e:
+        return {"ok": False, "error": str(_e)[:200]}
+
+
+# ── WORDS v1: «📚 Словарь» в MiniApp (тот же words.json, что /word в боте) ─────
+# words.json — общий плоский список без владельца, поэтому вкладка только для owner.
+_WORDS_PATH = "/root/telegram_bot/Data/words.json"
+
+
+def _words_owner(request):
+    if getattr(getattr(request, "state", None), "uid", None) != _ADMIN_USER_ID:
+        raise HTTPException(status_code=403, detail="Словарь только для владельца")
+
+
+def _words_load() -> list:
+    d = _read_json(_WORDS_PATH)
+    return [w for w in d if isinstance(w, dict) and str(w.get("word") or "").strip()] if isinstance(d, list) else []
+
+
+def _words_save(words: list) -> None:
+    import os as _wo
+    import tempfile as _wt
+    fd, tmp = _wt.mkstemp(dir=_wo.path.dirname(_WORDS_PATH), suffix=".tmp")
+    with _wo.fdopen(fd, "w", encoding="utf-8") as f:
+        _mjson.dump(words, f, ensure_ascii=False, indent=2)
+    _wo.replace(tmp, _WORDS_PATH)
+
+
+def _words_find(words, word):
+    w = word.strip().lower()
+    return next((x for x in words if str(x.get("word", "")).strip().lower() == w), None)
+
+
+def _word_explain(word: str) -> dict:
+    """Объяснение слова через Groq (тот же промпт, что у /word). ValueError — понятная ошибка."""
+    import httpx
+    import re as _wre
+    try:
+        key = open(_GROQ_KEY_PATH, encoding="utf-8").read().strip()
+    except Exception:
+        raise ValueError("нет ключа Groq")
+    prompt = (f"Объясни слово «{word}» по следующей схеме строго в JSON формате без markdown:\n"
+              '{"definition": "краткое определение", "example": "пример использования в предложении", '
+              '"synonyms": ["синоним1", "синоним2", "синоним3"]}\n'
+              "Отвечай только JSON, без пояснений.")
+    try:
+        with httpx.Client(proxy=_groq_proxy_url(), timeout=45) as c:
+            r = c.post("https://api.groq.com/openai/v1/chat/completions",
+                       headers={"Authorization": f"Bearer {key}"},
+                       json={"model": "openai/gpt-oss-120b", "messages": [{"role": "user", "content": prompt}],
+                             "max_tokens": 600, "temperature": 0.3})
+    except Exception as e:
+        raise ValueError("Groq недоступен: " + type(e).__name__)
+    if r.status_code != 200:
+        raise ValueError(f"Groq ответил {r.status_code}")
+    raw = (r.json()["choices"][0]["message"]["content"] or "").replace("```json", "").replace("```", "")
+    for cand in reversed(_wre.findall(r"\{.*?\}", raw, _wre.S)):
+        try:
+            j = _mjson.loads(cand)
+        except Exception:
+            continue
+        syn = j.get("synonyms") or []
+        return {"definition": str(j.get("definition") or "").strip(),
+                "example": str(j.get("example") or "").strip(),
+                "synonyms": [str(x).strip() for x in syn if str(x).strip()][:8] if isinstance(syn, list) else []}
+    raise ValueError("не понял ответ ИИ")
+
+
+def _word_clean(body) -> str:
+    w = " ".join(str((body or {}).get("word") or "").split())
+    if not w or len(w) > 60:
+        raise ValueError("слово: от 1 до 60 символов")
+    return w
+
+
+@app.get("/api/words")
+async def api_words(request: Request = None):
+    _words_owner(request)
+    items = sorted(_words_load(), key=lambda x: str(x.get("word", "")).lower())
+    return {"ok": True, "items": items}
+
+
+@app.post("/api/words")
+async def api_words_add(body: dict, request: Request = None):
+    _words_owner(request)
+    try:
+        w = _word_clean(body)
+    except ValueError as e:
+        return {"ok": False, "error": str(e)}
+    ex = _words_find(_words_load(), w)
+    if ex:
+        return {"ok": True, "exists": True, "item": ex}
+    try:
+        info = await asyncio.to_thread(_word_explain, w)
+    except ValueError as e:
+        return {"ok": False, "error": str(e)}
+    words = _words_load()
+    ex = _words_find(words, w)
+    if ex:
+        return {"ok": True, "exists": True, "item": ex}
+    item = {"word": w, **info, "added": datetime.now(MSK).strftime("%Y-%m-%d")}
+    words.append(item)
+    _words_save(words)
+    return {"ok": True, "item": item}
+
+
+@app.post("/api/words/refresh")
+async def api_words_refresh(body: dict, request: Request = None):
+    _words_owner(request)
+    try:
+        w = _word_clean(body)
+        if not _words_find(_words_load(), w):
+            return {"ok": False, "error": "нет такого слова"}
+        info = await asyncio.to_thread(_word_explain, w)
+    except ValueError as e:
+        return {"ok": False, "error": str(e)}
+    words = _words_load()
+    ex = _words_find(words, w)
+    if not ex:
+        return {"ok": False, "error": "нет такого слова"}
+    ex.update(info)
+    _words_save(words)
+    return {"ok": True, "item": ex}
+
+
+@app.post("/api/words/delete")
+async def api_words_delete(body: dict, request: Request = None):
+    _words_owner(request)
+    try:
+        w = _word_clean(body)
+    except ValueError as e:
+        return {"ok": False, "error": str(e)}
+    words = _words_load()
+    left = [x for x in words if str(x.get("word", "")).strip().lower() != w.lower()]
+    if len(left) == len(words):
+        return {"ok": False, "error": "нет такого слова"}
+    _words_save(left)
+    return {"ok": True}
 
 
 
