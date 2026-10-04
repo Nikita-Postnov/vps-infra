@@ -5177,6 +5177,36 @@ async def api_errors_clear():
 _AIOPS_DIR = Path("/root/ai_ops")
 
 
+# В ai_ops.log между итогами идут служебные строки разбора («tool read_log(…) -> …», «groq rate limit…»).
+# Показываем последний ИТОГ; если после него ещё идёт разбор (свежие служебные строки) — busy.
+_AIOPS_STATUS_PREFIXES = ("ok", "paused", "pending", "incident:", "cooldown:", "done:", "action:")
+
+
+def _aiops_last(path, now=None):
+    import re as _r
+    import time as _t
+    try:
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()[-300:]
+    except Exception:
+        return "", False
+    now = now or _t.time()
+    busy = False
+    for ln in reversed(lines):
+        m = _r.match(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) (.*)$", ln)
+        if not m:
+            continue
+        msg = m.group(2)
+        if msg.startswith(_AIOPS_STATUS_PREFIXES):
+            return ln, busy and not msg.startswith(("done:", "ok", "paused", "pending", "cooldown:"))
+        if msg.startswith(("tool ", "groq ")):
+            try:
+                if now - _t.mktime(_t.strptime(m.group(1), "%Y-%m-%d %H:%M:%S")) < 300:
+                    busy = True
+            except Exception:
+                pass
+    return "", busy
+
+
 @app.get("/api/aiops/status")
 async def api_aiops_status():
     """Состояние AI-Ops и лента последних инцидентов для раздела «Система»."""
@@ -5198,16 +5228,11 @@ async def api_aiops_status():
     except Exception:
         pass
     reports.reverse()
-    last = ""
-    try:
-        _lines = (_d / "ai_ops.log").read_text(encoding="utf-8").splitlines()
-        last = _lines[-1] if _lines else ""
-    except Exception:
-        pass
+    last, busy = _aiops_last((_d / "ai_ops.log"))
     return {"ok": True, "paused": paused,
             "timer": timer.splitlines()[0] if timer else "unknown",
             "pending": st.get("pending", []), "incident": st.get("incident"),
-            "last": last[:200], "reports": reports}
+            "last": last[:200], "busy": busy, "reports": reports}
 
 
 @app.post("/api/aiops/pause")
