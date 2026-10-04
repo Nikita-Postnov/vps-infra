@@ -718,6 +718,10 @@ body {
 .wd-ed-f .mic.rec { background:#e74c3c; color:#fff; }
 .wd-ed-f textarea, .wd-ed-f input.ex { padding-right:46px !important; }
 .wd-ed-err { color:#e74c3c; font-size:12px; min-height:16px; margin-bottom:6px; }
+/* VAULTTOOLS v1: «+ Добавить» — первая строка, значки — вторая, поровну */
+.vault-tools { flex-wrap:wrap; }
+.vault-tools > .btn-primary { flex:1 1 100% !important; }
+.vault-tools > .icon-btn { flex:1 1 0 !important; min-width:0; padding:10px 0 !important; text-align:center; }
 .rc-clear { display:block; margin:-2px 0 8px auto; background:none; border:none; color:var(--hint); font-size:13px; cursor:pointer; padding:4px 2px; }
 .txt-more.txt-top { margin:0 0 4px; }
 .today-more.today-top { padding:0 0 3px; }
@@ -6003,7 +6007,7 @@ window.vaultExportTxt = async function () {
 };
 function renderVault(keepFocus) {
   const el = document.getElementById('vault-list');
-  let html = '<div style="display:flex;gap:7px;margin-bottom:12px;">'
+  let html = '<div class="vault-tools" style="display:flex;gap:7px;margin-bottom:12px;">'
     + '<button class="btn-primary" style="flex:1;padding:10px;border-radius:9px;cursor:pointer;"'
     + ' onclick="vaultForm(0)">+ Добавить</button>'
     + '<button class="icon-btn" style="padding:10px 14px;border-radius:9px;'
