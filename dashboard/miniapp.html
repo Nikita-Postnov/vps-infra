@@ -6647,7 +6647,7 @@ async function _aiopsLoad() {
     var d = await r.json();
     var st = d.paused ? '⏸ на паузе' : (d.timer === 'active' ? '🟢 работает' : '🔴 таймер: ' + escHtml(d.timer || '?'));
     var h = '<div class="sys-row"><span class="sys-name">Статус</span><span>' + st + '</span></div>';
-    if (d.last) h += '<div style="font-size:12px;opacity:.7;margin:2px 0 6px;">Последняя проверка: ' + escHtml(_aiopsHuman(d.last)) + '</div>';
+    if (d.last || d.busy) h += '<div style="font-size:12px;opacity:.7;margin:2px 0 6px;">Последняя проверка: ' + escHtml(d.last ? _aiopsHuman(d.last) : '') + (d.busy ? (d.last ? ' · ' : '') + 'ИИ разбирает…' : '') + '</div>';
     if (d.pending && d.pending.length) h += '<div style="font-size:12px;margin:4px 0;">⏳ Ждёт подтверждения: ' + escHtml(d.pending.join(', ')) + '</div>';
     h += '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 8px;">'
       + '<button class="sys-btn" onclick="aiopsPause(' + (d.paused ? 'false' : 'true') + ')">' + (d.paused ? '▶ Возобновить автопочинку' : '⏸ Пауза автопочинки') + '</button>'
