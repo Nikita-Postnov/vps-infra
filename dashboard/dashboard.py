@@ -3361,6 +3361,22 @@ def _word_explain(word: str) -> dict:
     raise ValueError("не понял ответ ИИ")
 
 
+def _word_own_fields(body) -> dict:
+    """Своё определение (написано или надиктовано). ValueError — понятная ошибка."""
+    b = body or {}
+    d = " ".join(str(b.get("definition") or "").split())
+    if not d:
+        raise ValueError("нужно определение")
+    if len(d) > 1000:
+        raise ValueError("определение длиннее 1000 символов")
+    ex = " ".join(str(b.get("example") or "").split())[:500]
+    syn = b.get("synonyms") or []
+    if isinstance(syn, str):
+        syn = syn.replace(";", ",").split(",")
+    syn = [" ".join(str(x).split())[:40] for x in syn if str(x).strip()][:8]
+    return {"definition": d, "example": ex, "synonyms": syn}
+
+
 def _word_clean(body) -> str:
     w = " ".join(str((body or {}).get("word") or "").split())
     if not w or len(w) > 60:
@@ -3382,6 +3398,20 @@ async def api_words_add(body: dict, request: Request = None):
         w = _word_clean(body)
     except ValueError as e:
         return {"ok": False, "error": str(e)}
+    own = bool(str((body or {}).get("definition") or "").strip())
+    if own:                                               # своё определение — без ИИ
+        try:
+            info = _word_own_fields(body)
+        except ValueError as e:
+            return {"ok": False, "error": str(e)}
+        words = _words_load()
+        ex = _words_find(words, w)
+        if ex:
+            return {"ok": False, "exists": True, "item": ex, "error": "такое слово уже есть — измени его через ✏️"}
+        item = {"word": w, **info, "added": datetime.now(MSK).strftime("%Y-%m-%d"), "own": True}
+        words.append(item)
+        _words_save(words)
+        return {"ok": True, "item": item}
     ex = _words_find(_words_load(), w)
     if ex:
         return {"ok": True, "exists": True, "item": ex}
@@ -3414,6 +3444,26 @@ async def api_words_refresh(body: dict, request: Request = None):
     if not ex:
         return {"ok": False, "error": "нет такого слова"}
     ex.update(info)
+    ex.pop("own", None)                                   # теперь определение от ИИ
+    _words_save(words)
+    return {"ok": True, "item": ex}
+
+
+@app.post("/api/words/edit")
+async def api_words_edit(body: dict, request: Request = None):
+    """Переписать определение/пример/синонимы своими словами (в т.ч. надиктованными)."""
+    _words_owner(request)
+    try:
+        w = _word_clean(body)
+        info = _word_own_fields(body)
+    except ValueError as e:
+        return {"ok": False, "error": str(e)}
+    words = _words_load()
+    ex = _words_find(words, w)
+    if not ex:
+        return {"ok": False, "error": "нет такого слова"}
+    ex.update(info)
+    ex["own"] = True
     _words_save(words)
     return {"ok": True, "item": ex}
 

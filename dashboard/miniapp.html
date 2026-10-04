@@ -707,6 +707,17 @@ body {
 .vault-bio-row { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:13px; color:var(--hint);
   margin:-4px 0 12px; }
 .vault-bio-row button { background:var(--secondary); color:var(--text); border:none; border-radius:8px; padding:6px 12px; font-size:13px; cursor:pointer; }
+/* WORDSOWN v1 */
+.wd-add .wd-own-btn { background:var(--secondary); color:var(--text); border:1px solid var(--overlay); font-size:14px; padding:0 10px; white-space:nowrap; }
+#wd-ed-ov .modal label { margin-top:2px; }
+#wd-ed-ov .modal textarea { min-height:110px; margin-bottom:6px; }
+#wd-ed-ov .modal input { margin-bottom:6px; }
+.wd-ed-f { position:relative; margin-bottom:8px; }
+.wd-ed-f .mic { position:absolute; right:6px; bottom:12px; background:var(--overlay); color:var(--text); border:none; border-radius:8px;
+  padding:6px 9px; font-size:15px; cursor:pointer; }
+.wd-ed-f .mic.rec { background:#e74c3c; color:#fff; }
+.wd-ed-f textarea, .wd-ed-f input.ex { padding-right:46px !important; }
+.wd-ed-err { color:#e74c3c; font-size:12px; min-height:16px; margin-bottom:6px; }
 .rc-clear { display:block; margin:-2px 0 8px auto; background:none; border:none; color:var(--hint); font-size:13px; cursor:pointer; padding:4px 2px; }
 .txt-more.txt-top { margin:0 0 4px; }
 .today-more.today-top { padding:0 0 3px; }
@@ -4899,7 +4910,8 @@ async function loadWords() {
     box.innerHTML =
       '<div class="wd-add"><input id="wd-in" maxlength="60" placeholder="Слово" autocomplete="off" ' +
         'oninput="_wdRender()" onkeydown="if(event.key===\'Enter\')wdAdd()">' +
-        '<button id="wd-btn" onclick="wdAdd()">＋</button></div>' +
+        '<button id="wd-btn" onclick="wdAdd()" title="Объяснит ИИ">＋</button>' +
+        '<button class="wd-own-btn" onclick="wdOwnOpen()" title="Своё определение">✍️ Своё</button></div>' +
       '<div class="wd-bar"><span id="wd-cnt"></span><button onclick="wdQuiz()">🎯 Проверь себя</button></div>' +
       '<div id="wd-quiz"></div><div id="wd-feed"><div class="loading">Загрузка...</div></div>';
   }
@@ -4924,13 +4936,14 @@ async function loadWords() {
 function _wdCard(w) {
   var syn = (w.synonyms || []).join(', ');
   return '<div class="wd-card' + (_wdOpen === w.word ? ' open' : '') + '" data-w="' + escHtml(w.word) + '" onclick="wdToggle(this.dataset.w)">' +
-    '<div class="h"><div class="w">' + escHtml(w.word) + '</div><div class="dt">' + escHtml(String(w.added || '').slice(0, 10)) + '</div></div>' +
+    '<div class="h"><div class="w">' + escHtml(w.word) + '</div><div class="dt">' + (w.own ? '✍️ своё · ' : '') + escHtml(String(w.added || '').slice(0, 10)) + '</div></div>' +
     '<div class="def">' + escHtml(w.definition || '—') + '</div>' +
     '<div class="wd-more">' +
       (w.example ? '<div class="ex">💬 ' + escHtml(w.example) + '</div>' : '') +
       (syn ? '<div>🔗 ' + escHtml(syn) + '</div>' : '') +
       '<div class="wd-acts">' +
-        '<button data-w="' + escHtml(w.word) + '" onclick="event.stopPropagation();wdRefresh(this.dataset.w,this)">🔄 Заново</button>' +
+        '<button data-w="' + escHtml(w.word) + '" onclick="event.stopPropagation();wdOwnOpen(this.dataset.w)" title="Своими словами">✏️</button>' +
+        '<button data-w="' + escHtml(w.word) + '" onclick="event.stopPropagation();wdRefresh(this.dataset.w,this)">🔄 ИИ</button>' +
         '<button data-t="' + escHtml(w.word + ' — ' + (w.definition || '')) + '" onclick="event.stopPropagation();copyNoteText(this.dataset.t)">⎘</button>' +
         '<button data-w="' + escHtml(w.word) + '" onclick="event.stopPropagation();wdDel(this.dataset.w)">🗑</button>' +
       '</div>' +
@@ -4980,6 +4993,8 @@ window.wdAdd = async function () {
 };
 
 window.wdRefresh = async function (w, btn) {
+  var it = _wdItems.find(function (x) { return x.word === w; });
+  if (it && it.own && !confirm('Заменить своё определение ответом ИИ?')) return;
   if (btn) { btn.disabled = true; btn.textContent = '⏳'; }
   try {
     var r = await fetch('/api/words/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -4988,7 +5003,7 @@ window.wdRefresh = async function (w, btn) {
     toast(d.ok ? 'Обновлено' : (d.error || 'Не вышло'));
     _wdOpen = w;
     loadWords();
-  } catch (e) { toast('Нет связи'); if (btn) { btn.disabled = false; btn.textContent = '🔄 Заново'; } }
+  } catch (e) { toast('Нет связи'); if (btn) { btn.disabled = false; btn.textContent = '🔄 ИИ'; } }
 };
 
 window.wdDel = async function (w) {
@@ -6659,7 +6674,7 @@ function _renderSystem(d) {
   html += '<div class="sys-sec"><div class="sys-hd">\ud83d\udcca \u041c\u0435\u0442\u0440\u0438\u043a\u0438 (24\u0447)</div>'
     + '<div id="metrics-chart"><div class="loading" style="padding:8px">\u0417\u0430\u0433\u0440\u0443\u0437\u043a\u0430\u2026</div></div></div>';
   html += '<div class="sys-sec"><div class="sys-hd">📖 Справка по вкладкам</div>'
-    + '<details class="tab-help"><summary>☀️ Сегодня</summary><div class="tab-help-body">📷 Сканировать QR-код — текст с кода сразу в ✨ (заметка, задача, напоминание). Что на сегодня: напоминания, задачи, ДР. Курсы, погода. Секундомер и таймер (у Сегодня и Тренировки своё время), калькулятор времени, тихий час.</div></details><details class="tab-help"><summary>🔔 Напоминания</summary><div class="tab-help-body">Дата, время, повторы, второе время. Шаблоны ⭐, вложения, голос. ✏️ правка, ⧉ дубль, ⎘ копировать, +1ч / +3ч / Завтра.</div></details><details class="tab-help"><summary>📝 Заметки</summary><div class="tab-help-body">Теги, вложения, Markdown (Ж / К / код), чекбоксы «- [ ]». ✏️ правка, ⧉ дубль, голос. Длинные сворачиваются — «Свернуть» и сверху, и снизу.</div></details><details class="tab-help"><summary>✅ Задачи</summary><div class="tab-help-body">Несколько списков, вложения, голос. Тап — правка, ⎘ копировать. Автоочистка выполненных.</div></details><details class="tab-help"><summary>🗺️ Карта</summary><div class="tab-help-body">Адреса, маршрут, ▶ Вести — пошагово. Мои места, ⇔ разворот.</div></details><details class="tab-help"><summary>🛒 Купить</summary><div class="tab-help-body">Покупки: тап — куплено, 🧹 убрать купленное.</div></details><details class="tab-help"><summary>💳 Подписки</summary><div class="tab-help-body">Регулярные платежи. Сверху — ближайшее списание и сколько уйдёт за 30 дней. Строка понимает «яндекс плюс 399 каждый месяц 15-го». «Оплачено до» — если заплачено наперёд. Бот напоминает за N дней.</div></details><details class="tab-help"><summary>👥 Общие</summary><div class="tab-help-body">Списки вместе с другими из бота: позвать, отметить, видно кто что добавил. Изменения — сводкой в бот после 2 мин тишины.</div></details><details class="tab-help"><summary>👁 Слежение</summary><div class="tab-help-body">Цена или текст страницы. Условие «ниже 5000», как часто проверять. Изменилось — пишет в бот. 🔁 — проверить сейчас. 📷 — ссылка с QR-кода.</div></details><details class="tab-help"><summary>🧠 Спроси</summary><div class="tab-help-body">Вопрос по своим записям — ответ со ссылками [1]; тап по источнику открывает запись. Ищет на сервере, Groq только формулирует. 🧹 — очистить.</div></details><details class="tab-help"><summary>📚 Словарь</summary><div class="tab-help-body">Слова с объяснением от ИИ: значение, пример, синонимы. 🎯 Проверь себя. Тот же словарь, что /word в боте.</div></details><details class="tab-help"><summary>🏋️ Тренировка</summary><div class="tab-help-body">Чек-листы подходов, отметки, сброс. Таймер отдыха (своё время), радио.</div></details><details class="tab-help"><summary>📋 Чек-лист</summary><div class="tab-help-body">Обычные чек-листы с подпунктами.</div></details><details class="tab-help"><summary>📅 Календарь</summary><div class="tab-help-body">Напоминания и ДР по дням месяца.</div></details><details class="tab-help"><summary>🎂 Дни рождения</summary><div class="tab-help-body">Список, возраст, поздравление от ИИ, напоминания.</div></details><details class="tab-help"><summary>🔍 Поиск</summary><div class="tab-help-body">По заметкам, задачам, чек-листам, напоминаниям. «Перейти» — к записи.</div></details><details class="tab-help"><summary>📖 Команды</summary><div class="tab-help-body">Все команды бота по разделам, поиск, тап — скопировать.</div></details><details class="tab-help"><summary>🧪 Тестирование</summary><div class="tab-help-body">Конспекты QA от ИИ (📖 подробнее, 💼 вопросы с собесов). Инструменты: Pairwise, BVA, классы эквивалентности, злые значения, таблица решений.</div></details><details class="tab-help"><summary>🖥️ Система</summary><div class="tab-help-body">Сервисы, ресурсы, метрики за 24 ч. AI-Ops: автопочинка, аудит, журнал (🧹 очистить). Пользователи, кэш, эта справка.</div></details><details class="tab-help"><summary>🔐 Пароли</summary><div class="tab-help-body">Сейф. Мастер-пароль не уходит с устройства. На телефоне — вход по отпечатку/лицу: включить внутри, под кнопками.</div></details><details class="tab-help"><summary>💬 GPT</summary><div class="tab-help-body">Чат с ИИ, история сохраняется.</div></details><details class="tab-help"><summary>📁 Хранилище</summary><div class="tab-help-body">Файлы на сервере: папки, загрузка, превью.</div></details><details class="tab-help"><summary>🎮 Игра</summary><div class="tab-help-body">NP Runner.</div></details><details class="tab-help"><summary>✨ Быстро записать</summary><div class="tab-help-body">Кнопка ✨ внизу слева. Пишу или говорю как есть — ИИ раскладывает: напоминание, задача, заметка, покупки. Перед сохранением можно поправить раздел, текст и время. 📷 — с QR-кода.</div></details><details class="tab-help"><summary>↕ Порядок вкладок</summary><div class="tab-help-body">Телефон: удержать вкладку и тащить. ПК: тащить мышью. Порядок общий для всех устройств, свайпы идут по нему. Вернуть как было — Система → Кэш.</div></details><details class="tab-help"><summary>🖱 На ПК</summary><div class="tab-help-body">Правый клик — копировать / вставить / выделить всё.</div></details>' + '</div>';
+    + '<details class="tab-help"><summary>☀️ Сегодня</summary><div class="tab-help-body">📷 Сканировать QR-код — текст с кода сразу в ✨ (заметка, задача, напоминание). Что на сегодня: напоминания, задачи, ДР. Курсы, погода. Секундомер и таймер (у Сегодня и Тренировки своё время), калькулятор времени, тихий час.</div></details><details class="tab-help"><summary>🔔 Напоминания</summary><div class="tab-help-body">Дата, время, повторы, второе время. Шаблоны ⭐, вложения, голос. ✏️ правка, ⧉ дубль, ⎘ копировать, +1ч / +3ч / Завтра.</div></details><details class="tab-help"><summary>📝 Заметки</summary><div class="tab-help-body">Теги, вложения, Markdown (Ж / К / код), чекбоксы «- [ ]». ✏️ правка, ⧉ дубль, голос. Длинные сворачиваются — «Свернуть» и сверху, и снизу.</div></details><details class="tab-help"><summary>✅ Задачи</summary><div class="tab-help-body">Несколько списков, вложения, голос. Тап — правка, ⎘ копировать. Автоочистка выполненных.</div></details><details class="tab-help"><summary>🗺️ Карта</summary><div class="tab-help-body">Адреса, маршрут, ▶ Вести — пошагово. Мои места, ⇔ разворот.</div></details><details class="tab-help"><summary>🛒 Купить</summary><div class="tab-help-body">Покупки: тап — куплено, 🧹 убрать купленное.</div></details><details class="tab-help"><summary>💳 Подписки</summary><div class="tab-help-body">Регулярные платежи. Сверху — ближайшее списание и сколько уйдёт за 30 дней. Строка понимает «яндекс плюс 399 каждый месяц 15-го». «Оплачено до» — если заплачено наперёд. Бот напоминает за N дней.</div></details><details class="tab-help"><summary>👥 Общие</summary><div class="tab-help-body">Списки вместе с другими из бота: позвать, отметить, видно кто что добавил. Изменения — сводкой в бот после 2 мин тишины.</div></details><details class="tab-help"><summary>👁 Слежение</summary><div class="tab-help-body">Цена или текст страницы. Условие «ниже 5000», как часто проверять. Изменилось — пишет в бот. 🔁 — проверить сейчас. 📷 — ссылка с QR-кода.</div></details><details class="tab-help"><summary>🧠 Спроси</summary><div class="tab-help-body">Вопрос по своим записям — ответ со ссылками [1]; тап по источнику открывает запись. Ищет на сервере, Groq только формулирует. 🧹 — очистить.</div></details><details class="tab-help"><summary>📚 Словарь</summary><div class="tab-help-body">✍️ Своё — определение своими словами, можно надиктовать 🎤; ✏️ у слова — переписать. Слова с объяснением от ИИ: значение, пример, синонимы. 🎯 Проверь себя. Тот же словарь, что /word в боте.</div></details><details class="tab-help"><summary>🏋️ Тренировка</summary><div class="tab-help-body">Чек-листы подходов, отметки, сброс. Таймер отдыха (своё время), радио.</div></details><details class="tab-help"><summary>📋 Чек-лист</summary><div class="tab-help-body">Обычные чек-листы с подпунктами.</div></details><details class="tab-help"><summary>📅 Календарь</summary><div class="tab-help-body">Напоминания и ДР по дням месяца.</div></details><details class="tab-help"><summary>🎂 Дни рождения</summary><div class="tab-help-body">Список, возраст, поздравление от ИИ, напоминания.</div></details><details class="tab-help"><summary>🔍 Поиск</summary><div class="tab-help-body">По заметкам, задачам, чек-листам, напоминаниям. «Перейти» — к записи.</div></details><details class="tab-help"><summary>📖 Команды</summary><div class="tab-help-body">Все команды бота по разделам, поиск, тап — скопировать.</div></details><details class="tab-help"><summary>🧪 Тестирование</summary><div class="tab-help-body">Конспекты QA от ИИ (📖 подробнее, 💼 вопросы с собесов). Инструменты: Pairwise, BVA, классы эквивалентности, злые значения, таблица решений.</div></details><details class="tab-help"><summary>🖥️ Система</summary><div class="tab-help-body">Сервисы, ресурсы, метрики за 24 ч. AI-Ops: автопочинка, аудит, журнал (🧹 очистить). Пользователи, кэш, эта справка.</div></details><details class="tab-help"><summary>🔐 Пароли</summary><div class="tab-help-body">Сейф. Мастер-пароль не уходит с устройства. На телефоне — вход по отпечатку/лицу: включить внутри, под кнопками.</div></details><details class="tab-help"><summary>💬 GPT</summary><div class="tab-help-body">Чат с ИИ, история сохраняется.</div></details><details class="tab-help"><summary>📁 Хранилище</summary><div class="tab-help-body">Файлы на сервере: папки, загрузка, превью.</div></details><details class="tab-help"><summary>🎮 Игра</summary><div class="tab-help-body">NP Runner.</div></details><details class="tab-help"><summary>✨ Быстро записать</summary><div class="tab-help-body">Кнопка ✨ внизу слева. Пишу или говорю как есть — ИИ раскладывает: напоминание, задача, заметка, покупки. Перед сохранением можно поправить раздел, текст и время. 📷 — с QR-кода.</div></details><details class="tab-help"><summary>↕ Порядок вкладок</summary><div class="tab-help-body">Телефон: удержать вкладку и тащить. ПК: тащить мышью. Порядок общий для всех устройств, свайпы идут по нему. Вернуть как было — Система → Кэш.</div></details><details class="tab-help"><summary>🖱 На ПК</summary><div class="tab-help-body">Правый клик — копировать / вставить / выделить всё.</div></details>' + '</div>';
   html += '<div class="sys-ts">Обновлено: ' + escHtml(d.ts || '') +
     ' · <a href="#" onclick="event.preventDefault();loadSystem()">Обновить</a></div>';
   return html;
@@ -12784,6 +12799,115 @@ window._bioLockScreen = function (el, errMsg) {
     if (!errMsg && !window._bioAutoDone) { window._bioAutoDone = true; vaultBioUnlock(true); }   // сразу спросить, один раз
   });
   return true;
+};
+</script>
+<script>
+// ─────── WORDSOWN v1: свои определения в Словаре — письменно или голосом ───────
+window._voiceToText = async function (btn, onText) {        // 🎤 → Whisper → текст
+  if (btn._rec && btn._rec.state === 'recording') { btn._rec.stop(); return; }
+  try {
+    var stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    var mime = '', cands = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'];
+    for (var i = 0; window.MediaRecorder && i < cands.length; i++) if (MediaRecorder.isTypeSupported(cands[i])) { mime = cands[i]; break; }
+    var rec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream), chunks = [];
+    btn._rec = rec;
+    var label = btn.textContent;
+    rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+    rec.onstop = async function () {
+      try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+      btn.classList.remove('rec');
+      if (btn._cancel || !chunks.length) { btn.textContent = label; btn._cancel = false; return; }
+      btn.disabled = true; btn.textContent = '⏳';
+      var mt = rec.mimeType || 'audio/webm';
+      var ext = mt.indexOf('ogg') >= 0 ? 'ogg' : mt.indexOf('mp4') >= 0 ? 'm4a' : 'webm';
+      try {
+        var fd = new FormData(); fd.append('file', new Blob(chunks, { type: mt }), 'voice.' + ext);
+        var d = await (await fetch('/api/quick_voice', { method: 'POST', body: fd })).json();
+        if (d.ok) onText(d.text); else toast(d.error || 'Не разобрал');
+      } catch (e) { toast('Нет связи'); }
+      finally { btn.disabled = false; btn.textContent = label; }
+    };
+    rec.start();
+    btn.classList.add('rec'); btn.textContent = '⏹';
+    setTimeout(function () { if (rec.state === 'recording') rec.stop(); }, 120000);
+  } catch (e) { toast('Нет доступа к микрофону'); }
+};
+
+var _wdEdMode = null;   // null — новое, иначе слово, которое правим
+function _wdEdBuild() {
+  if (document.getElementById('wd-ed-ov')) return;
+  var ov = document.createElement('div');
+  ov.id = 'wd-ed-ov'; ov.className = 'modal-overlay';
+  ov.onclick = function (e) { if (e.target === ov) wdOwnClose(); };
+  ov.innerHTML = '<div class="modal">' +
+    '<label>Слово</label><input id="wd-ed-w" maxlength="60" autocomplete="off">' +
+    '<label>Определение</label><div class="wd-ed-f"><textarea id="wd-ed-d" maxlength="1000" placeholder="Своими словами"></textarea>' +
+      '<button class="mic" title="Надиктовать" onclick="_wdMic(this,\'wd-ed-d\')">🎤</button></div>' +
+    '<label>Пример</label><div class="wd-ed-f"><input id="wd-ed-e" class="ex" maxlength="500" placeholder="Необязательно">' +
+      '<button class="mic" style="bottom:12px" title="Надиктовать" onclick="_wdMic(this,\'wd-ed-e\')">🎤</button></div>' +
+    '<label>Синонимы</label><input id="wd-ed-s" maxlength="300" placeholder="Через запятую, необязательно">' +
+    '<div class="wd-ed-err" id="wd-ed-err"></div>' +
+    '<div class="modal-buttons"><button class="btn-secondary" onclick="wdOwnClose()">✕</button>' +
+    '<button class="btn-primary" id="wd-ed-save" onclick="wdOwnSave()">Сохранить</button></div></div>';
+  document.body.appendChild(ov);
+}
+window._wdMic = function (btn, id) {
+  _voiceToText(btn, function (t) {
+    var f = document.getElementById(id);
+    f.value = (f.value.trim() ? f.value.trim() + ' ' : '') + t;
+    f.dispatchEvent(new Event('input'));
+  });
+};
+window.wdOwnOpen = function (word) {
+  _wdEdBuild();
+  var it = word ? _wdItems.find(function (x) { return x.word === word; }) : null;
+  _wdEdMode = it ? it.word : null;
+  var w = document.getElementById('wd-ed-w');
+  w.value = it ? it.word : ((document.getElementById('wd-in') || {}).value || '').trim();
+  w.readOnly = !!it;
+  document.getElementById('wd-ed-d').value = it ? (it.definition || '') : '';
+  document.getElementById('wd-ed-e').value = it ? (it.example || '') : '';
+  document.getElementById('wd-ed-s').value = it ? (it.synonyms || []).join(', ') : '';
+  document.getElementById('wd-ed-err').textContent = '';
+  document.getElementById('wd-ed-ov').classList.add('show');
+  setTimeout(function () { (w.value ? document.getElementById('wd-ed-d') : w).focus(); }, 50);
+};
+window.wdOwnClose = function () {
+  document.querySelectorAll('#wd-ed-ov .mic').forEach(function (b) { if (b._rec && b._rec.state === 'recording') { b._cancel = true; b._rec.stop(); } });
+  var ov = document.getElementById('wd-ed-ov'); if (ov) ov.classList.remove('show');
+};
+window.wdOwnSave = async function () {
+  var err = document.getElementById('wd-ed-err'), btn = document.getElementById('wd-ed-save');
+  var body = {
+    word: document.getElementById('wd-ed-w').value.trim(),
+    definition: document.getElementById('wd-ed-d').value.trim(),
+    example: document.getElementById('wd-ed-e').value.trim(),
+    synonyms: document.getElementById('wd-ed-s').value
+  };
+  if (!body.word) { err.textContent = 'Нужно слово'; return; }
+  if (!body.definition) { err.textContent = 'Нужно определение'; return; }
+  btn.disabled = true;
+  try {
+    var r = await fetch(_wdEdMode ? '/api/words/edit' : '/api/words', { method: 'POST',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    var d = r.status === 403 ? { ok: false, error: 'Только для владельца' } : await r.json();
+    if (!d.ok) {
+      err.textContent = d.error || 'Не вышло';
+      if (d.exists && d.item) {                             // такое слово есть — сразу перейти к правке
+        err.textContent = 'Такое слово уже есть — правлю его';
+        _wdEdMode = d.item.word; document.getElementById('wd-ed-w').readOnly = true;
+        document.getElementById('wd-ed-w').value = d.item.word;
+      }
+      return;
+    }
+    wdOwnClose();
+    var inp = document.getElementById('wd-in'); if (inp && !_wdEdMode) inp.value = '';
+    _wdOpen = d.item.word;
+    toast(_wdEdMode ? 'Сохранено' : 'Добавлено');
+    await loadWords();
+    var el = document.querySelector('#wd-feed .wd-card.open'); if (el) el.scrollIntoView({ block: 'center' });
+  } catch (e) { err.textContent = 'Нет связи'; }
+  finally { btn.disabled = false; }
 };
 </script>
 </body>
