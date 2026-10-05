@@ -5444,7 +5444,7 @@ async def vkapp_old_page():
 _APP_HTML_CACHE = {}
 
 
-def _app_html_response(request, path):
+def _app_html_response(request, path, media_type="text/html; charset=utf-8", cache="no-cache"):
     import gzip as _gz
     import hashlib as _hl
     from fastapi.responses import Response
@@ -5456,20 +5456,30 @@ def _app_html_response(request, path):
         ent = {"key": key, "raw": raw, "gz": _gz.compress(raw, 6),
                "etag": '"' + _hl.sha1(raw).hexdigest()[:20] + '"'}
         _APP_HTML_CACHE[path] = ent
-    hdr = {"ETag": ent["etag"], "Cache-Control": "no-cache", "Vary": "Accept-Encoding"}
+    hdr = {"ETag": ent["etag"], "Cache-Control": cache, "Vary": "Accept-Encoding"}
     inm = request.headers.get("if-none-match", "") if request is not None else ""
     if ent["etag"] in [t.strip().removeprefix("W/") for t in inm.split(",")]:
         return Response(status_code=304, headers=hdr)
     ae = request.headers.get("accept-encoding", "") if request is not None else ""
     if "gzip" in ae.lower():
-        return Response(ent["gz"], media_type="text/html; charset=utf-8",
+        return Response(ent["gz"], media_type=media_type,
                         headers={**hdr, "Content-Encoding": "gzip"})
-    return Response(ent["raw"], media_type="text/html; charset=utf-8", headers=hdr)
+    return Response(ent["raw"], media_type=media_type, headers=hdr)
 
 
 @app.get("/miniapp")
 async def miniapp_page(request: Request):
     return _app_html_response(request, "/root/dashboard/miniapp.html")
+
+
+@app.get("/miniapp/jsqr.js")
+async def miniapp_jsqr(request: Request):
+    """QRGALLERY v1: распознавание QR с картинки из галереи (jsQR, Apache-2.0).
+    Лежит у нас, а не на CDN: внешние CDN из России открываются через раз.
+    Грузится MiniApp только если в телефоне нет встроенного BarcodeDetector."""
+    return _app_html_response(request, os.path.join(os.path.dirname(os.path.abspath(__file__)), "jsqr.min.js"),
+                              media_type="application/javascript; charset=utf-8",
+                              cache="public, max-age=2592000")
 
 
 

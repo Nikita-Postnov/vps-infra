@@ -701,6 +701,16 @@ body {
 /* VAULTBIO v1 / QRSCAN v1 */
 .today-qr { width:100%; margin:0 0 10px; padding:11px; border:none; border-radius:12px; cursor:pointer;
   background:var(--secondary); color:var(--text); font-size:15px; font-weight:600; }
+.today-qr-row { display:flex; gap:8px; margin:0 0 10px; align-items:center; }
+.today-qr-lbl { font-size:14px; font-weight:600; color:var(--hint); white-space:nowrap; padding-left:2px; }
+.today-qr-row .today-qr { margin:0; flex:1 1 0; width:auto; padding:11px 8px; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.today-qr-row #today-qr-gal { flex:1 1 0; }
+.qr-sheet-ov { position:fixed; inset:0; z-index:99998; background:rgba(0,0,0,.45); display:flex; align-items:flex-end; }
+.qr-sheet { width:100%; background:var(--bg); border-radius:16px 16px 0 0; padding:14px 14px calc(14px + env(safe-area-inset-bottom)); box-sizing:border-box; }
+.qr-sheet .t { font-size:13px; color:var(--hint); text-align:center; margin-bottom:10px; }
+.qr-sheet button { width:100%; padding:13px; margin-bottom:8px; border:none; border-radius:12px; font-size:16px; font-weight:600; cursor:pointer;
+  background:var(--secondary); color:var(--text); }
+.qr-sheet button.cancel { background:none; color:var(--link); font-weight:500; margin-bottom:0; }
 .qr-btn { flex:0 0 auto !important; background:var(--bg) !important; color:var(--text) !important; border:1px solid var(--overlay) !important; font-size:14px !important; padding:0 12px !important; white-space:nowrap; }
 .vault-bio { width:100%; max-width:320px; padding:11px; border-radius:9px; border:none; cursor:pointer; margin-bottom:10px;
   background:var(--btn); color:var(--btn-text); font-size:15px; font-weight:600; }
@@ -1057,7 +1067,11 @@ html.fb-fake b, html.fb-fake strong { -webkit-text-stroke: .04em currentColor; p
   <button class="tab" data-tab="game" onclick="openGame()">🎮 Игра</button>
 </div>
 
-<button id="today-qr" class="today-qr" style="display:none" onclick="todayQr()">📷 Сканировать QR-код</button>
+<div id="today-qr" class="today-qr-row" style="display:none">
+  <span class="today-qr-lbl">QR-код:</span>
+  <button id="today-qr-cam" class="today-qr" onclick="todayQr()" title="Сканировать QR-код камерой">📷 Камерой</button>
+  <button id="today-qr-gal" class="today-qr" onclick="todayQrGallery()" title="Распознать QR-код с картинки из галереи">🖼 Галерея</button>
+</div>
 <details id="quiet-box" class="rem-settings-details" style="display:none;" ontoggle="_todayDetailsSave(this)">
   <summary>🔕 Тихий час (без звука)</summary>
   <div style="margin-top:12px;">
@@ -4713,8 +4727,8 @@ function _wtRender(box, d) {
   }).join('');
   var html =
     '<div class="wt-form">' +
-      (_qrOk() ? '<div class="row" style="margin-top:0"><input id="wt-url" inputmode="url" placeholder="Ссылка на товар или страницу" onkeydown="if(event.key===\'Enter\')wtAdd()"><button class="qr-btn" title="Сканировать QR-код" onclick="qrScan(function(t){var u=document.getElementById(\'wt-url\');u.value=t;u.focus();})">📷 QR</button></div>' : '') +
-      (_qrOk() ? '' : '<input id="wt-url" inputmode="url" placeholder="Ссылка на товар или страницу" ' +
+      (_qrAny() ? '<div class="row" style="margin-top:0"><input id="wt-url" inputmode="url" placeholder="Ссылка на товар или страницу" onkeydown="if(event.key===\'Enter\')wtAdd()"><button class="qr-btn" title="Сканировать QR-код" onclick="qrScan(function(t){var u=document.getElementById(\'wt-url\');u.value=t;u.focus();})">📷 QR</button></div>' : '') +
+      (_qrAny() ? '' : '<input id="wt-url" inputmode="url" placeholder="Ссылка на товар или страницу" ' +
         'onkeydown="if(event.key===\'Enter\')wtAdd()">') +
       '<div class="row"><input id="wt-cond" placeholder="ниже 5000" ' +
         'onkeydown="if(event.key===\'Enter\')wtAdd()">' +
@@ -8485,7 +8499,7 @@ function showTab(tab, focusId) {
     (tab === 'reminders' || tab === 'notes' || tab === 'todos') ? '' : 'none';
   if (typeof _qaddSync === 'function') _qaddSync(tab);
   var _tqr = document.getElementById('today-qr');
-  if (_tqr) _tqr.style.display = (tab === 'today' && typeof _qrOk === 'function' && _qrOk()) ? '' : 'none';
+  if (_tqr) { _tqr.style.display = (tab === 'today') ? '' : 'none'; if (typeof _qrSyncLabels === 'function') _qrSyncLabels(); }
   // панель «🎤 Голос» — только на вкладках, где можно создать запись голосом
   [['note', 'notes'], ['todo', 'todos'], ['reminder', 'reminders']].forEach(function (m) {
     var bar = document.getElementById('vc-bar-' + m[0]);
@@ -12681,7 +12695,7 @@ window._qaddSync = function (tab) {
 };
 window.qaddOpen = function () {
   var ov = document.getElementById('qadd-ov');
-  var qb = document.getElementById('qadd-qr'); if (qb) qb.style.display = _qrOk() ? '' : 'none';
+  var qb = document.getElementById('qadd-qr'); if (qb) qb.style.display = _qrAny() ? '' : 'none';
   ov.classList.add('show');
   _qaItems = []; _qaRender();
   var i = document.getElementById('qadd-in'); i.value = '';
@@ -12819,17 +12833,27 @@ window._qrOk = function () {
   // на ПК и в веб-версии камеры нет; остальное (Android, iOS, их варианты) — можно
   return ['tdesktop', 'macos', 'web', 'weba', 'webk', 'unigram', 'unknown', ''].indexOf(String(tg.platform || '')) < 0;
 };
-// вкладка «Сегодня» открывается при старте раньше, чем загружается этот код, — показать кнопку сразу
+// QRGALLERY v1: QR-код можно взять и из галереи — это работает везде, даже на ПК (там — выбор файла)
+window._qrAny = function () { return true; };
+window._qrSyncLabels = function () {
+  var cam = document.getElementById('today-qr-cam'), gal = document.getElementById('today-qr-gal');
+  if (!cam || !gal) return;
+  var c = _qrOk();
+  cam.style.display = c ? '' : 'none';
+  gal.textContent = c ? '🖼 Галерея' : '🖼 С картинки';
+};
+// вкладка «Сегодня» открывается при старте раньше, чем загружается этот код, — показать кнопки сразу
 (function () {
   function sync() {
     var b = document.getElementById('today-qr');
-    if (b) b.style.display = ((typeof currentTab === 'undefined' || currentTab === 'today') && _qrOk()) ? '' : 'none';
+    if (b) b.style.display = (typeof currentTab === 'undefined' || currentTab === 'today') ? '' : 'none';
+    _qrSyncLabels();
   }
   sync();
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sync);
   window.addEventListener('load', sync);
 })();
-window.qrScan = function (onText) {
+function _qrCamera(onText) {
   var tg = _qrTg();
   try {
     tg.showScanQrPopup({ text: 'Наведи на QR-код' }, function (data) {
@@ -12839,13 +12863,116 @@ window.qrScan = function (onText) {
       return true;                                      // закрыть сканер
     });
   } catch (e) { toast('Сканер недоступен'); }
-};
-window.todayQr = function () {                      // Сегодня: QR → ✨ с распознанным текстом
-  qrScan(function (t) {
-    qaddOpen();
-    document.getElementById('qadd-in').value = t;
-    qaddGo();
+}
+// ── распознавание QR на картинке ──
+var _jsqrP = null;
+function _loadJsQR() {
+  if (window.jsQR) return Promise.resolve(window.jsQR);
+  if (_jsqrP) return _jsqrP;
+  _jsqrP = new Promise(function (res, rej) {
+    var sc = document.createElement('script');
+    sc.src = '/miniapp/jsqr.js?v=1.4.0';
+    sc.onload = function () { window.jsQR ? res(window.jsQR) : rej(new Error('jsQR')); };
+    sc.onerror = function () { _jsqrP = null; rej(new Error('jsQR не загрузился')); };
+    document.head.appendChild(sc);
   });
+  return _jsqrP;
+}
+function _qrImgEl(file) {
+  return new Promise(function (res, rej) {
+    var u = URL.createObjectURL(file), im = new Image();
+    im.onload = function () { res(im); setTimeout(function () { URL.revokeObjectURL(u); }, 1000); };
+    im.onerror = function () { URL.revokeObjectURL(u); rej(new Error('Не картинка')); };
+    im.src = u;
+  });
+}
+function _qrLoadImage(file) {
+  if (window.createImageBitmap) return createImageBitmap(file).catch(function () { return _qrImgEl(file); });
+  return _qrImgEl(file);
+}
+window._qrDecodeImage = async function (src) {      // src: ImageBitmap | <img> | <canvas>
+  var W = src.width || src.naturalWidth, H = src.height || src.naturalHeight;
+  // 1) встроенный в телефон распознаватель (Android/Chrome) — быстро и надёжно
+  if ('BarcodeDetector' in window && !window._qrNoNative) {
+    try {
+      var fm = await BarcodeDetector.getSupportedFormats();
+      if (fm.indexOf('qr_code') >= 0) {
+        var r = await new BarcodeDetector({ formats: ['qr_code'] }).detect(src);
+        if (r && r.length && r[0].rawValue) return r[0].rawValue;
+      }
+    } catch (e) {}
+  }
+  // 2) jsQR — несколько масштабов: мелкий QR на большом фото / огромный QR на скриншоте
+  var jsQR = await _loadJsQR();
+  var sizes = [1200, 2000, 700, 400], seen = {};
+  for (var k = 0; k < sizes.length; k++) {
+    var sc = Math.min(1, sizes[k] / Math.max(W, H)), w = Math.max(1, Math.round(W * sc)), h = Math.max(1, Math.round(H * sc));
+    if (seen[w]) continue; seen[w] = 1;
+    var cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    var cx = cv.getContext('2d', { willReadFrequently: true });
+    cx.fillStyle = '#fff'; cx.fillRect(0, 0, w, h);   // прозрачный PNG → белый фон
+    cx.drawImage(src, 0, 0, w, h);
+    var d = cx.getImageData(0, 0, w, h);
+    var q = jsQR(d.data, w, h, { inversionAttempts: 'attemptBoth' });
+    if (q && q.data) return q.data;
+  }
+  return null;
+};
+window.qrFromFile = async function (file) {
+  if (!file) return null;
+  if (!/^image\//.test(file.type || '') && !/\.(jpe?g|png|gif|webp|bmp|heic|heif)$/i.test(file.name || '')) throw new Error('Нужна картинка');
+  var img = await _qrLoadImage(file);
+  return await _qrDecodeImage(img);
+};
+// выбор картинки → текст QR. Вызывать прямо из нажатия: иначе телефон не откроет галерею
+window.qrPickImage = function (onText) {
+  var inp = document.createElement('input');
+  inp.type = 'file'; inp.accept = 'image/*'; inp.id = 'qr-file';
+  inp.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;';
+  inp.onchange = async function () {
+    var f = inp.files && inp.files[0];
+    inp.remove();
+    if (!f) return;
+    if (typeof toast === 'function') toast('Ищу QR-код на картинке…');
+    try {
+      var t = String((await qrFromFile(f)) || '').trim();
+      if (!t) { toast('На картинке не нашёл QR-код. Попробуй обрезать фото поближе к коду'); return; }
+      try { Telegram.WebApp.HapticFeedback.notificationOccurred('success'); } catch (e) {}
+      onText(t);
+    } catch (e) {
+      toast(/jsQR/.test(String(e && e.message)) ? 'Не удалось загрузить распознавание, проверь связь' : 'Не получилось открыть картинку');
+    }
+  };
+  var old = document.getElementById('qr-file'); if (old) old.remove();
+  document.body.appendChild(inp);
+  inp.click();
+};
+// маленькие кнопки «📷 QR»: на телефоне — выбор «Камера / Галерея», на ПК — сразу файл
+window.qrScan = function (onText) {
+  if (!_qrOk()) return qrPickImage(onText);
+  var old = document.getElementById('qr-sheet'); if (old) old.remove();
+  var ov = document.createElement('div');
+  ov.id = 'qr-sheet'; ov.className = 'qr-sheet-ov';
+  ov.innerHTML = '<div class="qr-sheet"><div class="t">QR-код</div>' +
+    '<button data-a="cam">📷 Сканировать камерой</button>' +
+    '<button data-a="gal">🖼 Выбрать из галереи</button>' +
+    '<button class="cancel" data-a="x">Отмена</button></div>';
+  ov.addEventListener('click', function (e) {
+    var a = e.target && e.target.getAttribute && e.target.getAttribute('data-a');
+    if (e.target === ov || a === 'x') { ov.remove(); return; }
+    if (a === 'cam') { ov.remove(); _qrCamera(onText); }
+    if (a === 'gal') { ov.remove(); qrPickImage(onText); }   // в том же нажатии — галерея откроется
+  });
+  document.body.appendChild(ov);
+};
+function _todayQrDone(t) {
+  qaddOpen();
+  document.getElementById('qadd-in').value = t;
+  qaddGo();
+}
+window.todayQrGallery = function () { qrPickImage(_todayQrDone); };
+window.todayQr = function () {                      // Сегодня: камера → ✨ с распознанным текстом
+  if (_qrOk()) _qrCamera(_todayQrDone); else qrPickImage(_todayQrDone);
 };
 window.qaddQr = function () {
   qrScan(function (t) {
