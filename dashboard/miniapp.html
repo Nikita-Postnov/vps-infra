@@ -2703,7 +2703,9 @@ function renderHelp() {
   if (!el) return;
   let box = document.getElementById('help-sections');
   if (!box) {
-    el.innerHTML = '<input id="help-search" placeholder="Поиск команды..." oninput="renderHelp()" style="width:100%;padding:9px 12px;border-radius:8px;border:1px solid var(--border);background:var(--input-bg);color:var(--text);font-size:14px;margin-bottom:12px;box-sizing:border-box;"><div id="help-sections"></div>';
+    el.innerHTML = '<details class="rem-settings-details" id="help-tabs-box"><summary>📖 Справка по вкладкам</summary>' +
+      '<div style="margin-top:10px;">' + _tabHelpHtml() + '</div></details>' +
+      '<input id="help-search" placeholder="Поиск команды..." oninput="renderHelp()" style="width:100%;padding:9px 12px;border-radius:8px;border:1px solid var(--border);background:var(--input-bg);color:var(--text);font-size:14px;margin-bottom:12px;box-sizing:border-box;"><div id="help-sections"></div>';
     box = document.getElementById('help-sections');
   }
   const sections = _parseHelp();
@@ -6874,8 +6876,7 @@ function _renderSystem(d) {
     + '<div id="monitor-status" style="font-size:12px;margin-top:6px;opacity:0.75;"></div></div>';
   html += '<div class="sys-sec"><div class="sys-hd">\ud83d\udcca \u041c\u0435\u0442\u0440\u0438\u043a\u0438 (24\u0447)</div>'
     + '<div id="metrics-chart"><div class="loading" style="padding:8px">\u0417\u0430\u0433\u0440\u0443\u0437\u043a\u0430\u2026</div></div></div>';
-  html += '<div class="sys-sec"><div class="sys-hd">📖 Справка по вкладкам</div>'
-    + '<details class="tab-help"><summary>☀️ Сегодня</summary><div class="tab-help-body">📷 Сканировать QR-код — текст с кода сразу в ✨ (заметка, задача, напоминание). Что на сегодня: напоминания, задачи, ДР. Курсы, погода. Секундомер и таймер (у Сегодня и Тренировки своё время), калькулятор времени, тихий час.</div></details><details class="tab-help"><summary>🔔 Напоминания</summary><div class="tab-help-body">Дата, время, повторы, второе время. Шаблоны ⭐, вложения, голос. ✏️ правка, ⧉ дубль, ⎘ копировать, +1ч / +3ч / Завтра.</div></details><details class="tab-help"><summary>📝 Заметки</summary><div class="tab-help-body">Теги, вложения, Markdown (Ж / К / код), чекбоксы «- [ ]». ✏️ правка, ⧉ дубль, голос. Длинные сворачиваются — «Свернуть» и сверху, и снизу.</div></details><details class="tab-help"><summary>✅ Задачи</summary><div class="tab-help-body">Несколько списков, вложения, голос. Тап — правка, ⎘ копировать. Автоочистка выполненных.</div></details><details class="tab-help"><summary>🗺️ Карта</summary><div class="tab-help-body">Адреса, маршрут, ▶ Вести — пошагово. Мои места, ⇔ разворот.</div></details><details class="tab-help"><summary>🛒 Купить</summary><div class="tab-help-body">Покупки: тап — куплено, 🧹 убрать купленное.</div></details><details class="tab-help"><summary>💳 Подписки</summary><div class="tab-help-body">Регулярные платежи. Сверху — ближайшее списание и сколько уйдёт за 30 дней. Строка понимает «яндекс плюс 399 каждый месяц 15-го». «Оплачено до» — если заплачено наперёд. Бот напоминает за N дней.</div></details><details class="tab-help"><summary>👥 Общие</summary><div class="tab-help-body">Списки вместе с другими из бота: позвать, отметить, видно кто что добавил. Изменения — сводкой в бот после 2 мин тишины.</div></details><details class="tab-help"><summary>👁 Слежение</summary><div class="tab-help-body">Цена или текст страницы. Условие «ниже 5000», как часто проверять. Изменилось — пишет в бот. 🔁 — проверить сейчас. 📷 — ссылка с QR-кода.</div></details><details class="tab-help"><summary>🧠 Спроси</summary><div class="tab-help-body">Вопрос по своим записям — ответ со ссылками [1]; тап по источнику открывает запись. Ищет на сервере, Groq только формулирует. 🧹 — очистить.</div></details><details class="tab-help"><summary>📚 Словарь</summary><div class="tab-help-body">✍️ Своё — определение своими словами, можно надиктовать 🎤; ✏️ у слова — переписать. Слова с объяснением от ИИ: значение, пример, синонимы. 🎯 Проверь себя. Тот же словарь, что /word в боте.</div></details><details class="tab-help"><summary>🏋️ Тренировка</summary><div class="tab-help-body">Чек-листы подходов, отметки, сброс. Таймер отдыха (своё время), радио.</div></details><details class="tab-help"><summary>📋 Чек-лист</summary><div class="tab-help-body">Обычные чек-листы с подпунктами.</div></details><details class="tab-help"><summary>📅 Календарь</summary><div class="tab-help-body">Напоминания и ДР по дням месяца.</div></details><details class="tab-help"><summary>🎂 Дни рождения</summary><div class="tab-help-body">Список, возраст, поздравление от ИИ, напоминания.</div></details><details class="tab-help"><summary>🔍 Поиск</summary><div class="tab-help-body">По заметкам, задачам, чек-листам, напоминаниям. «Перейти» — к записи.</div></details><details class="tab-help"><summary>📖 Команды</summary><div class="tab-help-body">Все команды бота по разделам, поиск, тап — скопировать.</div></details><details class="tab-help"><summary>🧪 Тестирование</summary><div class="tab-help-body">Конспекты QA от ИИ (📖 подробнее, 💼 вопросы с собесов). Инструменты: Pairwise, BVA, классы эквивалентности, злые значения, таблица решений.</div></details><details class="tab-help"><summary>🖥️ Система</summary><div class="tab-help-body">Сервисы, ресурсы, метрики за 24 ч. AI-Ops: автопочинка, аудит, журнал (🧹 очистить). Пользователи, кэш, эта справка.</div></details><details class="tab-help"><summary>🔐 Пароли</summary><div class="tab-help-body">Сейф. Мастер-пароль не уходит с устройства. На телефоне — вход по отпечатку/лицу: включить внутри, под кнопками.</div></details><details class="tab-help"><summary>💬 GPT</summary><div class="tab-help-body">Чат с ИИ, история сохраняется.</div></details><details class="tab-help"><summary>📁 Хранилище</summary><div class="tab-help-body">Файлы на сервере: папки, загрузка, превью.</div></details><details class="tab-help"><summary>🎮 Игра</summary><div class="tab-help-body">NP Runner.</div></details><details class="tab-help"><summary>✨ Быстро записать</summary><div class="tab-help-body">Кнопка ✨ внизу слева. Пишу или говорю как есть — ИИ раскладывает: напоминание, задача, заметка, покупки. Перед сохранением можно поправить раздел, текст и время. 📷 — с QR-кода.</div></details><details class="tab-help"><summary>↕ Порядок вкладок</summary><div class="tab-help-body">Телефон: удержать вкладку и тащить. ПК: тащить мышью. Порядок общий для всех устройств, свайпы идут по нему. Вернуть как было — Система → Кэш.</div></details><details class="tab-help"><summary>🖱 На ПК</summary><div class="tab-help-body">Правый клик — копировать / вставить / выделить всё.</div></details>' + '</div>';
+  html += '<div class="sys-sec"><div class="sys-hd">📖 Справка по вкладкам</div>' + _tabHelpHtml() + '</div>';
   html += '<div class="sys-ts">Обновлено: ' + escHtml(d.ts || '') +
     ' · <a href="#" onclick="event.preventDefault();loadSystem()">Обновить</a></div>';
   return html;
@@ -13465,6 +13466,64 @@ window.wdOwnSave = async function () {
     } finally { busy = false; btn.disabled = false; btn.textContent = 'Проверить'; }
   };
 })();
+</script>
+<script>
+// ─────── TABHELP v2: справка по вкладкам — один список, тест сверяет его с вкладками ───────
+// [вкладка, заголовок, текст, только владельцу]. Добавил вкладку — добавь строку (иначе упадёт test_tab_help.py).
+window._TAB_HELP = [
+  ['today', '☀️ Сегодня', 'Что на сегодня: напоминания, задачи, ДР; курсы и погода. QR-код: 📷 Камерой или 🖼 Галерея (с картинки или скриншота) — текст сразу в ✨. 💱 Конвертер валют по курсу ЦБ: в заголовке курс пары, ⇅ — поменять местами, тап по результату — скопировать. Секундомер и таймер (у Сегодня и Тренировки своё время), калькулятор времени, тихий час. Раскрыт блок или свёрнут — запоминается на всех устройствах.'],
+  ['reminders', '🔔 Напоминания', 'Дата, время, повторы, второе время. Шаблоны ⭐, вложения, голос. ✏️ правка, ⧉ дубль, ⎘ копировать, +1ч / +3ч / Завтра.'],
+  ['notes', '📝 Заметки', 'Теги, вложения, Markdown (Ж / К / код), чекбоксы «- [ ]». ✏️ правка, ⧉ дубль (с вложениями), голос. Длинные сворачиваются — «Свернуть» и сверху, и снизу.'],
+  ['todos', '✅ Задачи', 'Несколько списков, вложения, голос. Тап — правка, ⎘ копировать. Автоочистка выполненных.'],
+  ['map', '🗺️ Карта', 'Адреса, маршрут, ▶ Вести — пошагово. Мои места, ⇔ разворот.'],
+  ['shop', '🛒 Купить', 'Покупки: тап — куплено, 🧹 убрать купленное.'],
+  ['subs', '💳 Подписки', 'Регулярные платежи. Сверху — ближайшее списание и сколько уйдёт за 30 дней. Строка понимает «яндекс плюс 399 каждый месяц 15-го». «Оплачено до» — если заплачено наперёд. Бот напоминает за N дней.'],
+  ['shared', '👥 Общие', 'Списки вместе с другими из бота: позвать, отметить, видно кто что добавил. Изменения — сводкой в бот после 2 мин тишины.'],
+  ['watch', '👁 Слежение', 'Цена или текст страницы. Условие «ниже 5000», как часто проверять. Изменилось — пишет в бот. 🔁 — проверить сейчас. 📷 QR — ссылка с кода, камерой или из галереи. Яндекс Маркет — только цена.'],
+  ['recall', '🧠 Спроси', 'Вопрос по своим записям — ответ со ссылками [1]; тап по источнику открывает запись. Ищет на сервере, Groq только формулирует. 🧹 — очистить.'],
+  ['words', '📚 Словарь', '✍️ Своё — определение своими словами, можно надиктовать 🎤; ✏️ у слова — переписать. Слова с объяснением от ИИ: значение, пример, синонимы. 🎯 Проверь себя. Тот же словарь, что /word в боте.', 1],
+  ['spell', '✍️ Правописание', 'Слово или короткая фраза: верно или нет, варианты исправления с пояснениями и какое правило нарушено. Мат тоже проверяется (🔞). Тап по варианту — скопировать; «Недавние» — проверить снова.'],
+  ['checks', '🏋️ Тренировка', 'Чек-листы подходов, отметки, сброс. Таймер отдыха (своё время), радио.'],
+  ['checks2', '📋 Чек-лист', 'Обычные чек-листы с подпунктами.'],
+  ['calendar', '📅 Календарь', 'Напоминания и ДР по дням месяца.'],
+  ['birthdays', '🎂 Дни рождения', 'Список, возраст, поздравление от ИИ, напоминания.'],
+  ['search', '🔍 Поиск', 'По заметкам, задачам, чек-листам, напоминаниям. «Перейти» — к записи.'],
+  ['help', '📖 Команды', 'Все команды бота по разделам, поиск, тап — скопировать. Сверху — эта справка.'],
+  ['qa', '🧪 Тестирование', 'Конспекты QA от ИИ (📖 подробнее, 💼 вопросы с собесов). Инструменты: Pairwise, BVA, классы эквивалентности, злые значения, таблица решений.'],
+  ['system', '🖥️ Система', 'Сервисы, ресурсы, метрики за 24 ч. AI-Ops: автопочинка, аудит, последняя проверка, журнал (🧹 очистить). Пользователи, кэш, эта справка.', 1],
+  ['vault', '🔐 Пароли', 'Сейф. Мастер-пароль не уходит с устройства. На телефоне — вход по отпечатку/лицу: включить внутри, под кнопками.', 1],
+  ['gpt', '💬 GPT', 'Чат с ИИ, история сохраняется.'],
+  ['storage', '📁 Хранилище', 'Файлы на сервере: папки, загрузка, превью; картинки приближаются.', 1],
+  ['game', '🎮 Игра', 'NP Runner.']
+];
+window._TAB_HELP_EXTRA = [
+  ['✨ Быстро записать', 'Кнопка ✨ внизу слева. Пишу или говорю как есть — ИИ раскладывает: напоминание, задача, заметка, покупки. Перед сохранением можно поправить раздел, текст и время. 📷 QR — камерой или из галереи.'],
+  ['🔍 Картинки во вложениях', 'Тап — открыть. Два пальца или двойное нажатие — приблизить, одним пальцем — двигать, двойное нажатие — обратно. На ПК — колесо мыши, двойной клик, ➕ / ➖.'],
+  ['↕ Порядок вкладок', 'Телефон: удержать вкладку и тащить. ПК: тащить мышью. Порядок общий для всех устройств, свайпы идут по нему; эта справка — в том же порядке. Вернуть как было — Система → Кэш.', 1],
+  ['↕ Порядок вкладок', 'Телефон: удержать вкладку и тащить. ПК: тащить мышью. Порядок общий для всех устройств, свайпы идут по нему; эта справка — в том же порядке.', 2],
+  ['🖱 На ПК', 'Правый клик — копировать / вставить / выделить всё.']
+];
+window._tabHelpHtml = function () {
+  var owner = true;
+  try { var u = Telegram.WebApp.initDataUnsafe.user; owner = !(u && u.id && u.id !== 507121583); } catch (e) {}
+  var by = {};
+  _TAB_HELP.forEach(function (h) { by[h[0]] = h; });
+  // порядок — как сейчас стоят вкладки (после перетаскивания); скрытые не показываем
+  var order = Array.prototype.map.call(document.querySelectorAll('.tabs > .tab[data-tab]'), function (t) {
+    return t.style.display === 'none' ? null : t.dataset.tab;
+  }).filter(Boolean);
+  _TAB_HELP.forEach(function (h) { if (order.indexOf(h[0]) < 0 && document.querySelector('.tabs > .tab[data-tab="' + h[0] + '"]') === null) order.push(h[0]); });
+  function item(t, b) { return '<details class="tab-help"><summary>' + t + '</summary><div class="tab-help-body">' + b + '</div></details>'; }
+  var out = '<div class="tab-help-list">' + order.map(function (id) {
+    var h = by[id];
+    if (!h || (h[3] && !owner)) return '';
+    return item(h[1], h[2]);
+  }).join('');
+  return out + _TAB_HELP_EXTRA.map(function (h) {
+    if ((h[2] === 1 && !owner) || (h[2] === 2 && owner)) return '';
+    return item(h[0], h[1]);
+  }).join('') + '</div>';
+};
 </script>
 </body>
 </html>
