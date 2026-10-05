@@ -756,7 +756,6 @@ body {
 .sp-hist-h button { background:none; border:none; color:var(--link); font-size:12px; cursor:pointer; }
 .sp-hist { display:flex; flex-wrap:wrap; gap:6px; }
 .sp-hist span { font-size:13px; background:var(--secondary); border-radius:8px; padding:5px 9px; cursor:pointer; }
-.sp-hint { font-size:12px; color:var(--hint); margin:-4px 2px 12px; }
 /* WORDSOWN v1 */
 .wd-add .wd-own-btn { background:var(--secondary); color:var(--text); border:1px solid var(--overlay); font-size:14px; padding:0 10px; white-space:nowrap; }
 #wd-ed-ov .modal label { margin-top:2px; }
@@ -13416,11 +13415,10 @@ window.wdOwnSave = async function () {
     var box = document.getElementById('spell-list'); if (!box) return;
     if (!document.getElementById('sp-in')) {
       box.innerHTML =
-        '<div class="sp-form"><input id="sp-in" maxlength="100" placeholder="Слово или короткая фраза" autocomplete="off" ' +
+        '<div class="sp-form"><input id="sp-in" maxlength="100" placeholder="Слово или фраза" autocomplete="off" ' +
           'autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" ' +
           'onkeydown="if(event.key===\'Enter\'){event.preventDefault();spellCheck();}">' +
           '<button id="sp-btn" onclick="spellCheck()">Проверить</button></div>' +
-        '<div class="sp-hint">Проверяю любые слова — и нецензурные тоже. Нажми на вариант, чтобы скопировать.</div>' +
         '<div id="sp-res"></div><div id="sp-hist-box"></div>';
     }
     renderHist();
