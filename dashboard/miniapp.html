@@ -1579,23 +1579,142 @@ const tg = window.Telegram?.WebApp;
     return /\.(jpe?g|png|gif|webp|bmp|heic|heif)$/i.test(name || '');
   }
 
+
+  // ── IMGZOOM v1: приближение картинок (у MiniApp зум страницы выключен — делаем свой) ──
+  // Два пальца — масштаб, один палец — двигать, двойное нажатие — 2.5× / назад,
+  // колесо мыши и двойной клик — на ПК. stage — рамка (overflow:hidden), img заполняет её.
+  window._imgZoom = function (stage, img, opts) {
+    opts = opts || {};
+    var MAX = 6, s = 1, tx = 0, ty = 0, pts = {}, g = null, lastTap = 0, lastTapX = 0, lastTapY = 0, anim = 0;
+    stage.style.touchAction = 'none';
+    stage.style.overflow = 'hidden';
+    img.style.transformOrigin = '0 0';
+    img.style.willChange = 'transform';
+    img.draggable = false;
+    function box() { return stage.getBoundingClientRect(); }
+    function clamp() {
+      var r = box();
+      if (s <= 1.001) { s = 1; tx = 0; ty = 0; return; }
+      tx = Math.min(0, Math.max(r.width - r.width * s, tx));
+      ty = Math.min(0, Math.max(r.height - r.height * s, ty));
+    }
+    function apply(smooth) {
+      clamp();
+      img.style.transition = smooth ? 'transform .18s ease-out' : 'none';
+      img.style.transform = 'translate(' + tx + 'px,' + ty + 'px) scale(' + s + ')';
+      stage.style.cursor = s > 1 ? 'grab' : '';
+      if (opts.onChange) opts.onChange(s);
+    }
+    // масштаб ns вокруг точки (px,py) в координатах рамки
+    function zoomAt(ns, px, py, smooth) {
+      ns = Math.max(1, Math.min(MAX, ns));
+      var cx = (px - tx) / s, cy = (py - ty) / s;
+      s = ns; tx = px - cx * s; ty = py - cy * s;
+      apply(smooth);
+    }
+    function local(e) { var r = box(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+    function two() {
+      var k = Object.keys(pts); if (k.length < 2) return null;
+      var a = pts[k[0]], b = pts[k[1]];
+      return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+    }
+    function down(e) {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      try { stage.setPointerCapture(e.pointerId); } catch (x) {}
+      pts[e.pointerId] = local(e);
+      var t = two();
+      if (t) g = { pinch: true, d0: t.d, s0: s, cx: (t.mx - tx) / s, cy: (t.my - ty) / s };
+      else g = { pinch: false, x0: pts[e.pointerId].x, y0: pts[e.pointerId].y, tx0: tx, ty0: ty, moved: 0, t: Date.now() };
+      if (s > 1) stage.style.cursor = 'grabbing';
+      e.preventDefault();
+    }
+    function move(e) {
+      if (!(e.pointerId in pts) || !g) return;
+      pts[e.pointerId] = local(e);
+      if (g.pinch) {
+        var t = two(); if (!t) return;
+        s = Math.max(1, Math.min(MAX, g.s0 * t.d / g.d0));
+        tx = t.mx - g.cx * s; ty = t.my - g.cy * s;   // точка под пальцами остаётся под пальцами
+        apply(false);
+      } else {
+        var p = pts[e.pointerId], dx = p.x - g.x0, dy = p.y - g.y0;
+        g.moved = Math.max(g.moved, Math.abs(dx) + Math.abs(dy));
+        if (s > 1) { tx = g.tx0 + dx; ty = g.ty0 + dy; apply(false); }
+      }
+      e.preventDefault();
+    }
+    function up(e) {
+      if (!(e.pointerId in pts)) return;
+      var p = pts[e.pointerId];
+      delete pts[e.pointerId];
+      var left = Object.keys(pts);
+      if (g && g.pinch) {
+        // убрал один палец из двух — продолжаем двигать оставшимся
+        if (left.length === 1) { var q = pts[left[0]]; g = { pinch: false, x0: q.x, y0: q.y, tx0: tx, ty0: ty, moved: 99, t: 0 }; }
+        else g = null;
+        return;
+      }
+      if (g && !g.pinch && g.moved < 10 && e.pointerType !== 'mouse') {
+        var now = Date.now();
+        if (now - lastTap < 320 && Math.hypot(p.x - lastTapX, p.y - lastTapY) < 40) {
+          zoomAt(s > 1.05 ? 1 : 2.5, p.x, p.y, true);
+          lastTap = 0;
+        } else { lastTap = now; lastTapX = p.x; lastTapY = p.y; }
+      }
+      g = left.length ? g : null;
+      stage.style.cursor = s > 1 ? 'grab' : '';
+    }
+    stage.addEventListener('pointerdown', down);
+    stage.addEventListener('pointermove', move);
+    stage.addEventListener('pointerup', up);
+    stage.addEventListener('pointercancel', up);
+    stage.addEventListener('wheel', function (e) {
+      e.preventDefault();
+      var p = local(e);
+      zoomAt(s * Math.exp(-e.deltaY * 0.0022), p.x, p.y, false);
+    }, { passive: false });
+    stage.addEventListener('dblclick', function (e) {
+      var p = local(e);
+      zoomAt(s > 1.05 ? 1 : 2.5, p.x, p.y, true);
+    });
+    // жесты Safari (iOS) — не даём странице самой масштабироваться
+    ['gesturestart', 'gesturechange'].forEach(function (n) { stage.addEventListener(n, function (e) { e.preventDefault(); }); });
+    var api = {
+      reset: function () { s = 1; tx = 0; ty = 0; apply(true); },
+      zoomIn: function () { var r = box(); zoomAt(s * 1.6, r.width / 2, r.height / 2, true); },
+      zoomOut: function () { var r = box(); zoomAt(s / 1.6, r.width / 2, r.height / 2, true); },
+      get scale() { return s; }
+    };
+    stage._zoom = api;
+    return api;
+  };
+
   window.openAttachLightbox = function (url, name) {
     var old = document.getElementById('attach-lightbox');
     if (old) old.remove();
     var ov = document.createElement('div');
     ov.id = 'attach-lightbox';
-    ov.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,0.92);' +
+    ov.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,0.97);' +
       'display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;';
     ov.onclick = function (e) { if (e.target === ov) ov.remove(); };
 
+    var stage = document.createElement('div');
+    stage.className = 'zoom-stage';
+    stage.style.cssText = 'position:relative;flex:1 1 auto;min-height:0;width:100%;border-radius:8px;';
     var img = document.createElement('img');
     img.src = url;
     img.alt = '';
-    img.style.cssText = 'max-width:100%;max-height:82vh;object-fit:contain;border-radius:8px;';
+    img.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain;user-select:none;-webkit-user-select:none;';
+    stage.appendChild(img);
 
     var hint = document.createElement('div');
-    hint.textContent = '\u041d\u0430 \u0442\u0435\u043b\u0435\u0444\u043e\u043d\u0435 \u043c\u043e\u0436\u043d\u043e \u0437\u0430\u0436\u0430\u0442\u044c \u043a\u0430\u0440\u0442\u0438\u043d\u043a\u0443';
-    hint.style.cssText = 'color:var(--hint);font-size:12px;margin-top:10px;';
+    hint.className = 'zoom-hint';
+    var _hintBase = 'Два пальца или двойное нажатие — приблизить';
+    hint.textContent = _hintBase;
+    hint.style.cssText = 'color:var(--hint);font-size:12px;margin-top:10px;text-align:center;min-height:15px;';
+    var zoom = window._imgZoom(stage, img, { onChange: function (k) {
+      hint.textContent = k > 1.01 ? Math.round(k * 100) + '% · двойное нажатие — вернуть' : _hintBase;
+    } });
 
     var cl = document.createElement('button');
     cl.textContent = '\u2716 \u0417\u0430\u043a\u0440\u044b\u0442\u044c';
@@ -1656,7 +1775,13 @@ const tg = window.Telegram?.WebApp;
       };
       bar.appendChild(cp);
     }
-    ov.appendChild(img);
+    var zin = mkBtn('\u2795'), zout = mkBtn('\u2796');           // для ПК без тачпада
+    zin.title = 'Приблизить'; zout.title = 'Отдалить';
+    zin.onclick = function () { zoom.zoomIn(); };
+    zout.onclick = function () { zoom.zoomOut(); };
+    bar.insertBefore(zout, bar.firstChild);
+    bar.insertBefore(zin, bar.firstChild);
+    ov.appendChild(stage);
     ov.appendChild(hint);
     ov.appendChild(bar);
     ov.appendChild(cl);
@@ -12399,7 +12524,9 @@ window._storagePreview=function(rel,name,kind){
   body.innerHTML='<div style="padding:20px;opacity:.6;">\u2026</div>';
   ov.classList.add('show');
   if(kind==='image'){
-    body.innerHTML='<img src="'+url+'" style="max-width:100%;max-height:88vh;object-fit:contain;display:block;">';
+    body.innerHTML='<div class="zoom-stage" style="position:relative;width:100%;height:78vh;"><img src="'+url+'" style="position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain;user-select:none;-webkit-user-select:none;"></div>';
+    var _zs=body.querySelector('.zoom-stage');
+    if(_zs && typeof window._imgZoom==='function') window._imgZoom(_zs,_zs.querySelector('img'));
   } else if(kind==='pdf'){
     body.innerHTML='<iframe src="'+url+'" style="width:100%;height:88vh;border:none;background:#fff;"></iframe>';
   } else if(kind==='video'){
