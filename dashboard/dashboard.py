@@ -9,6 +9,10 @@ import time
 import calendar
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
+import logging
+import shutil
+import httpx
+log = logging.getLogger("dashboard")
 
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
@@ -35,6 +39,25 @@ def _gate_uid_ok(uid) -> bool:
     if not _ISO:
         return u == 993665110
     return True
+
+
+# ISOLATION v2: кто делает запрос — для помощников, которые раньше жёстко подставляли владельца.
+import contextvars as _iso_cv
+_REQ_UID = _iso_cv.ContextVar("req_uid", default=None)
+
+
+def _cur_uid() -> int:
+    v = _REQ_UID.get()
+    try:
+        return int(v) if v is not None else _ADMIN_USER_ID
+    except Exception:
+        return _ADMIN_USER_ID
+
+
+# Служебное (сервер, бот, AI-Ops, пользователи, синхронизация с десктопа) — только владельцу.
+_OWNER_ONLY_PREFIXES = ("/restart/", "/api/system", "/api/aiops", "/api/guests", "/api/users",
+                        "/api/monitor", "/api/sysnotify", "/api/doctor", "/api/qa_cache_clear",
+                        "/api/prometheus", "/api/metrics", "/api/sync/")
 
 
 @app.middleware("http")
@@ -71,6 +94,9 @@ async def _admin_gate(request, call_next):
             request.state.uid = int(uid)
         except Exception:
             request.state.uid = _ADMIN_USER_ID
+        _REQ_UID.set(request.state.uid)
+        if request.state.uid != _ADMIN_USER_ID and path.startswith(_OWNER_ONLY_PREFIXES):
+            return JSONResponse(status_code=403, content={"detail": "Только для владельца"})
     return await call_next(request)
 
 # ── WATCH v1: внешний сторож (GitHub Actions) ─────────────────────────────
@@ -1596,7 +1622,7 @@ def _attach_todo_dir(todo_id: int) -> str:
 
 def _find_todo(todos: dict, todo_id: int):
     """\u0418\u0449\u0435\u0442 \u0437\u0430\u0434\u0430\u0447\u0443 \u043f\u043e id \u0432\u043e \u0432\u0441\u0435\u0445 \u0441\u043f\u0438\u0441\u043a\u0430\u0445 \u0430\u0434\u043c\u0438\u043d\u0430."""
-    user = todos.get(_ADMIN_TODO_UID)
+    user = todos.get(str(_cur_uid()))
     if not isinstance(user, dict):
         return None
     for lst in user.values():
@@ -1616,7 +1642,7 @@ def _rem_atts_read(rem_id: int):
     try:
         row = conn.execute(
             "SELECT attachments FROM reminders WHERE id=? AND user_id=?",
-            (rem_id, ADMIN_USER_ID_FOR_REMINDERS)).fetchone()
+            (rem_id, _cur_uid())).fetchone()
     finally:
         conn.close()
     if row is None:
@@ -1632,8 +1658,7 @@ def _rem_atts_write(rem_id: int, atts: list) -> None:
     conn = sqlite3.connect(DB_PATH)
     try:
         conn.execute("UPDATE reminders SET attachments=? WHERE id=? AND user_id=?",
-                     (_json.dumps(atts, ensure_ascii=False), rem_id,
-                      ADMIN_USER_ID_FOR_REMINDERS))
+                     (_json.dumps(atts, ensure_ascii=False), rem_id, _cur_uid()))
         conn.commit()
     finally:
         conn.close()
@@ -1786,7 +1811,8 @@ async def api_note_attach(note_id: int, file: UploadFile = File(...)):
     notes = _read_json(_NOTES_PATH)
     if not isinstance(notes, list):
         return {"ok": False, "error": "no notes"}
-    note = next((n for n in notes if isinstance(n, dict) and n.get("id") == note_id), None)
+    note = next((n for n in notes if isinstance(n, dict) and n.get("id") == note_id
+                 and _note_owned(n, _cur_uid())), None)
     if note is None:
         return {"ok": False, "error": "note not found"}
 
@@ -1893,7 +1919,8 @@ async def api_note_voice(note_id: int, file: UploadFile = File(...)):
     notes = _read_json(_NOTES_PATH)
     if not isinstance(notes, list):
         return {"ok": False, "error": "no notes"}
-    note = next((n for n in notes if isinstance(n, dict) and n.get("id") == note_id), None)
+    note = next((n for n in notes if isinstance(n, dict) and n.get("id") == note_id
+                 and _note_owned(n, _cur_uid())), None)
     if note is None:
         return {"ok": False, "error": "note not found"}
 
@@ -1944,7 +1971,8 @@ async def api_note_attach_get(note_id: int, att_id: str):
     notes = _read_json(_NOTES_PATH)
     if not isinstance(notes, list):
         raise HTTPException(status_code=404, detail="not found")
-    note = next((n for n in notes if isinstance(n, dict) and n.get("id") == note_id), None)
+    note = next((n for n in notes if isinstance(n, dict) and n.get("id") == note_id
+                 and _note_owned(n, _cur_uid())), None)
     if note is None:
         raise HTTPException(status_code=404, detail="not found")
     meta = next((a for a in (note.get("attachments") or []) if a.get("id") == att_id), None)
@@ -1963,7 +1991,8 @@ async def api_note_attach_delete(note_id: int, att_id: str):
     notes = _read_json(_NOTES_PATH)
     if not isinstance(notes, list):
         return {"ok": False, "error": "no notes"}
-    note = next((n for n in notes if isinstance(n, dict) and n.get("id") == note_id), None)
+    note = next((n for n in notes if isinstance(n, dict) and n.get("id") == note_id
+                 and _note_owned(n, _cur_uid())), None)
     if note is None:
         return {"ok": False, "error": "note not found"}
     atts = note.get("attachments") or []
@@ -1987,21 +2016,38 @@ async def api_note_attach_delete(note_id: int, att_id: str):
 # Своё хранилище (в памяти процесса dashboard), т.к. undo_addon бота держит
 # историю в своей памяти — межпроцессно не разделить.
 _UNDO_TTL = 300  # 5 минут
-_undo_last = {"kind": None, "data": None, "ts": 0.0, "desc": ""}
+_undo_by_uid = {}   # uid → {"kind","data","ts","desc"}; раньше одна на всех — можно было отменить чужое
+
+
+def _undo_slot(uid=None):
+    return _undo_by_uid.setdefault(int(uid if uid is not None else _cur_uid()),
+                                   {"kind": None, "data": None, "ts": 0.0, "desc": ""})
+
+
+def _undo_pending_note_ids():
+    """id заметок, которые ещё можно вернуть (у всех пользователей) — их вложения не трогаем."""
+    out = set()
+    for slot in _undo_by_uid.values():
+        if slot.get("kind") == "note_delete" and (time.time() - slot.get("ts", 0)) <= _UNDO_TTL:
+            nid = ((slot.get("data") or {}).get("note") or {}).get("id")
+            if nid is not None:
+                out.add(str(nid))
+    return out
 
 
 def _undo_record(kind: str, data: dict, desc: str = "") -> None:
-    _undo_last.update({"kind": kind, "data": data, "ts": time.time(), "desc": desc})
+    _undo_slot().update({"kind": kind, "data": data, "ts": time.time(), "desc": desc})
 
 
 def _undo_pop():
-    if not _undo_last.get("kind"):
+    slot = _undo_slot()
+    if not slot.get("kind"):
         return None
-    if (time.time() - _undo_last.get("ts", 0)) > _UNDO_TTL:
-        _undo_last.update({"kind": None, "data": None, "ts": 0.0, "desc": ""})
+    if (time.time() - slot.get("ts", 0)) > _UNDO_TTL:
+        slot.update({"kind": None, "data": None, "ts": 0.0, "desc": ""})
         return None
-    action = dict(_undo_last)
-    _undo_last.update({"kind": None, "data": None, "ts": 0.0, "desc": ""})
+    action = dict(slot)
+    slot.update({"kind": None, "data": None, "ts": 0.0, "desc": ""})
     return action
 
 
@@ -2605,7 +2651,7 @@ async def api_counts(request: Request = None):
         conn.row_factory = sqlite3.Row
         rows = conn.execute(
             "SELECT text FROM reminders WHERE user_id = ? AND enabled IN (?, ?)",
-            (ADMIN_USER_ID_FOR_REMINDERS, ENABLED_ACTIVE, ENABLED_PAUSED),
+            (_cur_uid(), ENABLED_ACTIVE, ENABLED_PAUSED),
         ).fetchall()
         conn.close()
         res["reminders"] = sum(1 for r in rows
@@ -3847,12 +3893,13 @@ async def api_bulk_rem_pause(body: dict, request: Request = None):
 @app.get("/api/undo")
 async def api_undo_peek():
     """Что можно отменить (для показа кнопки)."""
-    if not _undo_last.get("kind"):
+    slot = _undo_slot()
+    if not slot.get("kind"):
         return {"available": False}
-    if (time.time() - _undo_last.get("ts", 0)) > _UNDO_TTL:
+    if (time.time() - slot.get("ts", 0)) > _UNDO_TTL:
         return {"available": False}
-    left = int(_UNDO_TTL - (time.time() - _undo_last["ts"]))
-    return {"available": True, "desc": _undo_last.get("desc", ""), "seconds_left": left}
+    left = int(_UNDO_TTL - (time.time() - slot["ts"]))
+    return {"available": True, "desc": slot.get("desc", ""), "seconds_left": left}
 
 
 @app.post("/api/undo")
@@ -3879,7 +3926,7 @@ async def api_undo():
         todos = _read_json(_TODOS_PATH)
         if not isinstance(todos, dict):
             todos = {}
-        cont = _todos_container(todos)
+        cont = _todos_container(todos, _cur_uid())
         lname = data.get("list", "default")
         cont.setdefault(lname, []).append(data["todo"])
         _write_json(_TODOS_PATH, todos)
@@ -3927,7 +3974,7 @@ async def api_undo():
         todos = _read_json(_TODOS_PATH)
         if not isinstance(todos, dict):
             todos = {}
-        cont = _todos_container(todos)
+        cont = _todos_container(todos, _cur_uid())
         for rec in data["todos"]:
             cont.setdefault(rec.get("list", "default"), []).append(rec["todo"])
         _write_json(_TODOS_PATH, todos)
@@ -3941,7 +3988,7 @@ async def api_undo():
             for rec in data["reminders"]:
                 conn.execute(
                     "UPDATE reminders SET enabled = ? WHERE id = ? AND user_id = ?",
-                    (rec.get("enabled", ENABLED_ACTIVE), rec["id"], ADMIN_USER_ID_FOR_REMINDERS),
+                    (rec.get("enabled", ENABLED_ACTIVE), rec["id"], _cur_uid()),
                 )
             conn.commit()
             conn.close()
@@ -3956,7 +4003,7 @@ async def api_undo():
             conn = sqlite3.connect(DB_PATH)
             conn.execute(
                 "UPDATE reminders SET enabled = ? WHERE id = ? AND user_id = ?",
-                (data.get("enabled", ENABLED_ACTIVE), data["id"], ADMIN_USER_ID_FOR_REMINDERS),
+                (data.get("enabled", ENABLED_ACTIVE), data["id"], _cur_uid()),
             )
             conn.commit()
             conn.close()
@@ -4073,14 +4120,14 @@ def _read_orders():
         d = {}
     if not isinstance(d, dict):
         d = {}
-    u = d.get(_ORDERS_UID)
+    u = d.get(str(_cur_uid()))
     if not isinstance(u, dict):
         u = {}
     return d, u
 
 
 def _write_orders(d, u):
-    d[_ORDERS_UID] = u
+    d[str(_cur_uid())] = u
     _write_json(_ORDERS_PATH, d)
 
 
@@ -4329,9 +4376,9 @@ async def api_checks_remind(body: dict, request: Request = None):
                 "enabled, created_at_utc_ts, source, checklist, cron_expr"
                 ") VALUES (?, ?, ?, ?, 'cron', NULL, NULL, ?, ?, ?, 'tg', ?, ?)",
                 (
-                    ADMIN_CHAT_ID_FOR_REMINDERS,
-                    ADMIN_USER_ID_FOR_REMINDERS,
-                    ADMIN_THREAD_ID_FOR_REMINDERS,
+                    _user_chat_thread(_cur_uid())[0],
+                    _cur_uid(),
+                    _user_chat_thread(_cur_uid())[1],
                     "\U0001f4cb " + name,
                     next_ts,
                     ENABLED_ACTIVE,
@@ -4361,9 +4408,9 @@ async def api_checks_remind(body: dict, request: Request = None):
             "enabled, created_at_utc_ts, source, checklist"
             ") VALUES (?, ?, ?, ?, 'once', NULL, NULL, ?, ?, ?, 'tg', ?)",
             (
-                ADMIN_CHAT_ID_FOR_REMINDERS,
-                ADMIN_USER_ID_FOR_REMINDERS,
-                ADMIN_THREAD_ID_FOR_REMINDERS,
+                _user_chat_thread(_cur_uid())[0],
+                _cur_uid(),
+                _user_chat_thread(_cur_uid())[1],
                 "\U0001f4cb " + name,
                 next_ts,
                 ENABLED_ACTIVE,
@@ -4813,13 +4860,18 @@ async def api_todo_done(todo_id: int, request: Request = None):
     return {"ok": False}
 
 
+def _autoclean_key():
+    u = _cur_uid()
+    return "todos_autoclean" if u == _ADMIN_USER_ID else f"todos_autoclean_{u}"
+
+
 @app.get("/api/todos/autoclean")
 async def api_todos_autoclean_get(request: Request = None):
     """Прочитать настройки авто-очистки выполненных задач."""
     prefs = _read_json(_UIPREFS_PATH)
     if not isinstance(prefs, dict):
         prefs = {}
-    cfg = prefs.get("todos_autoclean") or {}
+    cfg = prefs.get(_autoclean_key()) or {}
     return {"ok": True,
             "enabled": bool(cfg.get("enabled", False)),
             "days": int(cfg.get("days", 30))}
@@ -4837,7 +4889,7 @@ async def api_todos_autoclean_set(body: dict, request: Request = None):
     prefs = _read_json(_UIPREFS_PATH)
     if not isinstance(prefs, dict):
         prefs = {}
-    prefs["todos_autoclean"] = {"enabled": _enabled, "days": _days}
+    prefs[_autoclean_key()] = {"enabled": _enabled, "days": _days}
     _write_json(_UIPREFS_PATH, prefs)
     return {"ok": True, "enabled": _enabled, "days": _days}
 
@@ -5035,22 +5087,23 @@ def _cleanup_orphan_attachments() -> int:
         } if isinstance(notes, list) else set()
 
         # заметка в undo-буфере — её вложения нужны для восстановления
-        pending = None
-        if _undo_last.get("kind") == "note_delete":
-            if (time.time() - _undo_last.get("ts", 0)) <= _UNDO_TTL:
-                note = (_undo_last.get("data") or {}).get("note") or {}
-                if note.get("id") is not None:
-                    pending = str(note["id"])
+        _pend = _undo_pending_note_ids()
+        pending = next(iter(_pend)) if len(_pend) == 1 else None
+        alive |= _pend
 
         # Каталоги задач и напоминаний тоже живые — раньше их не было
         # в alive, и уборщик сносил их при удалении ЛЮБОЙ заметки.
         try:
             _td = _read_json(_TODOS_PATH)
-            for _lst in (_todos_container(_td) or {}).values():
-                if isinstance(_lst, list):
-                    for _t in _lst:
-                        if isinstance(_t, dict) and _t.get("id") is not None:
-                            alive.add("todo_" + str(_t["id"]))
+            # задачи ВСЕХ пользователей: {uid: {список: [...]}} (+ легаси-плоские списки)
+            _conts = [v for v in (_td.values() if isinstance(_td, dict) else []) if isinstance(v, dict)]
+            _conts.append({k: v for k, v in (_td.items() if isinstance(_td, dict) else []) if isinstance(v, list)})
+            for _cont in _conts:
+                for _lst in _cont.values():
+                    if isinstance(_lst, list):
+                        for _t in _lst:
+                            if isinstance(_t, dict) and _t.get("id") is not None:
+                                alive.add("todo_" + str(_t["id"]))
         except Exception:
             # Не смогли прочитать задачи — БЕЗОПАСНЕЕ ничего не удалять,
             # чем снести вложения из-за сбоя чтения.
@@ -5082,8 +5135,11 @@ def _cleanup_orphan_attachments() -> int:
 async def api_note_delete(note_id: int):
     notes = _read_json(_NOTES_PATH)
     if isinstance(notes, list):
-        victim = next((n for n in notes if isinstance(n, dict) and n.get("id") == note_id), None)
-        notes = [n for n in notes if n.get("id") != note_id]
+        victim = next((n for n in notes if isinstance(n, dict) and n.get("id") == note_id
+                       and _note_owned(n, _cur_uid())), None)
+        if victim is None:
+            return {"ok": False}
+        notes = [n for n in notes if n is not victim]
         _write_json(_NOTES_PATH, notes)
         if victim:
             _undo_record("note_delete", {"note": victim},
@@ -5101,7 +5157,7 @@ async def api_note_delete(note_id: int):
 
 @app.get("/api/sync/notes")
 async def sync_get_notes():
-    """Все заметки с UUID для синхронизации."""
+    """Заметки владельца с UUID для синхронизации с десктопом (чужие не отдаём)."""
     notes = _read_json(_NOTES_PATH)
     if not isinstance(notes, list):
         notes = []
@@ -5114,7 +5170,7 @@ async def sync_get_notes():
             changed = True
     if changed:
         _write_json(_NOTES_PATH, notes)
-    return notes
+    return [n for n in notes if _note_owned(n, _ADMIN_USER_ID)]
 
 
 @app.post("/api/sync/notes")
@@ -5160,6 +5216,7 @@ async def sync_push_notes(request: Request):
                 "pinned": inc.get("pinned", False),
                 "ts": inc.get("ts", int(__import__("time").time())),
                 "source": "desktop",
+                "user_id": _ADMIN_USER_ID,   # синхронизация — только владелец
             })
             added += 1
 
@@ -5171,7 +5228,7 @@ async def sync_push_notes(request: Request):
 async def sync_delete_note(note_uuid: str):
     notes = _read_json(_NOTES_PATH)
     if isinstance(notes, list):
-        notes = [n for n in notes if n.get("uuid") != note_uuid]
+        notes = [n for n in notes if not (n.get("uuid") == note_uuid and _note_owned(n, _ADMIN_USER_ID))]
         _write_json(_NOTES_PATH, notes)
         return {"ok": True}
     return {"ok": False}
@@ -5675,7 +5732,7 @@ async def api_rem_settings_get():
         try:
             row = conn.execute(
                 "SELECT escalate_every FROM user_settings WHERE user_id = ?",
-                (ADMIN_USER_ID_FOR_REMINDERS,),
+                (_cur_uid(),),
             ).fetchone()
         except Exception:
             row = None
@@ -5702,7 +5759,7 @@ async def api_rem_settings_set(body: dict):
         conn.execute(
             "INSERT INTO user_settings (user_id, escalate_every) VALUES (?, ?) "
             "ON CONFLICT(user_id) DO UPDATE SET escalate_every = excluded.escalate_every",
-            (ADMIN_USER_ID_FOR_REMINDERS, ev),
+            (_cur_uid(), ev),
         )
         conn.commit()
     finally:
@@ -5925,6 +5982,13 @@ async def api_template_toggle(body: dict):
             key = int(key)
         except Exception:
             return {"ok": False, "error": "bad key"}
+        _c = sqlite3.connect(DB_PATH)
+        try:
+            _mine = _c.execute("SELECT 1 FROM reminders WHERE id=? AND user_id=?", (key, _cur_uid())).fetchone()
+        finally:
+            _c.close()
+        if not _mine:
+            return {"ok": False, "error": "not found"}
     d = _tpl_load()
     lst = d.get(kind) or []
     if key in lst:
@@ -6475,12 +6539,12 @@ def _extract_text(from_type: str, rec_id: int) -> str | None:
         notes = _read_json(_NOTES_PATH)
         if isinstance(notes, list):
             for n in notes:
-                if isinstance(n, dict) and n.get("id") == rec_id:
+                if isinstance(n, dict) and n.get("id") == rec_id and _note_owned(n, _cur_uid()):
                     return (n.get("text") or "").strip()
         return None
     if from_type == "todo":
         data = _read_json(_TODOS_PATH)
-        owner = str(_ADMIN_USER_ID)
+        owner = str(_cur_uid())
         user_data = data.get(owner) if isinstance(data, dict) else None
         if not isinstance(user_data, dict):
             user_data = data if isinstance(data, dict) else {}
@@ -6495,7 +6559,7 @@ def _extract_text(from_type: str, rec_id: int) -> str | None:
         try:
             row = conn.execute(
                 "SELECT text FROM reminders WHERE id = ? AND user_id = ?",
-                (rec_id, ADMIN_USER_ID_FOR_REMINDERS),
+                (rec_id, _cur_uid()),
             ).fetchone()
         finally:
             conn.close()
@@ -6508,7 +6572,8 @@ def _delete_source(from_type: str, rec_id: int) -> bool:
     if from_type == "note":
         notes = _read_json(_NOTES_PATH)
         if isinstance(notes, list):
-            new = [n for n in notes if not (isinstance(n, dict) and n.get("id") == rec_id)]
+            new = [n for n in notes if not (isinstance(n, dict) and n.get("id") == rec_id
+                                            and _note_owned(n, _cur_uid()))]
             if len(new) != len(notes):
                 _write_json(_NOTES_PATH, new)
                 return True
@@ -6517,8 +6582,11 @@ def _delete_source(from_type: str, rec_id: int) -> bool:
         data = _read_json(_TODOS_PATH)
         if not isinstance(data, dict):
             return False
-        owner = str(_ADMIN_USER_ID)
+        owner = str(_cur_uid())
         user_data = data.get(owner)
+        if not isinstance(user_data, dict):
+            if owner != str(_ADMIN_USER_ID):
+                return False                       # плоский легаси-формат — только владельца
         target = user_data if isinstance(user_data, dict) else data
         removed = False
         for lst, items in target.items():
@@ -6535,7 +6603,7 @@ def _delete_source(from_type: str, rec_id: int) -> bool:
         try:
             cur = conn.execute(
                 "DELETE FROM reminders WHERE id = ? AND user_id = ?",
-                (rec_id, ADMIN_USER_ID_FOR_REMINDERS),
+                (rec_id, _cur_uid()),
             )
             conn.commit()
             return cur.rowcount > 0
@@ -6551,19 +6619,22 @@ def _create_target(to_type: str, text: str, when: str | None, list_name: str | N
         if not isinstance(notes, list):
             notes = []
         nid = max((n.get("id", 0) for n in notes if isinstance(n, dict)), default=0) + 1
-        notes.append({
+        _nn = {
             "id": nid, "text": text, "tags": [], "pinned": False,
             "created_at": datetime.now(MSK).strftime("%Y-%m-%d %H:%M"),
-        })
+        }
+        _nn["user_id"] = _cur_uid()   # всегда: бот показывает только заметки с user_id
+        notes.append(_nn)
         _write_json(_NOTES_PATH, notes)
         return True, nid
     if to_type == "todo":
         data = _read_json(_TODOS_PATH)
         if not isinstance(data, dict):
             data = {}
-        owner = str(_ADMIN_USER_ID)
-        # пишем в секцию владельца, если структура с user_key; иначе в плоскую
-        is_legacy_flat = owner not in data and any(isinstance(v, list) for v in data.values())
+        owner = str(_cur_uid())
+        # пишем в секцию пользователя, если структура с user_key; иначе (только у владельца) — в плоскую
+        is_legacy_flat = (owner == str(_ADMIN_USER_ID) and owner not in data
+                          and any(isinstance(v, list) for v in data.values()))
         container = data if is_legacy_flat else data.setdefault(owner, {})
         if not isinstance(container, dict):
             container = data
@@ -6601,7 +6672,7 @@ def _create_target(to_type: str, text: str, when: str | None, list_name: str | N
                 "interval_seconds, weekday_time_hhmm, next_run_utc_ts, "
                 "enabled, created_at_utc_ts, source"
                 ") VALUES (?, ?, ?, ?, 'once', NULL, NULL, ?, ?, ?, 'tg')",
-                (ADMIN_CHAT_ID_FOR_REMINDERS, ADMIN_USER_ID_FOR_REMINDERS, ADMIN_THREAD_ID_FOR_REMINDERS,
+                (*_user_chat_thread(_cur_uid())[:1], _cur_uid(), _user_chat_thread(_cur_uid())[1],
                  text, next_ts, ENABLED_ACTIVE, int(time.time())),
             )
             rid = cur.lastrowid
@@ -6634,7 +6705,7 @@ def _create_recurring_reminder(text: str, kind: str, params: dict):
             "interval_seconds, weekday_time_hhmm, next_run_utc_ts, "
             "enabled, created_at_utc_ts, source"
             ") VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, 'tg')",
-            (ADMIN_CHAT_ID_FOR_REMINDERS, ADMIN_USER_ID_FOR_REMINDERS, ADMIN_THREAD_ID_FOR_REMINDERS,
+            (_user_chat_thread(_cur_uid())[0], _cur_uid(), _user_chat_thread(_cur_uid())[1],
              text.strip(), k, spec, next_ts, ENABLED_ACTIVE, int(time.time())),
         )
         rid = cur.lastrowid
@@ -6951,8 +7022,14 @@ def _fetch_weather(city: str = None) -> dict | None:
 _TIME_PATH = os.path.join(os.path.dirname(str(_NOTES_PATH)), "time_entries.json")
 
 
+def _per_uid_path(base: str) -> str:
+    """Владелец — прежний файл (данные на месте), остальные — свой файл рядом."""
+    u = _cur_uid()
+    return base if u == _ADMIN_USER_ID else base[:-5] + f"_{u}.json"
+
+
 def _time_load() -> dict:
-    d = _read_json(_TIME_PATH)
+    d = _read_json(_per_uid_path(_TIME_PATH))
     if not isinstance(d, dict):
         d = {}
     d.setdefault("active", None)
@@ -6962,7 +7039,7 @@ def _time_load() -> dict:
 
 
 def _time_save(d: dict) -> None:
-    _write_json(_TIME_PATH, d)
+    _write_json(_per_uid_path(_TIME_PATH), d)
 
 
 @app.get("/api/time")
@@ -7135,7 +7212,7 @@ _PLACES_PATH = os.path.join(os.path.dirname(str(_NOTES_PATH)), "map_places.json"
 
 
 def _places_load() -> list:
-    d = _read_json(_PLACES_PATH)
+    d = _read_json(_per_uid_path(_PLACES_PATH))
     return d if isinstance(d, list) else []
 
 
@@ -7157,7 +7234,7 @@ async def api_places_add(body: dict):
     items = [i for i in items if str(i.get("name", "")).lower() != name.lower()]
     items.append({"name": name, "lat": lat, "lon": lon,
                   "label": (body.get("label") or "").strip()})
-    _write_json(_PLACES_PATH, items)
+    _write_json(_per_uid_path(_PLACES_PATH), items)
     return {"ok": True}
 
 
@@ -7165,7 +7242,7 @@ async def api_places_add(body: dict):
 async def api_places_del(name: str):
     items = _places_load()
     left = [i for i in items if str(i.get("name", "")).lower() != name.lower()]
-    _write_json(_PLACES_PATH, left)
+    _write_json(_per_uid_path(_PLACES_PATH), left)
     return {"ok": len(left) < len(items)}
 
 

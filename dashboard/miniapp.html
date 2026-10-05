@@ -879,7 +879,7 @@ body.sel-mode .icon-btn { pointer-events: none; opacity: 0.35; }
       var _tg = window.Telegram && window.Telegram.WebApp;
       var _uid = _tg && _tg.initDataUnsafe && _tg.initDataUnsafe.user && _tg.initDataUnsafe.user.id;
       if (_uid && _uid !== 507121583) {
-        ['storage', 'words'].forEach(function (t) {
+        ['storage', 'words', 'system'].forEach(function (t) {
           var b = document.querySelector('.tab[data-tab="' + t + '"]');
           if (b) b.style.display = 'none';
         });
@@ -9966,6 +9966,8 @@ async function _loadBackupTime() {
   var inp = document.getElementById("backup-time");
   if (!inp) return;
   try {
+    var _bu = window.Telegram && Telegram.WebApp && Telegram.WebApp.initDataUnsafe && Telegram.WebApp.initDataUnsafe.user;
+    if (_bu && _bu.id && _bu.id !== 507121583) return;  // настройка «Системы» — только владельцу
     var r = await fetch("/api/sysnotify");
     var j = await r.json();
     if (j && j.ok && j.backup_time) inp.value = j.backup_time;
