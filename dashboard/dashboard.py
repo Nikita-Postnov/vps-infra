@@ -3407,6 +3407,144 @@ def _word_explain(word: str) -> dict:
     raise ValueError("не понял ответ ИИ")
 
 
+# ── SPELLTAB v1: вкладка «✍️ Правописание» — ИИ + Яндекс.Спеллер, мат тоже проверяется ──
+_SPELL_CACHE = {}
+_SPELL_CACHE_MAX = 500
+
+
+def _spell_yandex(text: str):
+    """Яндекс.Спеллер: [{"word": "превет", "s": ["привет"]}]. None — сервис не ответил.
+    Ходим напрямую (сервер в РФ); не знает многих нецензурных и редких слов."""
+    import httpx
+    try:
+        with httpx.Client(timeout=6) as c:
+            r = c.get("https://speller.yandex.net/services/spellservice.json/checkText",
+                      params={"text": text, "lang": "ru,en", "options": 0})
+        if r.status_code != 200:
+            return None
+        return [{"word": str(e.get("word", "")), "s": [str(x) for x in (e.get("s") or [])][:5]}
+                for e in (r.json() or []) if isinstance(e, dict)]
+    except Exception:
+        return None
+
+
+def _spell_prompt(text: str, hint) -> str:
+    if hint is None:
+        h = "недоступна"
+    elif not hint:
+        h = "ошибок не нашёл"
+    else:
+        h = "; ".join(f"«{e['word']}» → {', '.join(e['s']) or 'нет вариантов'}" for e in hint)
+    return (
+        f"Ты — корректор русской орфографии. Проверь написание: «{text}».\n\n"
+        "Это может быть ЛЮБОЕ слово русского языка, в том числе нецензурное (обсценная лексика, мат), "
+        "грубое, жаргонное, сленговое или просторечное. Это нормальная часть языка: проверяй такие слова "
+        "так же строго, как обычные, пиши их полностью — без звёздочек, сокращений и замен на мягкие "
+        "синонимы, не отказывайся и не делай замечаний о лексике. У мата есть нормативное написание "
+        "(например: «пиздец», «ёбаный», «охуеть», «блядь», «хуйня», «заебись») — сверяйся с ним.\n\n"
+        f"Подсказка Яндекс.Спеллера: {h}. Он не знает многих нецензурных и редких слов — "
+        "не доверяй ему слепо.\n\n"
+        "Правила ответа:\n"
+        "1. Написано верно → correct=true, variants=[].\n"
+        "2. Есть паронимы (компания/кампания, надеть/одеть) — correct=true, в comment кратко перечисли их "
+        "с разницей в значении.\n"
+        "3. Есть ошибка → correct=false; variants — правильные варианты, самый вероятный первым, у каждого "
+        "короткое пояснение note (значение, если вариантов несколько). Если проверяется фраза — "
+        "в variants исправленная фраза целиком.\n"
+        "4. comment — одно-два предложения: какое правило нарушено (пре-/при-, -тся/-ться, ъ/ь, "
+        "безударная гласная, н/нн и т.п.) или пусто.\n"
+        "5. obscene=true, если слово (или его исправленный вариант) нецензурное.\n\n"
+        'Ответь СТРОГО одним JSON: {"correct": true|false, "variants": [{"word": "...", "note": "..."}], '
+        '"comment": "...", "obscene": true|false}'
+    )
+
+
+def _spell_llm(text: str, hint):
+    """→ dict от ИИ. ValueError — понятная ошибка. Отдельная функция: тесты её подменяют."""
+    import httpx
+    try:
+        key = open(_GROQ_KEY_PATH, encoding="utf-8").read().strip()
+    except Exception:
+        raise ValueError("нет ключа Groq")
+    try:
+        with httpx.Client(proxy=_groq_proxy_url(), timeout=40) as c:
+            r = c.post("https://api.groq.com/openai/v1/chat/completions",
+                       headers={"Authorization": f"Bearer {key}"},
+                       json={"model": "openai/gpt-oss-120b", "temperature": 0.1, "max_tokens": 900,
+                             "response_format": {"type": "json_object"},
+                             "messages": [{"role": "user", "content": _spell_prompt(text, hint)}]})
+    except Exception as e:
+        raise ValueError("Groq недоступен: " + type(e).__name__)
+    if r.status_code != 200:
+        raise ValueError(f"Groq ответил {r.status_code}")
+    try:
+        return _quick_json(r.json()["choices"][0]["message"]["content"] or "")
+    except Exception:
+        raise ValueError("не понял ответ ИИ")
+
+
+def _spell_clean_variants(raw, text):
+    out, seen = [], set()
+    for v in raw or []:
+        if isinstance(v, str):
+            v = {"word": v, "note": ""}
+        if not isinstance(v, dict):
+            continue
+        w = " ".join(str(v.get("word") or "").split())[:120]
+        if not w or w.lower() in seen or w.lower() == text.lower():
+            continue
+        seen.add(w.lower())
+        out.append({"word": w, "note": " ".join(str(v.get("note") or "").split())[:200]})
+    return out[:6]
+
+
+def _spell_check(text: str) -> dict:
+    key = text.lower()
+    if key in _SPELL_CACHE:
+        return dict(_SPELL_CACHE[key], cached=True)
+    ya = _spell_yandex(text)
+    ya_sugg = [x for e in (ya or []) for x in e["s"]]
+    try:
+        j = _spell_llm(text, ya)
+        if not isinstance(j, dict) or not isinstance(j.get("correct"), bool):
+            raise ValueError("не понял ответ ИИ")
+        res = {"ok": True, "text": text, "correct": j["correct"],
+               "variants": [] if j["correct"] else _spell_clean_variants(j.get("variants"), text),
+               "comment": " ".join(str(j.get("comment") or "").split())[:400],
+               "obscene": bool(j.get("obscene")),
+               "speller": ya_sugg[:5] if ya else [],
+               "source": "ИИ + Яндекс.Спеллер" if ya is not None else "ИИ"}
+        if not res["correct"] and not res["variants"] and ya_sugg:
+            res["variants"] = [{"word": w, "note": ""} for w in ya_sugg[:5]]
+    except ValueError as e:
+        if ya is None:
+            return {"ok": False, "error": f"Проверка сейчас недоступна ({e})"}
+        log.warning("spell: ИИ недоступен (%s), отвечает только Спеллер", e)
+        res = {"ok": True, "text": text, "correct": not ya,
+               "variants": [{"word": w, "note": ""} for w in ya_sugg[:5]],
+               "comment": "ИИ сейчас недоступен — проверил только Яндекс.Спеллер. Он не знает многих "
+                          "нецензурных и редких слов, такие он может считать ошибкой.",
+               "obscene": False, "speller": ya_sugg[:5], "source": "Яндекс.Спеллер", "partial": True}
+        return res                      # неполный ответ не кэшируем
+    if len(_SPELL_CACHE) >= _SPELL_CACHE_MAX:
+        _SPELL_CACHE.pop(next(iter(_SPELL_CACHE)))
+    _SPELL_CACHE[key] = res
+    return res
+
+
+@app.post("/api/spell")
+async def api_spell(body: dict):
+    text = " ".join(str((body or {}).get("text") or "").split())
+    if not text:
+        return {"ok": False, "error": "Введи слово"}
+    if len(text) > 100:
+        return {"ok": False, "error": "Слишком длинно — до 100 символов (слово или короткая фраза)"}
+    import re as _sr
+    if not _sr.search(r"[A-Za-zА-Яа-яЁё]", text):
+        return {"ok": False, "error": "Нужны буквы"}
+    return await asyncio.to_thread(_spell_check, text)
+
+
 def _word_own_fields(body) -> dict:
     """Своё определение (написано или надиктовано). ValueError — понятная ошибка."""
     b = body or {}

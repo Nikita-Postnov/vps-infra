@@ -735,6 +735,28 @@ body {
 .fx-foot { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:10px; font-size:11px; color:var(--hint); }
 .fx-refresh { background:none; border:none; color:var(--link); font-size:12px; cursor:pointer; padding:2px 0; }
 .fx-err { color:#e74c3c; }
+/* SPELLTAB v1 */
+.sp-form { display:flex; gap:8px; margin-bottom:12px; }
+.sp-form input { flex:1 1 auto; min-width:0; margin:0 !important; font-size:17px; padding:11px 12px !important; }
+.sp-form button { flex:0 0 auto; border:none; border-radius:10px; padding:0 16px; font-size:15px; font-weight:600; cursor:pointer;
+  background:var(--btn); color:var(--btn-text); }
+.sp-form button:disabled { opacity:.55; }
+.sp-card { background:var(--secondary); border-radius:12px; padding:14px; margin-bottom:12px; }
+.sp-head { font-size:17px; font-weight:600; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.sp-head .w { word-break:break-word; }
+.sp-badge { font-size:11px; font-weight:600; padding:2px 7px; border-radius:6px; background:rgba(231,76,60,.15); color:#e74c3c; }
+.sp-vars { display:flex; flex-direction:column; gap:6px; margin-top:10px; }
+.sp-var { display:flex; align-items:baseline; gap:8px; background:var(--bg); border:1px solid var(--border); border-radius:10px;
+  padding:9px 11px; cursor:pointer; }
+.sp-var b { font-size:16px; color:var(--link); }
+.sp-var span { font-size:12px; color:var(--hint); }
+.sp-comment { font-size:13px; margin-top:10px; line-height:1.4; }
+.sp-meta { font-size:11px; color:var(--hint); margin-top:10px; }
+.sp-hist-h { display:flex; justify-content:space-between; align-items:center; font-size:13px; color:var(--hint); margin:4px 2px 6px; }
+.sp-hist-h button { background:none; border:none; color:var(--link); font-size:12px; cursor:pointer; }
+.sp-hist { display:flex; flex-wrap:wrap; gap:6px; }
+.sp-hist span { font-size:13px; background:var(--secondary); border-radius:8px; padding:5px 9px; cursor:pointer; }
+.sp-hint { font-size:12px; color:var(--hint); margin:-4px 2px 12px; }
 /* WORDSOWN v1 */
 .wd-add .wd-own-btn { background:var(--secondary); color:var(--text); border:1px solid var(--overlay); font-size:14px; padding:0 10px; white-space:nowrap; }
 #wd-ed-ov .modal label { margin-top:2px; }
@@ -1052,6 +1074,7 @@ html.fb-fake b, html.fb-fake strong { -webkit-text-stroke: .04em currentColor; p
   <button class="tab" data-tab="watch" onclick="showTab('watch')">👁 Слежение<span class="counter" id="watch-count"></span></button>
   <button class="tab" data-tab="recall" onclick="showTab('recall')">🧠 Спроси</button>
   <button class="tab" data-tab="words" onclick="showTab('words')">📚 Словарь</button>
+  <button class="tab" data-tab="spell" onclick="showTab('spell')">✍️ Правописание</button>
   <button class="tab" data-tab="checks" onclick="showTab('checks')">🏋️ Тренировка<span class="counter" id="checks-count"></span></button>
   <button class="tab" data-tab="checks2" onclick="showTab('checks2')">📋 Чек-лист<span class="counter" id="checks2-count"></span></button>
   <button class="tab" data-tab="calendar" onclick="showTab('calendar')">📅 Календарь</button>
@@ -1225,6 +1248,7 @@ html.fb-fake b, html.fb-fake strong { -webkit-text-stroke: .04em currentColor; p
 <div id="watch-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
 <div id="recall-list" style="display:none;padding-bottom:88px;"></div>
 <div id="words-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
+<div id="spell-list" style="display:none;padding-bottom:88px;"></div>
 <div id="vault-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
 <div id="gpt-list" style="display:none;padding-bottom:12px;">
   <div id="gpt-chat" style="display:flex;flex-direction:column;gap:10px;min-height:200px;padding-bottom:8px;"></div>
@@ -8459,7 +8483,7 @@ function showTab(tab, focusId) {
   document.querySelectorAll('.tab').forEach(t => {
     t.classList.toggle('active', t.dataset.tab === tab);
   });
-  ['today', 'reminders', 'notes', 'todos', 'checks', 'checks2', 'calendar', 'search', 'birthdays', 'help', 'qa', 'system', 'shop', 'subs', 'shared', 'watch', 'recall', 'words', 'vault', 'gpt', 'storage', 'map'].forEach(t => {
+  ['today', 'reminders', 'notes', 'todos', 'checks', 'checks2', 'calendar', 'search', 'birthdays', 'help', 'qa', 'system', 'shop', 'subs', 'shared', 'watch', 'recall', 'words', 'spell', 'vault', 'gpt', 'storage', 'map'].forEach(t => {
     document.getElementById(t + '-list').style.display =
       tab === t ? '' : 'none';
   });
@@ -8517,6 +8541,7 @@ function showTab(tab, focusId) {
   else if (tab === 'system') loadSystem();
   else if (tab === 'recall') loadRecall();
   else if (tab === 'words') loadWords();
+  else if (tab === 'spell') loadSpell();
   else if (tab === 'watch') loadWatch();
   else if (tab === 'shared') loadShared();
   else if (tab === 'subs') loadSubs();
@@ -9123,7 +9148,7 @@ window.gptToNote = async function (idx) {
 };
 
 // === Свайп между вкладками (влево=следующая, вправо=предыдущая) ===
-const _SWIPE_TABS = ['today', 'reminders', 'notes', 'todos', 'checks', 'checks2', 'calendar', 'birthdays', 'search', 'help', 'qa', 'system', 'pos', 'shop', 'subs', 'shared', 'watch', 'recall', 'words', 'map'];
+const _SWIPE_TABS = ['today', 'reminders', 'notes', 'todos', 'checks', 'checks2', 'calendar', 'birthdays', 'search', 'help', 'qa', 'system', 'pos', 'shop', 'subs', 'shared', 'watch', 'recall', 'words', 'spell', 'map'];
 let _swipeX = 0, _swipeY = 0, _swipeT = 0;
 
 function _pullRefresh() {
@@ -13369,6 +13394,78 @@ window.wdOwnSave = async function () {
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind); else bind();
   window._fxTest = { parseAmount: parseAmount, fmt: fmt, state: fx };
+})();
+</script>
+<script>
+// ─────── SPELLTAB v1: «✍️ Правописание» — проверка слова (мат тоже), ИИ + Яндекс.Спеллер ───────
+(function () {
+  var HK = 'spell_hist_v1', busy = false;
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function hist() { try { return JSON.parse(localStorage.getItem(HK) || '[]'); } catch (e) { return []; } }
+  function saveHist(h) { try { localStorage.setItem(HK, JSON.stringify(h.slice(0, 20))); } catch (e) {} }
+  function renderHist() {
+    var box = document.getElementById('sp-hist-box'); if (!box) return;
+    var h = hist();
+    box.innerHTML = !h.length ? '' :
+      '<div class="sp-hist-h"><span>Недавние</span><button onclick="spellClearHist()">Очистить</button></div>' +
+      '<div class="sp-hist">' + h.map(function (x) {
+        return '<span onclick="spellAgain(this)" data-w="' + esc(x.t) + '">' + (x.ok ? '✅' : '❌') + ' ' + esc(x.t) + '</span>';
+      }).join('') + '</div>';
+  }
+  window.loadSpell = function () {
+    var box = document.getElementById('spell-list'); if (!box) return;
+    if (!document.getElementById('sp-in')) {
+      box.innerHTML =
+        '<div class="sp-form"><input id="sp-in" maxlength="100" placeholder="Слово или короткая фраза" autocomplete="off" ' +
+          'autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" ' +
+          'onkeydown="if(event.key===\'Enter\'){event.preventDefault();spellCheck();}">' +
+          '<button id="sp-btn" onclick="spellCheck()">Проверить</button></div>' +
+        '<div class="sp-hint">Проверяю любые слова — и нецензурные тоже. Нажми на вариант, чтобы скопировать.</div>' +
+        '<div id="sp-res"></div><div id="sp-hist-box"></div>';
+    }
+    renderHist();
+  };
+  window.spellAgain = function (el) { var i = document.getElementById('sp-in'); i.value = el.getAttribute('data-w'); spellCheck(); };
+  window.spellClearHist = function () { saveHist([]); renderHist(); };
+  window.spellCopy = function (el) {
+    var w = el.getAttribute('data-w');
+    try { navigator.clipboard.writeText(w).then(function () { toast('Скопировано: ' + w); }, function () { toast(w); }); } catch (e) { toast(w); }
+    try { Telegram.WebApp.HapticFeedback.selectionChanged(); } catch (e) {}
+  };
+  window.spellCheck = async function () {
+    var inp = document.getElementById('sp-in'), btn = document.getElementById('sp-btn'), res = document.getElementById('sp-res');
+    var t = (inp.value || '').trim().replace(/\s+/g, ' ');
+    if (!t || busy) { if (!t) inp.focus(); return; }
+    busy = true; btn.disabled = true; btn.textContent = '…';
+    res.innerHTML = '<div class="sp-card"><div class="loading" style="padding:4px 0;">Проверяю «' + esc(t) + '»…</div></div>';
+    try {
+      var r = await fetch('/api/spell', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: t }) });
+      var d = await r.json();
+      if (!d || !d.ok) { res.innerHTML = '<div class="sp-card"><div class="sp-head">⚠️ ' + esc((d && (d.error || d.detail)) || 'Не получилось') + '</div></div>'; return; }
+      var head = d.correct
+        ? '✅ <span class="w">«' + esc(d.text) + '»</span> — написано верно'
+        : '❌ <span class="w">«' + esc(d.text) + '»</span> — ' + (d.variants.length ? 'ошибка' : 'похоже, такого слова нет');
+      if (d.obscene) head += ' <span class="sp-badge">🔞 нецензурное</span>';
+      var vars = (d.variants || []).map(function (v) {
+        return '<div class="sp-var" onclick="spellCopy(this)" data-w="' + esc(v.word) + '"><b>' + esc(v.word) + '</b>' +
+          (v.note ? '<span>' + esc(v.note) + '</span>' : '') + '</div>';
+      }).join('');
+      var meta = d.source || '';
+      if (d.correct && d.speller && d.speller.length && !d.partial)
+        meta += ' · Спеллер не знает этого слова (предлагал: ' + esc(d.speller.slice(0, 3).join(', ')) + ') — для мата и редких слов это нормально';
+      res.innerHTML = '<div class="sp-card"><div class="sp-head">' + head + '</div>' +
+        (vars ? '<div class="sp-vars">' + vars + '</div>' : '') +
+        (d.comment ? '<div class="sp-comment">' + esc(d.comment) + '</div>' : '') +
+        '<div class="sp-meta">' + meta + '</div></div>';
+      try { Telegram.WebApp.HapticFeedback.notificationOccurred(d.correct ? 'success' : 'warning'); } catch (e) {}
+      if (!d.partial) {
+        var h = hist().filter(function (x) { return x.t.toLowerCase() !== d.text.toLowerCase(); });
+        h.unshift({ t: d.text, ok: !!d.correct }); saveHist(h); renderHist();
+      }
+    } catch (e) {
+      res.innerHTML = '<div class="sp-card"><div class="sp-head">⚠️ Нет связи с сервером</div></div>';
+    } finally { busy = false; btn.disabled = false; btn.textContent = 'Проверить'; }
+  };
 })();
 </script>
 </body>
