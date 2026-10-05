@@ -18,3 +18,14 @@ Sync-подход: реальные файлы живут в /root и /etc/syste
 - systemd/   — *.service (секреты замаскированы)
 - systemd/dropins/<svc>/ — drop-in conf
 - cron/crontab.txt — дамп crontab (токены замаскированы)
+
+## Прямой вход в MiniApp (без Tailscale)
+
+У части мобильных операторов адреса `*.ts.net` (Tailscale Funnel) не открываются — MiniApp падает с `ERR_CONNECTION_CLOSED`.
+Для таких пользователей есть прямой вход на сервер: `https://45-15-252-19.sslip.io/miniapp`
+(Let's Encrypt, автопродление certbot; nginx `sites-available/miniapp-direct`, только MiniApp и `/api/`).
+
+- `python3 /root/setup_direct.py --check` — проверки, ничего не меняет
+- `python3 /root/setup_direct.py` — настроить и переключить кнопку меню всем, кроме владельца (новых пользователей — тоже, повторный запуск безопасен)
+- `--all` — и владельцу; `--undo` — вернуть кнопки как в BotFather и убрать сайт nginx
+

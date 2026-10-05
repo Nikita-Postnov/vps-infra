@@ -1,0 +1,37 @@
+# miniapp-direct: прямой вход в MiniApp без Tailscale (setup_direct.py). Удалить: setup_direct.py --undo
+server {
+    listen 80;                      # общий: остальные хосты по-прежнему уходят в default_server
+    server_name 45-15-252-19.sslip.io;
+    location /.well-known/acme-challenge/ { root /var/www/letsencrypt; }
+    location / { return 301 https://$host$request_uri; }
+}
+
+server {
+    listen 45.15.252.19:443 ssl http2;
+    server_name 45-15-252-19.sslip.io;
+    ssl_certificate     /etc/letsencrypt/live/45-15-252-19.sslip.io/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/45-15-252-19.sslip.io/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    client_max_body_size 25m;
+
+    location = /telegram-web-app.js {
+        alias /var/www/static/telegram-web-app.js;
+        expires 7d;
+        add_header Cache-Control "public";
+    }
+    location /miniapp {
+        proxy_pass http://127.0.0.1:8081/miniapp;
+        proxy_set_header Host $host;
+    }
+    location /api/ {
+        proxy_pass http://127.0.0.1:8081/api/;
+        proxy_set_header Host $host;
+        proxy_read_timeout 120s;
+    }
+    location /vkapp {
+        proxy_pass http://127.0.0.1:8081/vkapp;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+    location / { return 404; }
+}
