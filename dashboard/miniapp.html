@@ -707,6 +707,24 @@ body {
 .vault-bio-row { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:13px; color:var(--hint);
   margin:-4px 0 12px; }
 .vault-bio-row button { background:var(--secondary); color:var(--text); border:none; border-radius:8px; padding:6px 12px; font-size:13px; cursor:pointer; }
+/* FXCONV v1 */
+.fx-peek { margin-left:auto; font-size:12px; font-weight:400; color:var(--hint); padding-left:8px; white-space:nowrap; }
+.fx-body { margin-top:12px; }
+.fx-row { display:flex; gap:8px; align-items:stretch; }
+.fx-amount, .fx-result { flex:1 1 auto; min-width:0; font-size:20px; font-weight:600; padding:10px 12px !important; margin:0 !important;
+  border-radius:10px; border:1px solid var(--border); background:var(--bg); color:var(--text); box-sizing:border-box; }
+.fx-result { color:var(--link); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; cursor:pointer; display:flex; align-items:center; }
+.fx-sel { flex:0 0 96px; width:96px !important; margin:0 !important; font-size:15px; font-weight:600; padding:0 8px !important;
+  border-radius:10px; border:1px solid var(--border); background:var(--bg); color:var(--text); }
+.fx-mid { display:flex; justify-content:center; margin:4px 0; }
+.fx-swap { background:var(--bg); color:var(--text); border:1px solid var(--border); border-radius:50%; width:34px; height:34px;
+  font-size:17px; cursor:pointer; line-height:1; padding:0; }
+.fx-rate { font-size:13px; margin-top:10px; color:var(--text); }
+.fx-more { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+.fx-more span { font-size:12px; background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:3px 8px; cursor:pointer; }
+.fx-foot { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:10px; font-size:11px; color:var(--hint); }
+.fx-refresh { background:none; border:none; color:var(--link); font-size:12px; cursor:pointer; padding:2px 0; }
+.fx-err { color:#e74c3c; }
 /* WORDSOWN v1 */
 .wd-add .wd-own-btn { background:var(--secondary); color:var(--text); border:1px solid var(--overlay); font-size:14px; padding:0 10px; white-space:nowrap; }
 #wd-ed-ov .modal label { margin-top:2px; }
@@ -1083,6 +1101,23 @@ html.fb-fake b, html.fb-fake strong { -webkit-text-stroke: .04em currentColor; p
   <div id="tc-neg-hint" style="font-size:11px;opacity:0.55;margin-bottom:8px;">Отрицательные — вычитание</div>
   <button class="btn-primary" onclick="_tcCalc()" style="width:100%;padding:9px;">Вычислить</button>
   <div id="tc-result" style="font-size:15px;margin-top:10px;text-align:center;min-height:20px;font-weight:600;color:var(--link);"></div>
+  </div>
+</details>
+<details id="fx-box" class="rem-settings-details" style="display:none;" ontoggle="_todayDetailsSave(this)">
+  <summary>💱 Конвертер валют<span id="fx-peek" class="fx-peek"></span></summary>
+  <div class="fx-body">
+    <div class="fx-row">
+      <input id="fx-amount" class="fx-amount" type="text" inputmode="decimal" autocomplete="off" value="100" placeholder="Сумма">
+      <select id="fx-from" class="fx-sel" aria-label="Из валюты"></select>
+    </div>
+    <div class="fx-mid"><button type="button" class="fx-swap" onclick="fxSwap()" aria-label="Поменять местами">⇅</button></div>
+    <div class="fx-row">
+      <div id="fx-result" class="fx-result">—</div>
+      <select id="fx-to" class="fx-sel" aria-label="В валюту"></select>
+    </div>
+    <div id="fx-rate" class="fx-rate"></div>
+    <div id="fx-more" class="fx-more"></div>
+    <div class="fx-foot"><span id="fx-src"></span><button type="button" class="fx-refresh" onclick="fxLoad(true)">🔄 Обновить</button></div>
   </div>
 </details>
 <div id="today-list" style="padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
@@ -8174,10 +8209,26 @@ function _scrollToCard(elId, attempt, scrolled, deadline) {
 }
 window.showTab = showTab;
 window._todayDetailsSave = function (el) {
-  try { localStorage.setItem('det_' + el.id, el.open ? '1' : '0'); } catch (e) {}
+  var v = el.open ? '1' : '0', prev = null;
+  try { prev = localStorage.getItem('det_' + el.id); localStorage.setItem('det_' + el.id, v); } catch (e) {}
+  if (el.id === 'fx-box' && el.open && typeof fxLoad === 'function') fxLoad(false);
+  // восстановление (из памяти или с сервера) сначала пишет значение в память — тогда prev === v
+  // и обратно не отправляем; на сервер уходит только настоящее нажатие
+  if (prev === v) return;
+  fetch('/api/ui_prefs/details', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id: el.id, open: !!el.open }) }).catch(function () {});
+};
+window._TODAY_DETAILS = ['quiet-box', 'time-calc-box', 'fx-box'];
+window._detApply = function (map) {               // с сервера: {id: true/false}
+  Object.keys(map || {}).forEach(function (id) {
+    var el = document.getElementById(id);
+    if (!el || typeof map[id] !== 'boolean' || _TODAY_DETAILS.indexOf(id) < 0) return;
+    try { localStorage.setItem('det_' + id, map[id] ? '1' : '0'); } catch (e) {}
+    if (el.open !== map[id]) el.open = map[id];
+  });
 };
 window._todayDetailsRestore = function () {
-  ['quiet-box', 'time-calc-box'].forEach(function (id) {
+  _TODAY_DETAILS.forEach(function (id) {
     var el = document.getElementById(id);
     if (!el) return;
     try {
@@ -8282,6 +8333,11 @@ function showTab(tab, focusId) {
     _qb.style.display = (tab === 'today') ? '' : 'none';
     if (tab === 'today' && typeof _loadQuiet === 'function') _loadQuiet();
     if (tab === 'today' && typeof _todayDetailsRestore === 'function') _todayDetailsRestore();
+  }
+  var _fxb = document.getElementById('fx-box');
+  if (_fxb) {
+    _fxb.style.display = (tab === 'today') ? '' : 'none';
+    if (tab === 'today' && typeof fxLoad === 'function') fxLoad(false);
   }
   var _tcb = document.getElementById('time-calc-box');
   if (_tcb) {
@@ -12915,6 +12971,151 @@ window.wdOwnSave = async function () {
   } catch (e) { err.textContent = 'Нет связи'; }
   finally { btn.disabled = false; }
 };
+</script>
+<script>
+// ─────── FXCONV v1: конвертер валют на «Сегодня» (курс ЦБ РФ, /api/fx) ───────
+(function () {
+  var FLAGS = { RUB:'🇷🇺', USD:'🇺🇸', EUR:'🇪🇺', CNY:'🇨🇳', KZT:'🇰🇿', BYN:'🇧🇾', TRY:'🇹🇷', AED:'🇦🇪', GBP:'🇬🇧',
+    JPY:'🇯🇵', CHF:'🇨🇭', GEL:'🇬🇪', AMD:'🇦🇲', UZS:'🇺🇿', KGS:'🇰🇬', AZN:'🇦🇿', THB:'🇹🇭', VND:'🇻🇳', INR:'🇮🇳',
+    KRW:'🇰🇷', HKD:'🇭🇰', SGD:'🇸🇬', CAD:'🇨🇦', AUD:'🇦🇺', PLN:'🇵🇱', CZK:'🇨🇿', SEK:'🇸🇪', NOK:'🇳🇴', MDL:'🇲🇩',
+    TJS:'🇹🇯', EGP:'🇪🇬', IDR:'🇮🇩' };
+  var POPULAR = ['RUB', 'USD', 'EUR', 'CNY'];
+  var LS = 'fx_state_v1';
+  var fx = { data: null, at: 0, loading: null, from: 'USD', to: 'RUB', amount: '100' };
+  var saveT = null;
+  function $(id) { return document.getElementById(id); }
+  try {
+    var st = JSON.parse(localStorage.getItem(LS) || 'null');
+    if (st && st.from) { fx.from = st.from; fx.to = st.to || 'RUB'; fx.amount = st.amount != null ? String(st.amount) : '100'; }
+  } catch (e) {}
+
+  // «1 500,5», «2к», «100*3», «1.5k» → число
+  function parseAmount(raw) {
+    var t = String(raw || '').toLowerCase().replace(/[\s ]/g, '').replace(/,/g, '.');
+    var mul = 1;
+    var m = t.match(/^(.*?)(тыс\.?|к|k)$/);
+    if (m) { t = m[1]; mul = 1000; }
+    if (!t) return null;
+    if (/^[0-9.]+$/.test(t)) { var v = parseFloat(t); return isFinite(v) ? v * mul : null; }
+    if (!/^[0-9.+\-*/()]+$/.test(t) || t.length > 40) return null;
+    try { var r = Function('"use strict";return (' + t + ')')(); return (typeof r === 'number' && isFinite(r)) ? r * mul : null; }
+    catch (e) { return null; }
+  }
+  function fmt(v) {
+    if (v == null || !isFinite(v)) return '—';
+    var a = Math.abs(v), d = a >= 1 ? 2 : a >= 0.01 ? 4 : 6;
+    var p = Math.pow(10, d); v = Math.round(v * p) / p;      // 4999,9999999 → 5000, без «,00»
+    a = Math.abs(v);
+    return new Intl.NumberFormat('ru-RU', { maximumFractionDigits: d, minimumFractionDigits: a >= 1 && Math.round(a * 100) % 100 ? 2 : 0 }).format(v);
+  }
+  function conv(v, from, to) {
+    var r = fx.data && fx.data.rates;
+    if (!r || !r[from] || !r[to]) return null;
+    return v * r[from] / r[to];
+  }
+  function fillSelects() {
+    var codes = Object.keys(fx.data.rates);
+    ['fx-from', 'fx-to'].forEach(function (id) {
+      var sel = $(id); if (!sel) return;
+      if (sel.options.length === codes.length) return;
+      sel.innerHTML = codes.map(function (c) {
+        return '<option value="' + c + '" title="' + (fx.data.names[c] || c) + '">' + (FLAGS[c] || '') + ' ' + c + '</option>';
+      }).join('');
+    });
+    if (codes.indexOf(fx.from) < 0) fx.from = 'USD';
+    if (codes.indexOf(fx.to) < 0) fx.to = 'RUB';
+    $('fx-from').value = fx.from; $('fx-to').value = fx.to;
+  }
+  function persist() {
+    try { localStorage.setItem(LS, JSON.stringify({ from: fx.from, to: fx.to, amount: fx.amount })); } catch (e) {}
+    clearTimeout(saveT);
+    saveT = setTimeout(function () {
+      fetch('/api/ui_prefs/fx', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ from: fx.from, to: fx.to, amount: fx.amount }) }).catch(function () {});
+    }, 800);
+  }
+  function render() {
+    var res = $('fx-result'); if (!res) return;
+    if (!fx.data) return;
+    if (!fx.data.ok) {
+      res.textContent = '—';
+      $('fx-rate').innerHTML = '<span class="fx-err">' + (fx.data.error || 'Курсы недоступны') + '</span>';
+      $('fx-more').innerHTML = ''; $('fx-src').textContent = ''; $('fx-peek').textContent = '';
+      return;
+    }
+    var v = parseAmount($('fx-amount').value);
+    var out = v == null ? null : conv(v, fx.from, fx.to);
+    res.textContent = out == null ? '—' : fmt(out);
+    res.dataset.value = out == null ? '' : String(Math.round(out * 100) / 100);
+    var one = conv(1, fx.from, fx.to), back = conv(1, fx.to, fx.from);
+    var n = fx.data.names || {};
+    $('fx-rate').innerHTML = fx.from === fx.to ? 'Одна и та же валюта' :
+      '1 ' + fx.from + ' = <b>' + fmt(one) + '</b> ' + fx.to + ' · 1 ' + fx.to + ' = ' + fmt(back) + ' ' + fx.from +
+      '<div style="font-size:11px;color:var(--hint);margin-top:2px;">' + (n[fx.from] || fx.from) + ' → ' + (n[fx.to] || fx.to) + '</div>';
+    var more = POPULAR.filter(function (c) { return c !== fx.from && c !== fx.to && fx.data.rates[c]; });
+    $('fx-more').innerHTML = v == null ? '' : more.map(function (c) {
+      return '<span onclick="fxPickTo(\'' + c + '\')">≈ ' + fmt(conv(v, fx.from, c)) + ' ' + c + '</span>';
+    }).join('');
+    var src = (fx.data.source || '') + (fx.data.date ? ' на ' + fx.data.date : '');
+    $('fx-src').innerHTML = src + (fx.data.stale ? ' · <span class="fx-err">не обновились</span>' : '');
+    // в заголовке — курс пары, чтобы видеть и в свёрнутом виде
+    var pf = fx.from === 'RUB' ? fx.to : fx.from, pt = fx.from === 'RUB' ? 'RUB' : (fx.to === fx.from ? 'RUB' : fx.to);
+    $('fx-peek').textContent = pf !== pt ? (FLAGS[pf] || '') + ' ' + pf + ' ' + fmt(conv(1, pf, pt)) + (pt === 'RUB' ? ' ₽' : ' ' + pt) : '';
+  }
+  window.fxLoad = function (force) {
+    if (!$('fx-box')) return Promise.resolve();
+    if (!force && fx.data && fx.data.ok && Date.now() - fx.at < 30 * 60 * 1000) { render(); return Promise.resolve(); }
+    if (fx.loading && !force) return fx.loading;
+    if (force) $('fx-src').textContent = 'Обновляю…';
+    fx.loading = fetch('/api/fx' + (force ? '?refresh=1' : '')).then(function (r) { return r.json(); }).then(function (d) {
+      fx.data = d; fx.at = Date.now();
+      if (d && d.ok) fillSelects();
+      render();
+      if (force && d && d.ok && typeof toast === 'function') toast('Курсы обновлены');
+    }).catch(function () {
+      if (!fx.data) { fx.data = { ok: false, error: 'Нет связи с сервером' }; render(); }
+      else { render(); }
+    }).then(function () { fx.loading = null; });
+    return fx.loading;
+  };
+  window.fxSwap = function () {
+    var a = fx.from; fx.from = fx.to; fx.to = a;
+    var res = $('fx-result');                         // результат становится новой суммой — удобно «туда-обратно»
+    if (res && res.dataset.value) { $('fx-amount').value = String(res.dataset.value).replace('.', ','); fx.amount = $('fx-amount').value; }
+    $('fx-from').value = fx.from; $('fx-to').value = fx.to;
+    persist(); render();
+    try { Telegram.WebApp.HapticFeedback.selectionChanged(); } catch (e) {}
+  };
+  window.fxPickTo = function (c) { fx.to = c; $('fx-to').value = c; persist(); render(); };
+  function bind() {
+    var a = $('fx-amount'); if (!a || a._fxBound) return;
+    a._fxBound = true;
+    a.value = fx.amount;
+    a.addEventListener('input', function () { fx.amount = a.value; persist(); render(); });
+    a.addEventListener('focus', function () { try { a.select(); } catch (e) {} });
+    $('fx-from').addEventListener('change', function () { fx.from = this.value; persist(); render(); });
+    $('fx-to').addEventListener('change', function () { fx.to = this.value; persist(); render(); });
+    $('fx-result').addEventListener('click', function () {   // нажал на результат — скопировать
+      var v = this.dataset.value; if (!v) return;
+      var txt = v.replace('.', ',');
+      try { navigator.clipboard.writeText(txt).then(function () { if (typeof toast === 'function') toast('Скопировано: ' + txt); }); } catch (e) {}
+    });
+    // показать сразу, если «Сегодня» уже открыта (код грузится позже первой вкладки)
+    var box = $('fx-box');
+    if (typeof currentTab === 'undefined' || currentTab === 'today') { box.style.display = ''; fxLoad(false); }
+    // с сервера: раскрытие блоков и последняя пара — одинаково на всех устройствах
+    fetch('/api/ui_prefs').then(function (r) { return r.json(); }).then(function (d) {
+      if (!d || !d.ok) return;
+      if (d.details && typeof _detApply === 'function') _detApply(d.details);
+      if (d.fx && d.fx.from && !localStorage.getItem(LS)) {
+        fx.from = d.fx.from; fx.to = d.fx.to || 'RUB'; if (d.fx.amount) { fx.amount = d.fx.amount; a.value = fx.amount; }
+        if (fx.data && fx.data.ok) { fillSelects(); render(); }
+      }
+    }).catch(function () {});
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind); else bind();
+  window._fxTest = { parseAmount: parseAmount, fmt: fmt, state: fx };
+})();
 </script>
 </body>
 </html>
