@@ -3542,7 +3542,52 @@ def _req_uid(request):
 async def api_ui_prefs(request: Request = None):
     d = _read_json(_UI_PREFS_PATH)
     me = d.get(str(_req_uid(request)), {}) if isinstance(d, dict) else {}
-    return {"ok": True, "tab_order": me.get("tab_order") or []}
+    return {"ok": True, "tab_order": me.get("tab_order") or [],
+            "details": me.get("details") or {}, "fx": me.get("fx") or {}}
+
+
+def _ui_prefs_update(uid, key, value):
+    """Атомарно меняет один ключ настроек пользователя в ui_prefs.json."""
+    import os as _o
+    import tempfile as _tf
+    d = _read_json(_UI_PREFS_PATH)
+    if not isinstance(d, dict):
+        d = {}
+    d.setdefault(str(uid), {})[key] = value
+    fd, tmp = _tf.mkstemp(dir=_o.path.dirname(_UI_PREFS_PATH), suffix=".tmp")
+    with _o.fdopen(fd, "w", encoding="utf-8") as f:
+        _mjson.dump(d, f, ensure_ascii=False, indent=1)
+    _o.replace(tmp, _UI_PREFS_PATH)
+
+
+@app.post("/api/ui_prefs/details")
+async def api_ui_details(body: dict, request: Request = None):
+    """Раскрыт/свёрнут блок на «Сегодня» — помним на сервере (между устройствами,
+    и не теряется, когда Telegram чистит память WebView)."""
+    import re as _r
+    did, op = body.get("id"), body.get("open")
+    if not isinstance(did, str) or not _r.fullmatch(r"[a-z0-9-]{1,32}", did) or not isinstance(op, bool):
+        return {"ok": False, "error": "bad details"}
+    uid = _req_uid(request)
+    d = _read_json(_UI_PREFS_PATH)
+    cur = ((d.get(str(uid)) or {}).get("details") if isinstance(d, dict) else None) or {}
+    cur = {k: v for k, v in cur.items() if isinstance(v, bool)}
+    cur[did] = op
+    if len(cur) > 40:
+        return {"ok": False, "error": "too many"}
+    _ui_prefs_update(uid, "details", cur)
+    return {"ok": True, "details": cur}
+
+
+@app.post("/api/ui_prefs/fx")
+async def api_ui_fx(body: dict, request: Request = None):
+    """Последняя пара валют и сумма в конвертере."""
+    f, t = str(body.get("from", "")).upper(), str(body.get("to", "")).upper()
+    if f not in _FX_CODES or t not in _FX_CODES:
+        return {"ok": False, "error": "bad currency"}
+    amt = str(body.get("amount", ""))[:24]
+    _ui_prefs_update(_req_uid(request), "fx", {"from": f, "to": t, "amount": amt})
+    return {"ok": True}
 
 
 @app.post("/api/ui_prefs/tab_order")
@@ -6863,6 +6908,130 @@ def _fetch_rates():
     except Exception as e:
         log.warning("rates fetch failed: %r", e)
         return _RATES_CACHE["data"]
+
+
+# ── FXCONV v1: конвертер валют на «Сегодня» — курсы ЦБ РФ (запасные источники) ──
+_FX_CACHE = {"ts": 0, "data": None}
+_FX_TTL = 3600
+# порядок в выпадающем списке; показываются только те, что есть у источника
+_FX_CODES = ("RUB", "USD", "EUR", "CNY", "KZT", "BYN", "TRY", "AED", "GBP", "JPY", "CHF", "GEL",
+             "AMD", "UZS", "KGS", "AZN", "THB", "VND", "INR", "KRW", "HKD", "SGD", "CAD", "AUD",
+             "PLN", "CZK", "SEK", "NOK", "MDL", "TJS", "EGP", "IDR")
+_FX_NAMES = {"RUB": "Российский рубль", "USD": "Доллар США", "EUR": "Евро", "CNY": "Китайский юань",
+             "KZT": "Казахстанский тенге", "BYN": "Белорусский рубль", "TRY": "Турецкая лира",
+             "AED": "Дирхам ОАЭ", "GBP": "Фунт стерлингов", "JPY": "Японская иена", "CHF": "Швейцарский франк",
+             "GEL": "Грузинский лари", "AMD": "Армянский драм", "UZS": "Узбекский сум", "KGS": "Киргизский сом",
+             "AZN": "Азербайджанский манат", "THB": "Тайский бат", "VND": "Вьетнамский донг",
+             "INR": "Индийская рупия", "KRW": "Южнокорейская вона", "HKD": "Гонконгский доллар",
+             "SGD": "Сингапурский доллар", "CAD": "Канадский доллар", "AUD": "Австралийский доллар",
+             "PLN": "Польский злотый", "CZK": "Чешская крона", "SEK": "Шведская крона", "NOK": "Норвежская крона",
+             "MDL": "Молдавский лей", "TJS": "Таджикский сомони", "EGP": "Египетский фунт",
+             "IDR": "Индонезийская рупия"}
+
+
+def _fx_get(url, proxy=False, timeout=8):
+    import httpx
+    kw = {"timeout": timeout, "headers": {"User-Agent": "Mozilla/5.0 npostnov-dashboard"}}
+    if proxy:
+        kw["proxy"] = _groq_proxy_url()
+    with httpx.Client(**kw) as c:
+        r = c.get(url)
+        r.raise_for_status()
+        return r
+
+
+def _fx_parse_cbr_xml(raw: bytes):
+    """XML_daily.asp ЦБ: <ValCurs Date="05.10.2026"><Valute><CharCode/><Nominal/><Value>81,2</Value>…"""
+    import xml.etree.ElementTree as ET
+    root = ET.fromstring(raw)
+    rates, names = {}, {}
+    for v in root.findall("Valute"):
+        code = (v.findtext("CharCode") or "").strip()
+        try:
+            nom = float((v.findtext("Nominal") or "1").replace(",", "."))
+            val = float((v.findtext("Value") or "").replace(",", ".").replace(" ", ""))
+        except ValueError:
+            continue
+        if code and nom > 0 and val > 0:
+            rates[code] = val / nom
+            names[code] = (v.findtext("Name") or "").strip()
+    return rates, names, root.get("Date") or ""
+
+
+def _fx_parse_cbr_json(js: dict):
+    rates, names = {}, {}
+    for code, v in (js.get("Valute") or {}).items():
+        try:
+            nom, val = float(v.get("Nominal") or 1), float(v.get("Value"))
+        except (TypeError, ValueError):
+            continue
+        if nom > 0 and val > 0:
+            rates[code] = val / nom
+            names[code] = v.get("Name") or ""
+    d = str(js.get("Date") or "")[:10]
+    try:
+        d = datetime.strptime(d, "%Y-%m-%d").strftime("%d.%m.%Y")
+    except ValueError:
+        pass
+    return rates, names, d
+
+
+def _fx_parse_erapi(js: dict):
+    rates = {}
+    for code, v in (js.get("rates") or {}).items():
+        try:
+            v = float(v)
+        except (TypeError, ValueError):
+            continue
+        if v > 0:
+            rates[code] = 1.0 / v          # API даёт «сколько единиц за 1 ₽»
+    d = str(js.get("date") or "")
+    try:
+        d = datetime.strptime(d, "%Y-%m-%d").strftime("%d.%m.%Y")
+    except ValueError:
+        pass
+    return rates, {}, d
+
+
+def _fx_fetch(force: bool = False):
+    """Курсы «сколько ₽ за 1 единицу». ЦБ РФ → зеркало ЦБ → exchangerate-api. Кэш 1 час;
+    если все источники молчат — отдаём последний удачный (с пометкой stale)."""
+    import time as _t
+    c = _FX_CACHE
+    if not force and c["data"] and _t.time() - c["ts"] < _FX_TTL:
+        return c["data"]
+    sources = (
+        ("ЦБ РФ", lambda: _fx_parse_cbr_xml(_fx_get("https://www.cbr.ru/scripts/XML_daily.asp").content)),
+        ("ЦБ РФ", lambda: _fx_parse_cbr_json(_fx_get("https://www.cbr-xml-daily.ru/daily_json.js").json())),
+        ("exchangerate-api", lambda: _fx_parse_erapi(_fx_get("https://api.exchangerate-api.com/v4/latest/RUB").json())),
+        ("exchangerate-api", lambda: _fx_parse_erapi(_fx_get("https://api.exchangerate-api.com/v4/latest/RUB", proxy=True, timeout=15).json())),
+    )
+    errs = []
+    for name, fn in sources:
+        try:
+            rates, names, date = fn()
+        except Exception as e:
+            errs.append(f"{name}: {type(e).__name__}")
+            continue
+        if not rates.get("USD"):
+            errs.append(f"{name}: нет USD")
+            continue
+        rates["RUB"] = 1.0
+        codes = [k for k in _FX_CODES if k in rates]
+        data = {"ok": True, "source": name, "date": date, "fetched": int(_t.time()),
+                "rates": {k: round(rates[k], 6) for k in codes},
+                "names": {k: (names.get(k) or _FX_NAMES.get(k, k)) for k in codes}}
+        c["data"], c["ts"] = data, _t.time()
+        return data
+    log.warning("fx: все источники недоступны: %s", "; ".join(errs))
+    if c["data"]:
+        return dict(c["data"], stale=True)
+    return {"ok": False, "error": "Курсы сейчас недоступны"}
+
+
+@app.get("/api/fx")
+async def api_fx(refresh: int = 0):
+    return await asyncio.to_thread(_fx_fetch, bool(refresh))
 
 
 _WEATHER_CACHE = {"ts": 0, "data": None}
