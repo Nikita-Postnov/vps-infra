@@ -756,6 +756,45 @@ body {
 .sp-hist-h button { background:none; border:none; color:var(--link); font-size:12px; cursor:pointer; }
 .sp-hist { display:flex; flex-wrap:wrap; gap:6px; }
 .sp-hist span { font-size:13px; background:var(--secondary); border-radius:8px; padding:5px 9px; cursor:pointer; }
+/* TOTP2FA v1 */
+.ga-btn { width:100% !important; padding:10px !important; border-radius:9px; background:var(--secondary) !important; margin-bottom:10px; font-size:14px; }
+.ga-row { background:var(--secondary); border-radius:10px; padding:9px 11px; margin-bottom:7px; }
+.ga-row .n { font-size:14px; font-weight:600; margin-bottom:6px; word-break:break-word; }
+.ga-row.skip { opacity:.6; } .ga-row.skip .n { margin-bottom:2px; }
+.ga-row .s { font-size:12px; color:var(--hint); }
+.ga-sel { width:100%; margin:0 !important; font-size:14px; padding:8px !important; border-radius:8px; }
+.ga-warn { font-size:13px; background:rgba(230,126,34,.15); border-radius:9px; padding:8px 10px; margin-bottom:10px; }
+.totp-live { display:flex; align-items:center; gap:12px; background:var(--secondary); border-radius:10px; padding:9px 12px; margin-top:6px; cursor:pointer; }
+.totp-code { font-size:24px; font-weight:700; letter-spacing:2px; font-variant-numeric:tabular-nums; color:var(--link); flex:1; }
+.totp-ring { flex:0 0 30px; width:30px; height:30px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+  font-size:11px; font-weight:600; color:var(--text); }
+.totp-ring.low { color:#e74c3c; }
+.totp-who { font-size:12px; color:var(--hint); }
+.vf-totp-prev { font-size:12px; color:var(--hint); margin:0 2px 10px; min-height:15px; }
+.vf-totp-prev b { color:var(--link); font-size:15px; letter-spacing:1px; }
+.vc-row { background:var(--secondary); border-radius:10px; padding:10px 12px; margin-bottom:8px; cursor:pointer; }
+.vc-row .t { font-size:14px; font-weight:600; }
+/* COUNTDOWN v1 */
+.cd-body { margin-top:12px; }
+.cd-row { display:flex; align-items:center; gap:10px; background:var(--bg); border:1px solid var(--border); border-radius:10px;
+  padding:9px 11px; margin-bottom:7px; cursor:pointer; }
+.cd-row.past { opacity:.55; }
+.cd-row.today { border-color:var(--link); }
+.cd-main { flex:1; min-width:0; }
+.cd-title { font-size:14px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.cd-date { font-size:11px; color:var(--hint); margin-top:2px; }
+.cd-left { flex:0 0 auto; text-align:right; font-size:13px; color:var(--hint); line-height:1.15; }
+.cd-left b { display:block; font-size:20px; color:var(--link); font-variant-numeric:tabular-nums; }
+.cd-row.today .cd-left b { font-size:16px; }
+.cd-add-btn { width:100%; padding:9px; border:1px dashed var(--border); border-radius:10px; background:none; color:var(--link);
+  font-size:14px; cursor:pointer; }
+.cd-f { background:var(--bg); border:1px solid var(--border); border-radius:10px; padding:10px; margin-top:8px; }
+.cd-f input[type=text], .cd-f input[type=date], .cd-f input[type=time] { width:100%; box-sizing:border-box; margin:0 0 8px !important; }
+.cd-f .r { display:flex; gap:8px; }
+.cd-f .r > * { flex:1 1 0; min-width:0; }
+.cd-f label { display:flex; align-items:center; gap:8px; font-size:13px; margin:2px 0 10px; cursor:pointer; }
+.cd-f .btns { display:flex; gap:8px; }
+.cd-f .btns button { flex:1; padding:9px; border-radius:9px; border:none; cursor:pointer; font-size:14px; }
 /* WORDSOWN v1 */
 .wd-add .wd-own-btn { background:var(--secondary); color:var(--text); border:1px solid var(--overlay); font-size:14px; padding:0 10px; white-space:nowrap; }
 #wd-ed-ov .modal label { margin-top:2px; }
@@ -1155,6 +1194,12 @@ html.fb-fake b, html.fb-fake strong { -webkit-text-stroke: .04em currentColor; p
     <div id="fx-more" class="fx-more"></div>
     <div class="fx-foot"><span id="fx-src"></span><button type="button" class="fx-refresh" onclick="fxLoad(true)">🔄 Обновить</button></div>
   </div>
+</details>
+<details id="cd-box" class="rem-settings-details" style="display:none;" ontoggle="_todayDetailsSave(this)">
+  <summary>⏳ Обратный отсчёт<span id="cd-peek" class="fx-peek"></span></summary>
+  <div class="cd-body"><div id="cd-list"></div>
+    <button type="button" class="cd-add-btn" id="cd-add-btn" onclick="cdForm(0)">+ Событие</button>
+    <div id="cd-form"></div></div>
 </details>
 <div id="today-list" style="padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
 <div class="vc-bar" id="vc-bar-reminder" style="display:none"><button class="vc-btn" id="vc-btn-reminder" onclick="toggleVoiceCreate('reminder')">🎤 Голос</button><button class="vc-btn" id="vc-tpl-reminder" onclick="if(typeof openRemTemplatePicker==='function')openRemTemplatePicker()" style="margin-left:8px;">⭐ Из шаблона</button></div>
@@ -6229,6 +6274,9 @@ function renderVault(keepFocus) {
     + 'background:var(--secondary);cursor:pointer;" onclick="vaultRekeyPrompt()" title="Сменить мастер-пароль">'
     + '\uD83D\uDD11</button>'
     + '<button class="icon-btn" style="padding:10px 14px;border-radius:9px;'
+    + 'background:var(--secondary);cursor:pointer;" onclick="vaultCodes()" title="Коды 2FA">'
+    + '🔢</button>'
+    + '<button class="icon-btn" style="padding:10px 14px;border-radius:9px;'
     + 'background:var(--secondary);cursor:pointer;" onclick="vaultLock()" title="Заблокировать">'
     + '🔒</button></div><div id="vault-bio-row"></div>';
   setTimeout(function () { if (typeof _bioRow === 'function') _bioRow(); }, 0);
@@ -6319,8 +6367,14 @@ async function vaultShow(id) {
   const it = _vaultItems.find(function (x) { return x.id === id; });
   if (!it || !_vaultKey) return;
   try {
-    const text = await _vaultDecrypt(_vaultKey, _b64ToBytes(it.nonce), _b64ToBytes(it.blob));
-    var _parts = String(text).split('|').map(function (x) { return x.trim(); });
+    const _raw = await _vaultDecrypt(_vaultKey, _b64ToBytes(it.nonce), _b64ToBytes(it.blob));
+    var _all = String(_raw).split('|').map(function (x) { return x.trim(); });
+    var _tf = null;                                     // поле «2FA: …» — ключ на экран не выводим
+    var _parts = _all.filter(function (x, i) {
+      if (i >= 2 && !_tf && _vfSplit(x).k === '2FA') { _tf = _totp.parse(_vfSplit(x).v); return false; }
+      return true;
+    });
+    const text = _parts.join(' | ') + (_tf ? ' | 2FA: ••••••' : '');
     var _btn = function (label, val) {
       return '<button class="icon-btn" style="margin:0;'
         + 'padding:5px 9px;border-radius:6px;background:var(--secondary);'
@@ -6338,7 +6392,7 @@ async function vaultShow(id) {
     };
     if (_parts.length >= 2) {
       if (_parts[0].length) _btns += _btn(_lbl(_parts[0]), _parts[0]);
-      _btns += _btn(_lbl(_parts[1]), _parts[1]);
+      if (_parts[1].length) _btns += _btn(_lbl(_parts[1]), _parts[1]);
     } else {
       _btns += _btn(_lbl(_parts[0]), _parts[0]);
     }
@@ -6349,10 +6403,12 @@ async function vaultShow(id) {
       var lbl = v.length > 8 ? v.slice(0, 8) + '…' : v;
       _btns += _btn(lbl, v);
     });
-    _btns += _btn('Всё', text);
+    if (_parts.join('').trim()) _btns += _btn('Всё', _parts.join(' | '));
     box.innerHTML = '<div class="vault-body">' + escHtml(text) + '</div>'
+      + (_tf ? _totpWidget(_tf) : '')
       + '<div style="display:flex;flex-wrap:wrap;line-height:1;gap:4px;margin-top:6px;">'
       + _btns + '</div>';
+    if (_tf) _totpTick();
   } catch (e) {
     box.innerHTML = '<div class="vault-body" style="color:#e74c3c;">Не удалось расшифровать</div>';
   }
@@ -6461,6 +6517,11 @@ function vaultForm(id) {
     + '<input id="vf-pass" placeholder="Пароль" style="flex:1;box-sizing:border-box;">'
     + '<button class="icon-btn" style="flex:0 0 auto;padding:0 14px;" '
     + 'onclick="vfGenPass()" title="Сгенерировать">🎲</button></div>' 
+    + '<div style="display:flex;gap:6px;margin-bottom:4px;">'
+    + '<input id="vf-totp" placeholder="Ключ 2FA (необязательно)" autocomplete="off" autocapitalize="characters" '
+    + 'spellcheck="false" oninput="vfTotpPreview()" style="flex:1;box-sizing:border-box;">'
+    + '<button class="icon-btn" style="flex:0 0 auto;padding:0 14px;" onclick="vfTotpQr()" title="QR-код 2FA">📷</button></div>'
+    + '<div id="vf-totp-prev" class="vf-totp-prev">QR со страницы включения 2FA или ключ вручную (буквы A–Z и цифры 2–7)</div>'
     + '<div id="vf-extra"></div>'
     + '<button class="icon-btn" style="width:100%;padding:9px;margin-bottom:10px;'
     + 'border-radius:8px;background:var(--secondary);cursor:pointer;" '
@@ -6485,6 +6546,11 @@ function vaultForm(id) {
         const rest = p.slice(2);
         for (let i = 0; i < rest.length; i++) {
           const a = _vfSplit(rest[i]);
+          if (a.k === '2FA') {
+            const tf = document.getElementById('vf-totp');
+            if (tf) { tf.value = a.v; vfTotpPreview(); }
+            continue;
+          }
           const b = (i + 1 < rest.length) ? _vfSplit(rest[i + 1]) : null;
           // Пара «Логин: …» + «Пароль: …» рисуется одной строкой.
           if (a.k === 'Логин' && b && b.k === 'Пароль') {
@@ -6512,8 +6578,12 @@ async function vfSave(id) {
   const login = (document.getElementById('vf-login') || {}).value || '';
   const pass = (document.getElementById('vf-pass') || {}).value || '';
   if (!title.trim()) { toast('Нужно название'); return; }
-  if (!pass) { toast('Нужен пароль'); return; }
+  const totpRaw = ((document.getElementById('vf-totp') || {}).value || '').trim();
+  const totpP = totpRaw ? _totp.parse(totpRaw) : null;
+  if (totpRaw && !totpP) { toast('Ключ 2FA не распознан: нужны буквы A–Z и цифры 2–7 или QR-код'); return; }
+  if (!pass && !totpP) { toast('Нужен пароль или ключ 2FA'); return; }
   const extra = [];
+  if (totpP) extra.push('2FA: ' + _totp.store(totpP));
   const box = document.getElementById('vf-extra');
   if (box) {
     box.querySelectorAll('.vf-acc').forEach(function (row) {
@@ -8381,7 +8451,7 @@ window._todayDetailsSave = function (el) {
   fetch('/api/ui_prefs/details', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ id: el.id, open: !!el.open }) }).catch(function () {});
 };
-window._TODAY_DETAILS = ['quiet-box', 'time-calc-box', 'fx-box'];
+window._TODAY_DETAILS = ['quiet-box', 'time-calc-box', 'fx-box', 'cd-box'];
 window._detApply = function (map) {               // с сервера: {id: true/false}
   Object.keys(map || {}).forEach(function (id) {
     var el = document.getElementById(id);
@@ -8496,6 +8566,11 @@ function showTab(tab, focusId) {
     _qb.style.display = (tab === 'today') ? '' : 'none';
     if (tab === 'today' && typeof _loadQuiet === 'function') _loadQuiet();
     if (tab === 'today' && typeof _todayDetailsRestore === 'function') _todayDetailsRestore();
+  }
+  var _cdb = document.getElementById('cd-box');
+  if (_cdb) {
+    _cdb.style.display = (tab === 'today') ? '' : 'none';
+    if (tab === 'today' && typeof cdLoad === 'function') cdLoad();
   }
   var _fxb = document.getElementById('fx-box');
   if (_fxb) {
@@ -13471,7 +13546,7 @@ window.wdOwnSave = async function () {
 // ─────── TABHELP v2: справка по вкладкам — один список, тест сверяет его с вкладками ───────
 // [вкладка, заголовок, текст, только владельцу]. Добавил вкладку — добавь строку (иначе упадёт test_tab_help.py).
 window._TAB_HELP = [
-  ['today', '☀️ Сегодня', 'Что на сегодня: напоминания, задачи, ДР; курсы и погода. QR-код: 📷 Камерой или 🖼 Галерея (с картинки или скриншота) — текст сразу в ✨. 💱 Конвертер валют по курсу ЦБ: в заголовке курс пары, ⇅ — поменять местами, тап по результату — скопировать. Секундомер и таймер (у Сегодня и Тренировки своё время), калькулятор времени, тихий час. Раскрыт блок или свёрнут — запоминается на всех устройствах.'],
+  ['today', '☀️ Сегодня', 'Что на сегодня: напоминания, задачи, ДР; курсы и погода. QR-код: 📷 Камерой или 🖼 Галерея (с картинки или скриншота) — текст сразу в ✨. 💱 Конвертер валют по курсу ЦБ: в заголовке курс пары, ⇅ — поменять местами, тап по результату — скопировать. ⏳ Обратный отсчёт: сколько дней до отпуска, поездки, праздника; можно «каждый год»; в заголовке — ближайшее. Секундомер и таймер (у Сегодня и Тренировки своё время), калькулятор времени, тихий час. Раскрыт блок или свёрнут — запоминается на всех устройствах.'],
   ['reminders', '🔔 Напоминания', 'Дата, время, повторы, второе время. Шаблоны ⭐, вложения, голос. ✏️ правка, ⧉ дубль, ⎘ копировать, +1ч / +3ч / Завтра.'],
   ['notes', '📝 Заметки', 'Теги, вложения, Markdown (Ж / К / код), чекбоксы «- [ ]». ✏️ правка, ⧉ дубль (с вложениями), голос. Длинные сворачиваются — «Свернуть» и сверху, и снизу.'],
   ['todos', '✅ Задачи', 'Несколько списков, вложения, голос. Тап — правка, ⎘ копировать. Автоочистка выполненных.'],
@@ -13491,7 +13566,7 @@ window._TAB_HELP = [
   ['help', '📖 Команды', 'Все команды бота по разделам, поиск, тап — скопировать. Сверху — эта справка.'],
   ['qa', '🧪 Тестирование', 'Конспекты QA от ИИ (📖 подробнее, 💼 вопросы с собесов). Инструменты: Pairwise, BVA, классы эквивалентности, злые значения, таблица решений.'],
   ['system', '🖥️ Система', 'Сервисы, ресурсы, метрики за 24 ч. AI-Ops: автопочинка, аудит, последняя проверка, журнал (🧹 очистить). Пользователи, кэш, эта справка.', 1],
-  ['vault', '🔐 Пароли', 'Сейф. Мастер-пароль не уходит с устройства. На телефоне — вход по отпечатку/лицу: включить внутри, под кнопками.', 1],
+  ['vault', '🔐 Пароли', 'Сейф. Мастер-пароль не уходит с устройства. На телефоне — вход по отпечатку/лицу: включить внутри, под кнопками. 🔢 — коды 2FA: ключ в записи ✏️ → «Ключ 2FA» (📷 QR или вручную), 👁 показывает живой код; из Google Authenticator: 🔢 → «⤓ Из Google Authenticator» → QR экспорта из галереи (можно несколько) — ключи сами допишутся в подходящие записи.', 1],
   ['gpt', '💬 GPT', 'Чат с ИИ, история сохраняется.'],
   ['storage', '📁 Хранилище', 'Файлы на сервере: папки, загрузка, превью; картинки приближаются.', 1],
   ['game', '🎮 Игра', 'NP Runner.']
@@ -13524,6 +13599,522 @@ window._tabHelpHtml = function () {
     return item(h[0], h[1]);
   }).join('') + '</div>';
 };
+</script>
+<script>
+// ── TOTP2FA v1: коды 2FA (RFC 6238) — считаются на устройстве, ключ хранится зашифрованным в сейфе ──
+(function (G) {
+  var B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  function b32dec(s) {
+    s = String(s || '').toUpperCase().replace(/[\s=\-]/g, '');
+    if (!s || /[^A-Z2-7]/.test(s)) return null;
+    var bits = 0, val = 0, out = [];
+    for (var i = 0; i < s.length; i++) {
+      val = (val << 5) | B32.indexOf(s[i]); bits += 5;
+      if (bits >= 8) { out.push((val >>> (bits - 8)) & 255); bits -= 8; }
+    }
+    return out.length >= 5 ? new Uint8Array(out) : null;
+  }
+  function b32enc(bytes) {
+    var bits = 0, val = 0, out = '';
+    for (var i = 0; i < bytes.length; i++) {
+      val = (val << 8) | bytes[i]; bits += 8;
+      while (bits >= 5) { out += B32[(val >>> (bits - 5)) & 31]; bits -= 5; }
+    }
+    if (bits > 0) out += B32[(val << (5 - bits)) & 31];
+    return out;
+  }
+  var ALG = { 'SHA1': 'SHA-1', 'SHA-1': 'SHA-1', 'SHA256': 'SHA-256', 'SHA-256': 'SHA-256', 'SHA512': 'SHA-512', 'SHA-512': 'SHA-512' };
+  // строка из поля → {secret, issuer, account, digits, period, algo} | null
+  function parse(raw) {
+    var s = String(raw || '').trim();
+    if (!s) return null;
+    if (/^otpauth:\/\//i.test(s)) {
+      var m = s.match(/^otpauth:\/\/([a-z]+)\/([^?]*)\??(.*)$/i);
+      if (!m || m[1].toLowerCase() !== 'totp') return null;
+      var q = {};
+      m[3].split('&').forEach(function (kv) {
+        var i = kv.indexOf('='); if (i < 0) return;
+        try { q[kv.slice(0, i).toLowerCase()] = decodeURIComponent(kv.slice(i + 1).replace(/\+/g, ' ')); } catch (e) {}
+      });
+      var label = ''; try { label = decodeURIComponent(m[2]); } catch (e) { label = m[2]; }
+      var li = label.indexOf(':');
+      var r = { secret: (q.secret || '').toUpperCase().replace(/[\s=]/g, ''),
+                issuer: q.issuer || (li > 0 ? label.slice(0, li).trim() : ''),
+                account: li >= 0 ? label.slice(li + 1).trim() : label.trim(),
+                digits: parseInt(q.digits || '6', 10), period: parseInt(q.period || '30', 10),
+                algo: ALG[(q.algorithm || 'SHA1').toUpperCase()] || null };
+      if (!b32dec(r.secret) || !r.algo || [6, 7, 8].indexOf(r.digits) < 0 || !(r.period >= 10 && r.period <= 120)) return null;
+      return r;
+    }
+    var sec = s.toUpperCase().replace(/[\s=\-]/g, '');
+    if (!b32dec(sec)) return null;
+    return { secret: sec, issuer: '', account: '', digits: 6, period: 30, algo: 'SHA-1' };
+  }
+  // в сейф пишем ключ, а если есть особые параметры — полную ссылку otpauth
+  function store(p) {
+    if (p.digits === 6 && p.period === 30 && p.algo === 'SHA-1' && !p.issuer && !p.account) return p.secret;
+    var lab = encodeURIComponent((p.issuer ? p.issuer + ':' : '') + (p.account || ''));
+    var q = [['secret', p.secret]];   // параметры парами: строка 'secret=…' пугает скан секретов
+    if (p.issuer) q.push(['issuer', encodeURIComponent(p.issuer)]);
+    if (p.digits !== 6) q.push(['digits', p.digits]);
+    if (p.period !== 30) q.push(['period', p.period]);
+    if (p.algo !== 'SHA-1') q.push(['algorithm', p.algo.replace('-', '')]);
+    return 'otpauth://totp/' + lab + '?' + q.map(function (x) { return x[0] + '=' + x[1]; }).join('&');
+  }
+  async function code(p, nowMs) {
+    var key = b32dec(p.secret);
+    var ctr = Math.floor((nowMs == null ? Date.now() : nowMs) / 1000 / p.period);
+    var msg = new Uint8Array(8);
+    for (var i = 7, c = ctr; i >= 0; i--) { msg[i] = c & 255; c = Math.floor(c / 256); }
+    var k = await crypto.subtle.importKey('raw', key, { name: 'HMAC', hash: p.algo }, false, ['sign']);
+    var h = new Uint8Array(await crypto.subtle.sign('HMAC', k, msg));
+    var o = h[h.length - 1] & 15;
+    var bin = ((h[o] & 127) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3];
+    return String(bin % Math.pow(10, p.digits)).padStart(p.digits, '0');
+  }
+  function left(p, nowMs) { var t = (nowMs == null ? Date.now() : nowMs) / 1000; return p.period - Math.floor(t % p.period); }
+  // Google Authenticator «Перенос аккаунтов»: otpauth-migration://offline?data=<base64 protobuf>
+  function migration(raw) {
+    var m = String(raw || '').match(/^otpauth-migration:\/\/offline\?(?:.*&)?data=([^&]+)/i);
+    if (!m) return null;
+    var b64; try { b64 = decodeURIComponent(m[1]); } catch (e) { return null; }
+    var bin; try { bin = atob(b64.replace(/-/g, '+').replace(/_/g, '/')); } catch (e) { return null; }
+    var buf = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+    function rd(b, pos, end) {             // → [{f, wt, v}]
+      var out = [];
+      function varint() { var x = 0, sh = 0, by; do { by = b[pos++]; x += (by & 127) * Math.pow(2, sh); sh += 7; } while (by & 128 && pos < end); return x; }
+      while (pos < end) {
+        var tag = varint(), f = Math.floor(tag / 8), wt = tag & 7, v;
+        if (wt === 0) v = varint();
+        else if (wt === 2) { var n = varint(); v = b.subarray(pos, pos + n); pos += n; }
+        else if (wt === 5) { pos += 4; continue; } else if (wt === 1) { pos += 8; continue; } else break;
+        out.push({ f: f, wt: wt, v: v });
+      }
+      return out;
+    }
+    var dec = new TextDecoder();
+    var acc = [];
+    acc.batch = { size: 1, index: 0, id: 0 };             // экспорт бывает на нескольких QR
+    rd(buf, 0, buf.length).forEach(function (fld) {
+      if (fld.wt === 0 && fld.f === 3) acc.batch.size = fld.v || 1;
+      if (fld.wt === 0 && fld.f === 4) acc.batch.index = fld.v || 0;
+      if (fld.wt === 0 && fld.f === 5) acc.batch.id = fld.v || 0;
+      if (fld.f !== 1 || fld.wt !== 2) return;            // OtpParameters
+      var p = { secret: '', account: '', issuer: '', algo: 'SHA-1', digits: 6, period: 30, type: 2 };
+      rd(fld.v, 0, fld.v.length).forEach(function (x) {
+        if (x.f === 1) p.secret = b32enc(x.v);
+        else if (x.f === 2) p.account = dec.decode(x.v);
+        else if (x.f === 3) p.issuer = dec.decode(x.v);
+        else if (x.f === 4) p.algo = ({ 1: 'SHA-1', 2: 'SHA-256', 3: 'SHA-512' })[x.v] || 'SHA-1';
+        else if (x.f === 5) p.digits = x.v === 2 ? 8 : 6;
+        else if (x.f === 6) p.type = x.v;                   // 1 — HOTP (по счётчику), 2 — TOTP
+      });
+      acc.push(p);
+    });
+    return acc;
+  }
+  G._totp = { b32dec: b32dec, b32enc: b32enc, parse: parse, store: store, code: code, left: left, migration: migration };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+// ── живые коды: один таймер на все видимые ──
+var _totpLive = {}, _totpSeq = 0, _totpTimer = null;
+function _totpWidget(p, who) {
+  var id = 'tl' + (++_totpSeq);
+  _totpLive[id] = { p: p, ctr: -1 };
+  return '<div class="totp-live" id="' + id + '" onclick="_totpCopy(this.id)" title="Нажми — скопировать">'
+    + '<div style="flex:1;min-width:0;">' + (who ? '<div class="totp-who">' + escHtml(who) + '</div>' : '')
+    + '<div class="totp-code">······</div></div><div class="totp-ring"></div></div>';
+}
+window._totpCopy = function (id) {
+  var el = document.getElementById(id); if (!el) return;
+  var c = (el.querySelector('.totp-code').textContent || '').replace(/\s/g, '');
+  if (/^\d+$/.test(c)) copyNoteText(c);
+};
+function _fmtCode(c) { return c.length === 6 ? c.slice(0, 3) + ' ' + c.slice(3) : c.length === 8 ? c.slice(0, 4) + ' ' + c.slice(4) : c; }
+window._totpTick = async function () {
+  var ids = Object.keys(_totpLive), now = Date.now(), alive = 0;
+  for (var i = 0; i < ids.length; i++) {
+    var el = document.getElementById(ids[i]);
+    if (!el) { delete _totpLive[ids[i]]; continue; }
+    alive++;
+    var L = _totpLive[ids[i]], p = L.p, left = _totp.left(p, now), ctr = Math.floor(now / 1000 / p.period);
+    if (ctr !== L.ctr) {
+      L.ctr = ctr;
+      try { el.querySelector('.totp-code').textContent = _fmtCode(await _totp.code(p, now)); }
+      catch (e) { el.querySelector('.totp-code').textContent = 'ошибка'; }
+    }
+    var ring = el.querySelector('.totp-ring'), pc = Math.round(left / p.period * 100);
+    ring.textContent = left;
+    ring.className = 'totp-ring' + (left <= 5 ? ' low' : '');
+    ring.style.background = 'conic-gradient(' + (left <= 5 ? '#e74c3c' : 'var(--link)') + ' ' + pc + '%, var(--border) 0)';
+  }
+  clearTimeout(_totpTimer);
+  if (alive) _totpTimer = setTimeout(_totpTick, 1000 - (Date.now() % 1000) + 20);
+};
+// ── форма: предпросмотр и QR ──
+window.vfTotpPreview = async function () {
+  var el = document.getElementById('vf-totp'), pv = document.getElementById('vf-totp-prev');
+  if (!el || !pv) return;
+  var v = el.value.trim();
+  if (!v) { pv.innerHTML = 'QR со страницы включения 2FA или ключ вручную (буквы A–Z и цифры 2–7)'; return; }
+  var p = _totp.parse(v);
+  if (!p) { pv.innerHTML = '<span style="color:#e74c3c">Не похоже на ключ 2FA</span>'; return; }
+  try { pv.innerHTML = 'Сейчас код: <b>' + _fmtCode(await _totp.code(p)) + '</b> — сверь с сайтом'; } catch (e) {}
+};
+window.vfTotpQr = function () {
+  qrScan(function (t) {
+    if (/^otpauth-migration:/i.test(t)) { vaultImportMigration(t); return; }
+    var p = _totp.parse(t);
+    if (!p) { toast(/^otpauth:\/\/hotp/i.test(t) ? 'Это код по счётчику (HOTP) — поддерживаются только коды по времени' : 'В QR-коде нет ключа 2FA'); return; }
+    var tf = document.getElementById('vf-totp'); tf.value = _totp.store(p);
+    var ti = document.getElementById('vf-title'), lg = document.getElementById('vf-login');
+    if (ti && !ti.value.trim() && (p.issuer || p.account)) ti.value = p.issuer || p.account;
+    if (lg && !lg.value.trim() && p.account) lg.value = p.account;
+    vfTotpPreview();
+    try { Telegram.WebApp.HapticFeedback.notificationOccurred('success'); } catch (e) {}
+  });
+};
+// ── все записи с 2FA ──
+async function _vaultTotpAll() {
+  var out = [];
+  await Promise.all(_vaultItems.map(async function (it) {
+    try {
+      var t = await _vaultDecrypt(_vaultKey, _b64ToBytes(it.nonce), _b64ToBytes(it.blob));
+      var a = String(t).split('|').map(function (x) { return x.trim(); });
+      for (var i = 2; i < a.length; i++) {
+        var f = _vfSplit(a[i]);
+        if (f.k === '2FA') { var p = _totp.parse(f.v); if (p) out.push({ it: it, p: p, login: a[0] || '' }); break; }
+      }
+    } catch (e) {}
+  }));
+  out.sort(function (x, y) { return (y.it.fav ? 1 : 0) - (x.it.fav ? 1 : 0) || String(x.it.title).localeCompare(String(y.it.title), 'ru'); });
+  return out;
+}
+window.vaultCodes = async function () {
+  if (!_vaultKey) { toast('Сначала разблокируй'); return; }
+  var el = document.getElementById('vault-list');
+  el.innerHTML = '<div class="loading">Расшифровываю…</div>';
+  var list = await _vaultTotpAll();
+  var h = '<div style="display:flex;gap:8px;align-items:center;margin-bottom:12px;">'
+    + '<button class="icon-btn" style="padding:9px 14px;border-radius:9px;background:var(--secondary);width:auto;" onclick="renderVault()">← Назад</button>'
+    + '<div style="font-size:15px;font-weight:600;flex:1;">🔢 Коды 2FA</div></div>'
+    + '<button class="icon-btn ga-btn" onclick="vaultGaImport()">⤓ Из Google Authenticator</button>';
+  if (!list.length) {
+    h += '<div class="empty">Пока ни у одной записи нет ключа 2FA.<br>Открой запись ✏️ → «Ключ 2FA» → 📷 QR со страницы включения 2FA.<br><br>'
+      + 'Перенос из Google Authenticator — кнопка выше: коды сами допишутся в подходящие записи.</div>';
+  } else {
+    h += list.map(function (x) {
+      return _totpWidget(x.p, (x.it.fav ? '⭐ ' : '') + _vaultShortTitle(x.it.title) + (x.login ? ' · ' + x.login : ''));
+    }).join('');
+    h += '<div class="vault-warn">Нажми на код — скопируется. Коды считаются на телефоне, ключи хранятся зашифрованными.</div>';
+  }
+  el.innerHTML = h;
+  _totpTick();
+};
+// ── TOTPSYNC v1: из Google Authenticator — ключи дописываются в подходящие записи ──
+var _ga = null;          // { acc: {secret: acc}, batches: {id: {size, seen:{}}}, bad: 0 }
+var _TR = {а:'a',б:'b',в:'v',г:'g',д:'d',е:'e',ё:'e',ж:'zh',з:'z',и:'i',й:'y',к:'k',л:'l',м:'m',н:'n',о:'o',п:'p',р:'r',с:'s',т:'t',у:'u',ф:'f',х:'h',ц:'c',ч:'ch',ш:'sh',щ:'sh',ъ:'',ы:'y',ь:'',э:'e',ю:'yu',я:'ya'};
+function _gaNorm(x) {
+  x = String(x || '').toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0];
+  x = x.replace(/\.(ru|com|net|org|io|рф|me|dev|app)$/, '');
+  return x.split('').map(function (c) { return _TR[c] !== undefined ? _TR[c] : c; }).join('').replace(/[^a-z0-9]+/g, '');
+}
+function _gaScore(a, rec) {
+  var s = 0, nt = _gaNorm(rec.title), ni = _gaNorm(a.issuer), na = String(a.account || '').trim().toLowerCase();
+  var lg = String(rec.login || '').trim().toLowerCase();
+  if (ni && nt) {
+    if (ni === nt) s += 3;
+    else if ((ni.length >= 3 && nt.indexOf(ni) >= 0) || (nt.length >= 3 && ni.indexOf(nt) >= 0)) s += 2;
+  }
+  if (na && lg && na === lg) s += 3;
+  else if (na && lg && na.length >= 4 && (na.split('@')[0] === lg.split('@')[0])) s += 1;
+  if (!ni && na && nt && _gaNorm(na).indexOf(nt) >= 0) s += 1;
+  return s;
+}
+function _gaAddText(t) {
+  var m = _totp.migration(t);
+  if (m) {
+    var b = m.batch || { size: 1, index: 0, id: 0 };
+    var bk = String(b.id || 'x');
+    _ga.batches[bk] = _ga.batches[bk] || { size: b.size, seen: {} };
+    _ga.batches[bk].seen[b.index] = 1;
+    m.forEach(function (a) { if (_totp.b32dec(a.secret)) _ga.acc[a.secret] = a; });
+    return m.length;
+  }
+  var p = _totp.parse(t);
+  if (p) { p.type = 2; _ga.acc[p.secret] = p; return 1; }
+  _ga.bad++;
+  return 0;
+}
+window.vaultGaImport = function () {
+  if (!_vaultKey) { toast('Сначала разблокируй'); return; }
+  _ga = { acc: {}, batches: {}, bad: 0 };
+  _gaPick();
+};
+// выбор: камера (по одному QR) или галерея (сразу несколько картинок)
+function _gaPick() {
+  var old = document.getElementById('qr-sheet'); if (old) old.remove();
+  var ov = document.createElement('div');
+  ov.id = 'qr-sheet'; ov.className = 'qr-sheet-ov';
+  ov.innerHTML = '<div class="qr-sheet"><div class="t">QR экспорта из Google Authenticator<br>(☰ → Перенести аккаунты → Экспортировать)</div>'
+    + '<button data-a="gal">🖼 Из галереи — можно несколько</button>'
+    + (_qrOk() ? '<button data-a="cam">📷 Камерой</button>' : '')
+    + '<button class="cancel" data-a="x">Отмена</button></div>';
+  ov.addEventListener('click', function (e) {
+    var a = e.target && e.target.getAttribute && e.target.getAttribute('data-a');
+    if (e.target === ov || a === 'x') { ov.remove(); if (!Object.keys(_ga.acc).length) vaultCodes(); return; }
+    if (a === 'cam') { ov.remove(); _qrCamera(function (t) { _gaAddText(t); _gaReview(); }); }
+    if (a === 'gal') { ov.remove(); _gaGallery(); }
+  });
+  document.body.appendChild(ov);
+}
+function _gaGallery() {
+  var inp = document.createElement('input');
+  inp.type = 'file'; inp.accept = 'image/*'; inp.multiple = true; inp.id = 'ga-files';
+  inp.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;';
+  inp.onchange = async function () {
+    var fs = Array.prototype.slice.call(inp.files || []);
+    inp.remove();
+    if (!fs.length) return;
+    toast('Читаю QR-коды: ' + fs.length + '…');
+    for (var i = 0; i < fs.length; i++) {
+      try { var t = await qrFromFile(fs[i]); if (t) _gaAddText(String(t).trim()); else _ga.bad++; }
+      catch (e) { _ga.bad++; }
+    }
+    _gaReview();
+  };
+  var o = document.getElementById('ga-files'); if (o) o.remove();
+  document.body.appendChild(inp);
+  inp.click();
+}
+async function _gaRecords() {          // все записи: название, логин, есть ли 2FA и какой
+  var out = [];
+  await Promise.all(_vaultItems.map(async function (it) {
+    try {
+      var t = await _vaultDecrypt(_vaultKey, _b64ToBytes(it.nonce), _b64ToBytes(it.blob));
+      var a = String(t).split('|').map(function (x) { return x.trim(); }), sec = '';
+      for (var i = 2; i < a.length; i++) { var f = _vfSplit(a[i]); if (f.k === '2FA') { var p = _totp.parse(f.v); sec = p ? p.secret : '?'; break; } }
+      out.push({ id: it.id, title: it.title || '', login: a.length >= 2 ? a[0] : '', secret: sec });
+    } catch (e) {}
+  }));
+  out.sort(function (x, y) { return String(x.title).localeCompare(String(y.title), 'ru'); });
+  return out;
+}
+async function _gaReview() {
+  var el = document.getElementById('vault-list');
+  el.innerHTML = '<div class="loading">Сверяю с записями…</div>';
+  var recs = await _gaRecords(), bySecret = {};
+  recs.forEach(function (r) { if (r.secret) bySecret[r.secret] = r; });
+  var accs = Object.keys(_ga.acc).map(function (k) { return _ga.acc[k]; });
+  var miss = [];
+  Object.keys(_ga.batches).forEach(function (k) {
+    var b = _ga.batches[k], have = Object.keys(b.seen).length;
+    if (have < b.size) miss.push('загружено ' + have + ' из ' + b.size + ' QR');
+  });
+  var h = '<div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;">'
+    + '<button class="icon-btn" style="padding:9px 14px;border-radius:9px;background:var(--secondary);width:auto;" onclick="vaultCodes()">← Назад</button>'
+    + '<div style="font-size:15px;font-weight:600;flex:1;">⤓ Из Google Authenticator</div></div>';
+  if (miss.length) h += '<div class="ga-warn">⚠️ Экспорт на нескольких QR — ' + miss.join(', ') + '. Добавь остальные кнопкой «＋ Ещё QR».</div>';
+  if (_ga.bad) h += '<div class="ga-warn">Не нашёл QR на картинках: ' + _ga.bad + '</div>';
+  if (!accs.length) {
+    h += '<div class="empty">Кодов не нашёл. Нужен QR из Google Authenticator: ☰ → «Перенести аккаунты» → «Экспортировать».</div>';
+  }
+  var used = {};
+  accs.forEach(function (a, i) {
+    var name = (a.issuer || a.account || 'без названия') + (a.issuer && a.account ? ' · ' + a.account : '');
+    if (a.type !== 2) {
+      h += '<div class="ga-row skip"><div class="n">' + escHtml(name) + '</div><div class="s">код по счётчику (HOTP) — не поддерживается</div></div>';
+      return;
+    }
+    var same = bySecret[a.secret];
+    if (same) {
+      h += '<div class="ga-row skip"><div class="n">' + escHtml(name) + '</div><div class="s">✓ уже есть в «' + escHtml(_vaultShortTitle(same.title)) + '»</div></div>';
+      return;
+    }
+    var scored = recs.map(function (r) { return { r: r, s: _gaScore(a, r) }; }).filter(function (x) { return x.s > 0; })
+      .sort(function (x, y) { return y.s - x.s; });
+    var best = scored[0] && scored[0].s >= 2 && !(scored[1] && scored[1].s === scored[0].s) && !used[scored[0].r.id] ? scored[0].r : null;
+    if (best) used[best.id] = 1;
+    var opts = '<option value="new"' + (best ? '' : ' selected') + '>➕ Новая запись</option><option value="skip">— Пропустить</option>';
+    var shown = {};
+    scored.concat(recs.map(function (r) { return { r: r, s: 0 }; })).forEach(function (x) {
+      if (shown[x.r.id]) return; shown[x.r.id] = 1;
+      opts += '<option value="' + x.r.id + '"' + (best && best.id === x.r.id ? ' selected' : '') + '>'
+        + (x.s >= 2 ? '★ ' : '') + escHtml(_vaultShortTitle(x.r.title)) + (x.r.login ? ' (' + escHtml(x.r.login) + ')' : '')
+        + (x.r.secret ? ' — заменит ключ' : '') + '</option>';
+    });
+    h += '<div class="ga-row"><div class="n">🔐 ' + escHtml(name) + '</div>'
+      + '<select class="ga-sel" data-i="' + i + '">' + opts + '</select></div>';
+  });
+  var todo = accs.filter(function (a) { return a.type === 2 && !bySecret[a.secret]; }).length;
+  h += '<div style="display:flex;gap:8px;margin-top:12px;">'
+    + (todo ? '<button class="btn-primary" style="flex:1;padding:11px;border-radius:9px;" onclick="vaultGaApply()">Применить</button>' : '')
+    + '<button class="icon-btn" style="flex:1;padding:11px;border-radius:9px;background:var(--secondary);" onclick="_gaPick()">＋ Ещё QR</button></div>'
+    + '<div class="vault-warn">★ — найдено по названию или логину. Пароли и другие поля записей не меняются, дописывается только ключ 2FA.</div>';
+  window._gaList = accs;
+  el.innerHTML = h;
+}
+window._gaPick = _gaPick;
+window.vaultGaApply = async function () {
+  var sels = Array.prototype.slice.call(document.querySelectorAll('.ga-sel'));
+  var add = 0, upd = 0, fail = 0;
+  for (var k = 0; k < sels.length; k++) {
+    var a = window._gaList[+sels[k].dataset.i], v = sels[k].value, f2 = '2FA: ' + _totp.store(Object.assign({}, a, { issuer: '', account: '' }));
+    try {
+      if (v === 'skip') continue;
+      if (v === 'new') {
+        var enc = await _vaultEncrypt(_vaultKey, [a.account || '', '', f2].join(' | '));
+        var r = await fetch('/api/vault/item', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title: (a.issuer || a.account || '2FA').slice(0, 100), nonce: enc.nonce, blob: enc.blob }) });
+        if ((await r.json()).ok) add++; else fail++;
+        continue;
+      }
+      var it = _vaultItems.find(function (x) { return String(x.id) === v; });
+      if (!it) { fail++; continue; }
+      var txt = await _vaultDecrypt(_vaultKey, _b64ToBytes(it.nonce), _b64ToBytes(it.blob));
+      var parts = String(txt).split('|').map(function (x) { return x.trim(); });
+      while (parts.length < 2) parts.push('');
+      parts = parts.filter(function (x, i) { return i < 2 || _vfSplit(x).k !== '2FA'; });   // старый ключ — заменяем
+      parts.push(f2);
+      var enc2 = await _vaultEncrypt(_vaultKey, parts.join(' | '));
+      var r2 = await fetch('/api/vault/item/' + it.id, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: it.title, nonce: enc2.nonce, blob: enc2.blob }) });
+      if ((await r2.json()).ok) upd++; else fail++;
+    } catch (e) { fail++; }
+  }
+  toast('Готово: дописано в записи ' + upd + ', новых ' + add + (fail ? ', ошибок ' + fail : ''));
+  try { Telegram.WebApp.HapticFeedback.notificationOccurred(fail ? 'warning' : 'success'); } catch (e) {}
+  _ga = null;
+  _vaultDropSearchCache();
+  await vaultReload();
+  vaultCodes();
+};
+// QR экспорта, отсканированный в форме записи, — туда же, в сверку
+window.vaultImportMigration = function (url) {
+  _ga = { acc: {}, batches: {}, bad: 0 };
+  _gaAddText(url);
+  _gaReview();
+};
+</script>
+<script>
+// ─────── COUNTDOWN v1: «⏳ Обратный отсчёт» на «Сегодня» ───────
+(function () {
+  var items = [], loaded = 0, loading = null, timer = null;
+  var MON = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+  var WD = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
+  function $(id) { return document.getElementById(id); }
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function plural(n, a, b, c) { n = Math.abs(n) % 100; var m = n % 10; return (n > 10 && n < 20) ? c : m === 1 ? a : (m >= 2 && m <= 4) ? b : c; }
+  function dayStart(d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
+  // ближайшая дата события (для ежегодных — следующая, включая сегодня)
+  window._cdWhen = function (it, now) {
+    now = now || new Date();
+    var p = it.date.split('-').map(Number), hm = (it.time || '').split(':').map(Number);
+    var mk = function (y) { return new Date(y, p[1] - 1, p[2], it.time ? hm[0] : 0, it.time ? hm[1] : 0); };
+    var d = mk(p[0]);
+    if (it.yearly) {
+      d = mk(now.getFullYear());
+      if (dayStart(d) < dayStart(now)) d = mk(now.getFullYear() + 1);
+    }
+    return d;
+  };
+  // → {cls, big, small, sort}
+  window._cdLeft = function (it, now) {
+    now = now || new Date();
+    var d = _cdWhen(it, now);
+    var days = Math.round((dayStart(d) - dayStart(now)) / 86400000);
+    if (days < 0) return { cls: 'past', big: -days, small: plural(-days, 'день', 'дня', 'дней') + ' назад', sort: 1e6 - days, days: days };
+    if (days === 0) {
+      if (it.time) {
+        var ms = d - now;
+        if (ms > 0) {
+          var h = Math.floor(ms / 3600000), m = Math.floor(ms % 3600000 / 60000);
+          return { cls: 'today', big: h ? h + ' ч ' + m + ' мин' : m + ' мин', small: 'сегодня', sort: 0, days: 0 };
+        }
+      }
+      return { cls: 'today', big: 'сегодня 🎉', small: '', sort: 0, days: 0 };
+    }
+    if (days === 1 && it.time) {
+      var hh = Math.floor((d - now) / 3600000);
+      return { cls: '', big: 'завтра', small: 'через ' + hh + ' ' + plural(hh, 'час', 'часа', 'часов'), sort: 1, days: 1 };
+    }
+    if (days === 1) return { cls: '', big: 'завтра', small: '', sort: 1, days: 1 };
+    return { cls: '', big: days, small: plural(days, 'день', 'дня', 'дней'), sort: days, days: days };
+  };
+  function dateLine(it) {
+    var d = _cdWhen(it);
+    return WD[d.getDay()] + ', ' + d.getDate() + ' ' + MON[d.getMonth()] + (d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : '')
+      + (it.time ? ' в ' + it.time : '') + (it.yearly ? ' · каждый год' : '');
+  }
+  function render() {
+    var box = $('cd-list'); if (!box) return;
+    var now = new Date();
+    var rows = items.map(function (it) { return { it: it, l: _cdLeft(it, now) }; })
+      .sort(function (a, b) { return a.l.sort - b.l.sort; });
+    box.innerHTML = rows.length ? rows.map(function (r) {
+      return '<div class="cd-row ' + r.l.cls + '" onclick="cdForm(' + r.it.id + ')">'
+        + '<div class="cd-main"><div class="cd-title">' + esc((r.it.emoji ? r.it.emoji + ' ' : '') + r.it.title) + '</div>'
+        + '<div class="cd-date">' + dateLine(r.it) + '</div></div>'
+        + '<div class="cd-left"><b>' + r.l.big + '</b>' + esc(r.l.small) + '</div></div>';
+    }).join('') : '<div style="font-size:13px;color:var(--hint);margin-bottom:8px;">Добавь отпуск, поездку, день рождения — здесь будет, сколько осталось.</div>';
+    var next = rows.filter(function (r) { return r.l.cls !== 'past'; })[0];
+    $('cd-peek').textContent = next ? (next.it.emoji ? next.it.emoji + ' ' : '') + next.it.title.slice(0, 18) + (next.it.title.length > 18 ? '…' : '')
+      + ' — ' + (next.l.cls === 'today' ? (String(next.l.big).indexOf('мин') > 0 ? next.l.big : 'сегодня') : next.l.days === 1 ? 'завтра' : next.l.days + ' дн') : '';
+    clearTimeout(timer);
+    if (rows.some(function (r) { return r.l.cls === 'today' && r.it.time; })) timer = setTimeout(render, 30000);   // минуты тикают
+  }
+  window.cdLoad = function (force) {
+    if (!$('cd-box')) return Promise.resolve();
+    if (!force && loaded && Date.now() - loaded < 60000) { render(); return Promise.resolve(); }
+    if (loading) return loading;
+    loading = fetch('/api/countdowns').then(function (r) { return r.json(); }).then(function (d) {
+      if (d && d.ok) { items = d.items || []; loaded = Date.now(); render(); }
+    }).catch(function () {}).then(function () { loading = null; });
+    return loading;
+  };
+  window.cdForm = function (id) {
+    var it = id ? items.find(function (x) { return x.id === id; }) : null;
+    var f = $('cd-form'), add = $('cd-add-btn');
+    if (f.dataset.open === String(id || 'new')) { f.innerHTML = ''; f.dataset.open = ''; add.style.display = ''; return; }
+    f.dataset.open = String(id || 'new');
+    add.style.display = 'none';
+    f.innerHTML = '<div class="cd-f">'
+      + '<input type="text" id="cd-title" maxlength="80" placeholder="Что ждём: отпуск, концерт…" value="' + esc(it ? it.title : '') + '">'
+      + '<div class="r"><input type="date" id="cd-date" value="' + esc(it ? it.date : '') + '">'
+      + '<input type="time" id="cd-time" value="' + esc(it ? it.time : '') + '" title="Время — необязательно"></div>'
+      + '<div class="r"><input type="text" id="cd-emoji" maxlength="8" placeholder="Эмодзи (необязательно)" value="' + esc(it ? it.emoji : '') + '"></div>'
+      + '<label><input type="checkbox" id="cd-yearly"' + (it && it.yearly ? ' checked' : '') + ' style="width:18px;height:18px;">Каждый год (годовщина, праздник)</label>'
+      + '<div class="btns"><button style="background:var(--btn);color:var(--btn-text);" onclick="cdSave(' + (id || 0) + ')">' + (id ? 'Сохранить' : 'Добавить') + '</button>'
+      + (id ? '<button style="background:var(--secondary);color:#e74c3c;" onclick="cdDel(' + id + ')">Удалить</button>' : '')
+      + '<button style="background:var(--secondary);color:var(--text);" onclick="cdForm(' + (id || 0) + ')">Отмена</button></div></div>';
+    if (!id) setTimeout(function () { var t = $('cd-title'); if (t) t.focus(); }, 50);
+  };
+  window.cdSave = async function (id) {
+    var body = { title: $('cd-title').value, date: $('cd-date').value, time: $('cd-time').value,
+      emoji: $('cd-emoji').value, yearly: $('cd-yearly').checked };
+    if (id) body.id = id;
+    try {
+      var d = await (await fetch('/api/countdowns', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
+      if (!d.ok) { toast(d.error || 'Не сохранилось'); return; }
+      items = d.items; loaded = Date.now();
+      var f = $('cd-form'); f.innerHTML = ''; f.dataset.open = ''; $('cd-add-btn').style.display = '';
+      render();
+      try { Telegram.WebApp.HapticFeedback.notificationOccurred('success'); } catch (e) {}
+    } catch (e) { toast('Нет связи с сервером'); }
+  };
+  window.cdDel = async function (id) {
+    if (!confirm('Удалить событие?')) return;
+    try {
+      var d = await (await fetch('/api/countdowns/' + id, { method: 'DELETE' })).json();
+      if (d.ok) { items = d.items; var f = $('cd-form'); f.innerHTML = ''; f.dataset.open = ''; $('cd-add-btn').style.display = ''; render(); }
+    } catch (e) { toast('Нет связи с сервером'); }
+  };
+  function boot() {
+    var b = $('cd-box'); if (!b) return;
+    if (typeof currentTab === 'undefined' || currentTab === 'today') { b.style.display = ''; cdLoad(); }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+})();
 </script>
 </body>
 </html>

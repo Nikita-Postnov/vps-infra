@@ -7182,6 +7182,82 @@ async def api_fx(refresh: int = 0):
     return await asyncio.to_thread(_fx_fetch, bool(refresh))
 
 
+# ── COUNTDOWN v1: «⏳ Обратный отсчёт» на «Сегодня» — у каждого пользователя свой список ──
+_CD_PATH = "/root/telegram_bot/Data/countdowns.json"
+_CD_MAX = 50
+
+
+def _cd_all() -> dict:
+    d = _read_json(_CD_PATH)
+    return d if isinstance(d, dict) else {}
+
+
+def _cd_mine(uid=None) -> list:
+    v = _cd_all().get(str(uid or _cur_uid()))
+    return [x for x in v if isinstance(x, dict)] if isinstance(v, list) else []
+
+
+def _cd_save(items: list, uid=None) -> None:
+    d = _cd_all()
+    d[str(uid or _cur_uid())] = items
+    _write_json(_CD_PATH, d)
+
+
+def _cd_clean(body: dict):
+    """→ (item без id, None) | (None, ошибка)."""
+    import re as _cr
+    b = body or {}
+    title = " ".join(str(b.get("title") or "").split())[:80]
+    if not title:
+        return None, "Нужно название"
+    date = str(b.get("date") or "").strip()
+    try:
+        datetime.strptime(date, "%Y-%m-%d")
+    except ValueError:
+        return None, "Нужна дата"
+    tm = str(b.get("time") or "").strip()
+    if tm and not _cr.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", tm):
+        return None, "Время в формате ЧЧ:ММ"
+    emoji = str(b.get("emoji") or "").strip()[:8]
+    return {"title": title, "date": date, "time": tm, "yearly": bool(b.get("yearly")), "emoji": emoji}, None
+
+
+@app.get("/api/countdowns")
+async def api_cd_list():
+    return {"ok": True, "items": _cd_mine()}
+
+
+@app.post("/api/countdowns")
+async def api_cd_save(body: dict):
+    item, err = _cd_clean(body)
+    if err:
+        return {"ok": False, "error": err}
+    items = _cd_mine()
+    cid = body.get("id")
+    if cid:
+        cur = next((x for x in items if x.get("id") == cid), None)
+        if cur is None:
+            return {"ok": False, "error": "не найдено"}
+        cur.update(item)
+    else:
+        if len(items) >= _CD_MAX:
+            return {"ok": False, "error": f"Не больше {_CD_MAX} событий"}
+        item["id"] = max((int(x.get("id") or 0) for x in items), default=0) + 1
+        items.append(item)
+    _cd_save(items)
+    return {"ok": True, "items": items}
+
+
+@app.delete("/api/countdowns/{cid}")
+async def api_cd_del(cid: int):
+    items = _cd_mine()
+    left = [x for x in items if x.get("id") != cid]
+    if len(left) == len(items):
+        return {"ok": False, "error": "не найдено"}
+    _cd_save(left)
+    return {"ok": True, "items": left}
+
+
 _WEATHER_CACHE = {"ts": 0, "data": None}
 
 
