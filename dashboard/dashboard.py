@@ -3474,7 +3474,8 @@ def _spell_prompt(text: str, hint) -> str:
         "«так как», «как будто», «так что», «прежде чем», «как только», «несмотря на то что» (если не "
         "расчленён), «во что бы то ни стало», «как ни в чём не бывало». Не уверен, нужна ли запятая, — "
         "оставь как есть. Исправляй только то, в чём уверен.\n"
-        "7. Пиши с буквой «ё» везде, где она есть (пришёл, всё, ещё).\n"
+        "7. Буква «ё» необязательна: «е» вместо «ё» (все-таки, пришел, еще) — НЕ ошибка, из-за неё correct=false "
+        "не ставь и в comment это не упоминай. В своих вариантах и примерах пиши с «ё».\n"
         "8. Прежде чем ответить, перепроверь каждый вариант, каждое объяснение и каждый пример: "
         "пример сам должен быть написан без ошибок.\n\n"
         "Пример для «в течении»: correct=true, meanings=[{\"word\": \"в течение\", \"when\": \"предлог времени — "
@@ -3794,7 +3795,14 @@ def _spell_fit_phrase(text: str, word: str):
 
 
 def _spell_post(res: dict, text: str) -> dict:
-    """SPELLMEAN v3: фраза целиком в вариантах + выверенные карточки для частых пар."""
+    """SPELLMEAN v3: фраза целиком в вариантах + выверенные карточки для частых пар.
+    SPELLYO v1: отличие только «е ↔ ё» — не ошибка (буква «ё» необязательна)."""
+    yo = lambda x: " ".join(x.lower().replace("ё", "е").split())
+    yo_only = [v["word"] for v in res.get("variants") or [] if yo(v["word"]) == yo(text) and v["word"] != text]
+    res["variants"] = [v for v in res.get("variants") or [] if yo(v["word"]) != yo(text)]
+    if not res.get("correct") and not res["variants"] and yo_only:
+        res["correct"] = True
+        res["comment"] = f"Буква «ё» необязательна — можно писать и так: «{yo_only[0]}»."
     fixed = []
     for v in res.get("variants") or []:
         full = _spell_fit_phrase(text, v["word"])
