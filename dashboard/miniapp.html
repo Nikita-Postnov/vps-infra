@@ -788,6 +788,10 @@ body {
 .vault-bio-row button { background:var(--secondary); color:var(--text); border:none; border-radius:8px; padding:6px 12px; font-size:13px; cursor:pointer; }
 /* FXCONV v1 */
 .fx-peek { margin-left:auto; font-size:12px; font-weight:400; color:var(--hint); padding-left:8px; white-space:nowrap; }
+#cd-box > summary .cd-h { flex:none; white-space:nowrap; }
+#cd-peek { display:flex; min-width:0; overflow:hidden; }
+#cd-peek .cd-peek-t { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#cd-peek .cd-peek-d { flex:none; white-space:nowrap; }
 .fx-body { margin-top:12px; }
 .fx-row { display:flex; gap:8px; align-items:stretch; }
 .fx-amount, .fx-result { flex:1 1 auto; min-width:0; font-size:20px; font-weight:600; padding:10px 12px !important; margin:0 !important;
@@ -1357,7 +1361,7 @@ html.fb-fake b, html.fb-fake strong { -webkit-text-stroke: .04em currentColor; p
   </div>
 </details>
 <details id="cd-box" class="rem-settings-details" style="display:none;" ontoggle="_todayDetailsSave(this)">
-  <summary>⏳ Обратный отсчёт<span id="cd-peek" class="fx-peek"></span></summary>
+  <summary><span class="cd-h">⏳ Обратный отсчёт</span><span id="cd-peek" class="fx-peek"></span></summary>
   <div class="cd-body"><div id="cd-list"></div>
     <button type="button" class="cd-add-btn" id="cd-add-btn" onclick="cdForm(0)">+ Событие</button>
     <div id="cd-form"></div></div>
@@ -14672,8 +14676,9 @@ window.vaultImportMigration = function (url) {
         + '<div class="cd-left"><b>' + r.l.big + '</b>' + esc(r.l.small) + '</div></div>';
     }).join('') : '<div style="font-size:13px;color:var(--hint);margin-bottom:8px;">Добавь отпуск, поездку, день рождения — здесь будет, сколько осталось.</div>';
     var next = rows.filter(function (r) { return r.l.cls !== 'past'; })[0];
-    $('cd-peek').textContent = next ? (next.it.emoji ? next.it.emoji + ' ' : '') + next.it.title.slice(0, 18) + (next.it.title.length > 18 ? '…' : '')
-      + ' — ' + (next.l.cls === 'today' ? (String(next.l.big).indexOf('мин') > 0 ? next.l.big : 'сегодня') : next.l.days === 1 ? 'завтра' : next.l.days + ' дн') : '';
+    // CDPEEK v1: название целиком, обрезается многоточием только если правда не влезает; срок всегда виден
+    $('cd-peek').innerHTML = next ? '<span class="cd-peek-t">' + esc((next.it.emoji ? next.it.emoji + ' ' : '') + next.it.title) + '</span>'
+      + '<span class="cd-peek-d">&nbsp;— ' + esc(next.l.cls === 'today' ? (String(next.l.big).indexOf('мин') > 0 ? next.l.big : 'сегодня') : next.l.days === 1 ? 'завтра' : next.l.days + ' дн') + '</span>' : '';
     clearTimeout(timer);
     if (rows.some(function (r) { return r.l.cls === 'today' && r.it.time; })) timer = setTimeout(render, 30000);   // минуты тикают
   }
@@ -14696,7 +14701,7 @@ window.vaultImportMigration = function (url) {
       + '<input type="text" id="cd-title" maxlength="80" placeholder="Что ждём: отпуск, концерт…" value="' + esc(it ? it.title : '') + '">'
       + '<div class="r"><input type="date" id="cd-date" value="' + esc(it ? it.date : '') + '">'
       + '<input type="time" id="cd-time" value="' + esc(it ? it.time : '') + '" title="Время — необязательно"></div>'
-      + '<div class="r"><input type="text" id="cd-emoji" maxlength="8" placeholder="Эмодзи (необязательно)" value="' + esc(it ? it.emoji : '') + '"></div>'
+      + '<div class="r"><input type="text" id="cd-emoji" maxlength="8" value="' + esc(it ? it.emoji : '') + '"></div>'
       + '<label><input type="checkbox" id="cd-yearly"' + (it && it.yearly ? ' checked' : '') + ' style="width:18px;height:18px;">Каждый год (годовщина, праздник)</label>'
       + '<div class="btns"><button style="background:var(--btn);color:var(--btn-text);" onclick="cdSave(' + (id || 0) + ')">' + (id ? 'Сохранить' : 'Добавить') + '</button>'
       + (id ? '<button style="background:var(--secondary);color:#e74c3c;" onclick="cdDel(' + id + ')">Удалить</button>' : '')
