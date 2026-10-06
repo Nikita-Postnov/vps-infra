@@ -549,6 +549,71 @@ body {
 .vc-btn.rec-active { border-color: #e74c3c; color: #e74c3c; background: rgba(231,76,60,0.12);
   animation: recPulse 1.2s infinite; }
 .vc-btn:disabled { opacity: 0.5; }
+/* ── EXPENSES v1 / METERS v1 / BDAYGIFT v1 ── */
+.exp-sum { background:var(--secondary); border-radius:12px; padding:12px 14px; margin-bottom:10px; }
+.exp-nav { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--hint); }
+.exp-nav span { flex:1; text-align:center; font-weight:600; color:var(--text); }
+.exp-nav button { background:var(--overlay); color:var(--text); border:none; border-radius:8px; width:34px; height:28px;
+  font-size:18px; line-height:1; cursor:pointer; }
+.exp-nav button:disabled { opacity:.3; cursor:default; }
+.exp-sum .big { font-size:24px; font-weight:700; text-align:center; margin-top:6px; }
+.exp-sum .sub { font-size:12px; color:var(--hint); text-align:center; margin-top:2px; }
+.exp-cats { margin-top:10px; display:flex; flex-direction:column; gap:7px; }
+.exp-cat { cursor:pointer; border-radius:8px; padding:2px 4px; }
+.exp-cat.sel { background:var(--overlay); }
+.exp-cat .r { display:flex; justify-content:space-between; gap:8px; font-size:13px; }
+.exp-cat .r span:last-child { color:var(--hint); white-space:nowrap; }
+.exp-cat .bar { height:5px; background:var(--overlay); border-radius:3px; margin-top:3px; overflow:hidden; }
+.exp-cat .bar i { display:block; height:100%; background:var(--btn); border-radius:3px; }
+.exp-filter { font-size:13px; margin:-4px 0 8px; color:var(--hint); }
+.exp-filter button { background:var(--overlay); color:var(--text); border:none; border-radius:6px; padding:2px 8px; cursor:pointer; }
+.exp-day { margin-bottom:10px; }
+.exp-dh { display:flex; justify-content:space-between; font-size:12px; color:var(--hint); margin:0 4px 4px; }
+.exp-row { display:flex; align-items:center; gap:10px; background:var(--secondary); border-radius:10px; padding:9px 12px;
+  margin-bottom:4px; cursor:pointer; }
+.exp-row .e { font-size:17px; }
+.exp-row .n { flex:1; min-width:0; font-size:14px; overflow-wrap:anywhere; }
+.exp-row .a { font-size:14px; font-weight:600; white-space:nowrap; }
+.mtr-due { background:var(--secondary); border:1px solid var(--link); color:var(--link); border-radius:10px; padding:9px 12px;
+  font-size:13px; margin-bottom:8px; }
+.mtr-acts { display:flex; gap:8px; margin-bottom:10px; }
+.mtr-acts button { flex:1; background:var(--secondary); color:var(--text); border:none; border-radius:10px; padding:11px;
+  font-size:14px; cursor:pointer; }
+.mtr-acts button.pri { flex:2; background:var(--btn); color:var(--btn-text); font-weight:600; }
+.mtr-acts button:disabled { opacity:.4; }
+.mtr-card { background:var(--secondary); border-radius:12px; padding:11px 14px; margin-bottom:8px; }
+.mtr-h { display:flex; align-items:baseline; gap:9px; cursor:pointer; }
+.mtr-h .e { font-size:18px; }
+.mtr-h .n { flex:1; min-width:0; font-size:15px; font-weight:600; overflow-wrap:anywhere; }
+.mtr-h .v { font-size:16px; font-weight:700; white-space:nowrap; }
+.mtr-h .v small { font-size:12px; font-weight:400; color:var(--hint); }
+.mtr-m { font-size:12px; color:var(--hint); margin-top:4px; }
+.mtr-more { display:none; margin-top:10px; }
+.mtr-card.open .mtr-more { display:block; }
+.mtr-hist { margin-bottom:8px; }
+.mtr-hr { display:flex; align-items:center; gap:10px; font-size:13px; padding:4px 0; border-top:1px solid var(--overlay); }
+.mtr-hr .v { flex:1; font-weight:600; }
+.mtr-hr .u { color:var(--hint); }
+.mtr-hr button { background:none; border:none; color:var(--hint); cursor:pointer; font-size:13px; }
+.mtr-add { width:100%; background:var(--overlay); color:var(--text); border:none; border-radius:10px; padding:10px; font-size:14px;
+  cursor:pointer; margin:2px 0 10px; }
+.mtr-set { display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:13px; color:var(--hint); }
+.mtr-set select, .mtr-set input { background:var(--secondary); color:var(--text); border:1px solid var(--overlay); border-radius:8px;
+  padding:6px 8px; font-size:13px; }
+.mtr-empty { background:var(--secondary); border-radius:12px; padding:16px; }
+.mtr-empty .t { font-size:16px; font-weight:600; }
+.mtr-empty .h { font-size:13px; color:var(--hint); margin:6px 0 12px; }
+.mtr-presets { display:flex; flex-direction:column; gap:7px; }
+.mtr-presets button { background:var(--overlay); color:var(--text); border:none; border-radius:10px; padding:10px 12px; font-size:14px;
+  text-align:left; cursor:pointer; }
+.mtr-was { color:var(--hint); font-weight:400; }
+.bday-gift { font-size:12px; color:var(--hint); flex-shrink:0; }
+.bday-gift-ai { display:flex; align-items:center; gap:8px; margin:-4px 0 8px; }
+.bday-gift-ai button { background:var(--overlay); color:var(--text); border:none; border-radius:8px; padding:7px 12px; font-size:13px;
+  cursor:pointer; }
+#bday-gift-sugg .h { font-size:12px; color:var(--hint); margin-bottom:5px; }
+.bday-gift-chip { display:inline-block; background:var(--overlay); color:var(--text); border:none; border-radius:14px;
+  padding:6px 11px; margin:0 6px 6px 0; font-size:13px; cursor:pointer; text-align:left; }
 /* ── SUBS v1 ── */
 .subs-sum { display:flex; align-items:center; gap:10px; background:var(--secondary);
   border-radius:12px; padding:14px; margin-bottom:10px; }
@@ -681,6 +746,9 @@ body {
 .tabs .tab.tab-drag { transform:scale(1.07); border-color:var(--btn); box-shadow:0 6px 18px rgba(0,0,0,.35); position:relative; z-index:3; }
 .tabs.tabs-dragging .tab:not(.tab-drag) { opacity:.75; }
 /* QUICKADD v1 */
+.qadd-exp { display:flex; gap:6px; align-items:stretch; }
+.qadd-exp input { flex:1; min-width:0; margin-bottom:0 !important; }
+.qadd-exp select { flex:1.4; min-width:0; padding:8px 6px; }
 #qadd-fab { position:fixed; left:14px; bottom:16px; width:48px; height:48px; border-radius:50%; border:none;
   background:var(--btn); color:var(--btn-text); font-size:22px; line-height:1; cursor:pointer; z-index:10;
   box-shadow:0 4px 14px rgba(0,0,0,.4); touch-action:none; -webkit-user-select:none; user-select:none; }
@@ -1123,6 +1191,8 @@ html.fb-fake b, html.fb-fake strong { -webkit-text-stroke: .04em currentColor; p
   <button class="tab" data-tab="map" onclick="showTab('map')">🗺️ Карта</button>
   <button class="tab" data-tab="shop" onclick="showTab('shop')">🛒 Купить<span class="counter" id="shop-count"></span></button>
   <button class="tab" data-tab="subs" onclick="showTab('subs')">💳 Подписки<span class="counter" id="subs-count"></span></button>
+  <button class="tab" data-tab="expenses" onclick="showTab('expenses')">💸 Расходы</button>
+  <button class="tab" data-tab="meters" onclick="showTab('meters')">🔢 Счётчики</button>
   <button class="tab" data-tab="shared" onclick="showTab('shared')">👥 Общие<span class="counter" id="shared-count"></span></button>
   <button class="tab" data-tab="watch" onclick="showTab('watch')">👁 Слежение<span class="counter" id="watch-count"></span></button>
   <button class="tab" data-tab="recall" onclick="showTab('recall')">🧠 Спроси</button>
@@ -1303,6 +1373,57 @@ html.fb-fake b, html.fb-fake strong { -webkit-text-stroke: .04em currentColor; p
     </div>
   </div>
 </div>
+<div id="expenses-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
+<div id="exp-overlay" class="modal-overlay">
+  <div class="modal">
+    <h3 id="exp-f-title">Трата</h3>
+    <div class="subs-form-row">
+      <div><label for="exp-f-amount">Сумма, ₽</label><input id="exp-f-amount" inputmode="decimal" placeholder="450"></div>
+      <div><label for="exp-f-day">Дата</label><input id="exp-f-day" type="date"></div>
+    </div>
+    <label for="exp-f-cat">Категория</label>
+    <select id="exp-f-cat"></select>
+    <label for="exp-f-note">На что</label>
+    <input id="exp-f-note" maxlength="200" placeholder="Такси">
+    <div class="modal-buttons">
+      <button class="btn-secondary" id="exp-f-del" onclick="expDel()" style="margin-right:auto">🗑</button>
+      <button class="btn-secondary" onclick="expClose()">Отмена</button>
+      <button class="btn-primary" onclick="expSave()">Сохранить</button>
+    </div>
+  </div>
+</div>
+<div id="meters-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
+<div id="mtr-overlay" class="modal-overlay">
+  <div class="modal">
+    <h3>📝 Показания</h3>
+    <label for="mtr-r-day">Дата</label>
+    <input id="mtr-r-day" type="date">
+    <div id="mtr-r-rows"></div>
+    <div class="modal-buttons">
+      <button class="btn-secondary" onclick="mtrEnterClose()">Отмена</button>
+      <button class="btn-primary" onclick="mtrEnterSave()">Сохранить</button>
+    </div>
+  </div>
+</div>
+<div id="mtr-add-overlay" class="modal-overlay">
+  <div class="modal">
+    <h3 id="mtr-a-title">Новый счётчик</h3>
+    <label for="mtr-a-kind">Что считает</label>
+    <select id="mtr-a-kind" onchange="mtrKindSync()"></select>
+    <label for="mtr-a-name">Название</label>
+    <input id="mtr-a-name" maxlength="60" placeholder="Холодная вода (кухня)">
+    <div class="subs-form-row">
+      <div><label for="mtr-a-unit">Единицы</label><input id="mtr-a-unit" maxlength="12"></div>
+      <div><label for="mtr-a-tariff">Тариф, ₽ за ед.</label><input id="mtr-a-tariff" inputmode="decimal" placeholder="необяз."></div>
+    </div>
+    <div id="mtr-a-init-box"><label for="mtr-a-init">Сейчас на счётчике</label>
+      <input id="mtr-a-init" inputmode="decimal" placeholder="необязательно"></div>
+    <div class="modal-buttons">
+      <button class="btn-secondary" onclick="mtrAddClose()">Отмена</button>
+      <button class="btn-primary" onclick="mtrAddSave()">Сохранить</button>
+    </div>
+  </div>
+</div>
 <div id="shared-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
 <div id="watch-list" style="display:none;padding-bottom:88px;"><div class="loading">Загрузка...</div></div>
 <div id="recall-list" style="display:none;padding-bottom:88px;"></div>
@@ -1478,6 +1599,10 @@ html.fb-fake b, html.fb-fake strong { -webkit-text-stroke: .04em currentColor; p
         <input id="bday-year" type="number" min="1900" max="2100" inputmode="numeric" placeholder="—">
       </div>
     </div>
+    <label for="bday-gifts" style="margin-top:8px">🎁 Идеи подарков — каждая с новой строки</label>
+    <textarea id="bday-gifts" style="min-height:84px" placeholder="Беспроводные наушники&#10;Сертификат в спа"></textarea>
+    <div class="bday-gift-ai" id="bday-gift-ai-box"><button id="bday-gift-ai" onclick="bdayGiftIdeas()">✨ Подсказать идеи</button></div>
+    <div id="bday-gift-sugg"></div>
     <div style="display:flex; gap:8px; margin-top:12px; justify-content:flex-end">
       <button onclick="closeBdayModal()">Отмена</button>
       <button class="btn-primary" onmousedown="event.preventDefault()" onclick="saveBirthday()">Сохранить</button>
@@ -8591,7 +8716,7 @@ function showTab(tab, focusId) {
   document.querySelectorAll('.tab').forEach(t => {
     t.classList.toggle('active', t.dataset.tab === tab);
   });
-  ['today', 'reminders', 'notes', 'todos', 'checks', 'checks2', 'calendar', 'search', 'birthdays', 'help', 'qa', 'system', 'shop', 'subs', 'shared', 'watch', 'recall', 'words', 'spell', 'vault', 'gpt', 'storage', 'map'].forEach(t => {
+  ['today', 'reminders', 'notes', 'todos', 'checks', 'checks2', 'calendar', 'search', 'birthdays', 'help', 'qa', 'system', 'shop', 'subs', 'expenses', 'meters', 'shared', 'watch', 'recall', 'words', 'spell', 'vault', 'gpt', 'storage', 'map'].forEach(t => {
     document.getElementById(t + '-list').style.display =
       tab === t ? '' : 'none';
   });
@@ -8658,6 +8783,8 @@ function showTab(tab, focusId) {
   else if (tab === 'watch') loadWatch();
   else if (tab === 'shared') loadShared();
   else if (tab === 'subs') loadSubs();
+  else if (tab === 'expenses') loadExpenses();
+  else if (tab === 'meters') loadMeters();
   else if (tab === 'vault') loadVault();
   else if (tab === 'today') loadToday();
   else if (tab === 'reminders') loadReminders();
@@ -9261,7 +9388,7 @@ window.gptToNote = async function (idx) {
 };
 
 // === Свайп между вкладками (влево=следующая, вправо=предыдущая) ===
-const _SWIPE_TABS = ['today', 'reminders', 'notes', 'todos', 'checks', 'checks2', 'calendar', 'birthdays', 'search', 'help', 'qa', 'system', 'pos', 'shop', 'subs', 'shared', 'watch', 'recall', 'words', 'spell', 'map'];
+const _SWIPE_TABS = ['today', 'reminders', 'notes', 'todos', 'checks', 'checks2', 'calendar', 'birthdays', 'search', 'help', 'qa', 'system', 'pos', 'shop', 'subs', 'expenses', 'meters', 'shared', 'watch', 'recall', 'words', 'spell', 'map'];
 let _swipeX = 0, _swipeY = 0, _swipeT = 0;
 
 function _pullRefresh() {
@@ -10488,6 +10615,7 @@ function renderBirthdays() {
       '" onclick="editBirthday(' + b.idx + ')">' +
       '<div class="bday-name">' + escHtml(b.name) + '</div>' +
       '<div class="bday-when">' + dateShort + ' \u00b7 ' + when + _ageStr + '</div>' +
+      ((b.gifts && b.gifts.length) ? '<span class="bday-gift" title="Идеи подарков">🎁 ' + b.gifts.length + '</span>' : '') +
       '<button class="icon-btn bday-greet" title="🎉" data-bn="' + escHtml(b.name || '') + '" data-ba="' + (b.birth_year ? _bdayAge(b.day, b.month, b.birth_year) : '') + '" onclick="event.stopPropagation();_bdayGreetFromBtn(this)">🎉</button>' +
       '<button class="icon-btn del" title="Удалить" ' +
         'onclick="event.stopPropagation();delBirthday(' + b.idx + ')">' + _icon('trash') + '</button>' +
@@ -10504,6 +10632,9 @@ function openBdayModal() {
   document.getElementById('bday-day').value = _bdayPrefill.getDate();
   document.getElementById('bday-month').value = String(_bdayPrefill.getMonth() + 1);
   document.getElementById('bday-year').value = '';
+  document.getElementById('bday-gifts').value = '';
+  document.getElementById('bday-gift-sugg').innerHTML = '';
+  document.getElementById('bday-gift-ai-box').style.display = 'none';      // ✨ — у сохранённой записи
   document.getElementById('bday-overlay').classList.add('show');
   _kbReset();
 }
@@ -10517,6 +10648,9 @@ function editBirthday(idx) {
   document.getElementById('bday-day').value = b.day || '';
   document.getElementById('bday-month').value = String(b.month || 1);
   document.getElementById('bday-year').value = b.birth_year || '';
+  document.getElementById('bday-gifts').value = (b.gifts || []).join('\n');
+  document.getElementById('bday-gift-sugg').innerHTML = '';
+  document.getElementById('bday-gift-ai-box').style.display = '';
   document.getElementById('bday-overlay').classList.add('show');
   _kbReset();
 }
@@ -10535,7 +10669,8 @@ async function saveBirthday() {
   const birth_year = yearRaw ? parseInt(yearRaw) : null;
   if (!name) { toast('Укажи имя'); return; }
   if (!day || day < 1 || day > 31) { toast('Неверный день'); return; }
-  const payload = { name, day, month, birth_year };
+  const gifts = document.getElementById('bday-gifts').value.split('\n').map(x => x.trim()).filter(Boolean);
+  const payload = { name, day, month, birth_year, gifts };
   try {
     let res;
     if (_editingBdayIdx !== null) {
@@ -12894,7 +13029,7 @@ window._storagePreview=function(rel,name,kind){
 
 // ─────── QUICKADD v1: «✨» — пишешь как есть, ИИ раскладывает по разделам ───────
 var _qaItems = [];
-var _QA_T = { reminder: '🔔 Напомнить', todo: '✅ Задача', note: '📝 Заметка', shop: '🛒 Купить' };
+var _QA_T = { reminder: '🔔 Напомнить', todo: '✅ Задача', note: '📝 Заметка', shop: '🛒 Купить', expense: '💸 Расход' };
 window._qaddSync = function (tab) {
   var b = document.getElementById('qadd-fab');
   if (b) b.style.display = (tab === 'gpt' || tab === 'game') ? 'none' : '';
@@ -12993,6 +13128,9 @@ function _qaRender() {
       '<button class="x" title="Убрать" onclick="_qaDel(' + i + ')">✕</button></div>' +
       '<input value="' + escHtml(it.text) + '" oninput="_qaSet(' + i + ',\'text\',this.value,1)">' +
       (it.type === 'reminder' ? '<input type="datetime-local" value="' + escHtml(it.when || '') + '" onchange="_qaSet(' + i + ',\'when\',this.value)">' : '') +
+      (it.type === 'expense' ? '<div class="qadd-exp"><input inputmode="decimal" placeholder="Сумма, ₽" value="' + escHtml(it.amount == null ? '' : String(it.amount).replace('.', ',')) +
+        '" oninput="_qaSet(' + i + ',\'amount\',this.value,1)"><select onchange="_qaSet(' + i + ',\'category\',this.value,1)">' +
+        (typeof _expCatOpts === 'function' ? _expCatOpts(it.category || 'other') : '') + '</select></div>' : '') +
       (it.err ? '<div class="err">' + escHtml(it.err) + '</div>' : '') +
     '</div>';
   }).join('') + (window._qaNoAi ? '<div class="qadd-note">ИИ не ответил — выбери раздел сам</div>' : '');
@@ -13040,6 +13178,10 @@ async function _qaSave() {
         await _qaPost('/api/reminders', { text: text, datetime: it.when, at_ts: it.at_ts });
       } else if (it.type === 'todo') await _qaPost('/api/todos', { text: text });
       else if (it.type === 'shop') await _qaPost('/api/shop', { text: text });
+      else if (it.type === 'expense') {
+        if (it.amount == null || String(it.amount).trim() === '') throw new Error('сколько потрачено?');
+        await _qaPost('/api/expenses', { amount: it.amount, category: it.category || 'other', note: text, day: it.day || '' });
+      }
       else await _qaPost('/api/notes', { text: text });
       done.push(it);
     } catch (e) { it.err = e.message || 'не сохранилось'; left.push(it); }
@@ -13050,7 +13192,7 @@ async function _qaSave() {
     var kinds = {}; done.forEach(function (x) { kinds[x.type] = (kinds[x.type] || 0) + 1; });
     toast('Сохранено: ' + Object.keys(kinds).map(function (k) { return _QA_T[k].split(' ')[0] + (kinds[k] > 1 ? '×' + kinds[k] : ''); }).join(' '));
     if (typeof loadCounts === 'function') loadCounts();
-    var map = { reminder: 'reminders', todo: 'todos', note: 'notes', shop: 'shop' };
+    var map = { reminder: 'reminders', todo: 'todos', note: 'notes', shop: 'shop', expense: 'expenses' };
     if (done.some(function (x) { return map[x.type] === currentTab || currentTab === 'today'; })) showTab(currentTab);
   }
   if (!left.length) { qaddClose(); return; }
@@ -13762,7 +13904,9 @@ window._TAB_HELP = [
   ['checks', '🏋️ Тренировка', 'Чек-листы подходов, отметки, сброс. Таймер отдыха (своё время), радио.'],
   ['checks2', '📋 Чек-лист', 'Обычные чек-листы с подпунктами.'],
   ['calendar', '📅 Календарь', 'Напоминания и ДР по дням месяца.'],
-  ['birthdays', '🎂 Дни рождения', 'Список, возраст, поздравление от ИИ, напоминания.'],
+  ['birthdays', '🎂 Дни рождения', 'Список, возраст, поздравление от ИИ, напоминания. 🎁 Идеи подарков — в карточке человека, каждая с новой строки; «✨ Подсказать идеи» — варианты от ИИ. Бот присылает идеи вместе с напоминанием о ДР и за неделю до него.'],
+  ['expenses', '💸 Расходы', 'Траты по месяцам: сверху — сколько ушло и сравнение с прошлым месяцем к тому же числу, ниже — по категориям (тап — показать только их). Строка понимает «такси 450», «вчера кофе 220», «такси 450, кофе 200». Трату можно записать и через ✨. Тап по трате — изменить или удалить.'],
+  ['meters', '🔢 Счётчики', 'Вода, свет, газ: «📝 Внести показания» — все счётчики разом; расход за период, сколько это по тарифу и ↑↓ к прошлому разу. Повтор в тот же день заменяет показание. «📋 Для УК» — последние показания текстом, чтобы отправить. Бот напоминает каждый месяц в выбранный день.'],
   ['search', '🔍 Поиск', 'По заметкам, задачам, чек-листам, напоминаниям. «Перейти» — к записи.'],
   ['help', '📖 Команды', 'Все команды бота по разделам, поиск, тап — скопировать. Сверху — эта справка.'],
   ['qa', '🧪 Тестирование', 'Конспекты QA от ИИ (📖 подробнее, 💼 вопросы с собесов). Инструменты: Pairwise, BVA, классы эквивалентности, злые значения, таблица решений.'],
@@ -14371,6 +14515,365 @@ window.vaultImportMigration = function (url) {
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();
+</script>
+<script>
+// ─────── EXPENSES v1: 💸 расходы ───────
+// Категории — те же, что в dashboard.py _EXP_CATS (тест сверяет).
+var _EXP_CATS = [['food', '🍎', 'Продукты'], ['cafe', '🍽', 'Кафе и еда'], ['transport', '🚕', 'Транспорт'],
+  ['home', '🏠', 'Дом и ЖКХ'], ['connect', '📱', 'Связь и подписки'], ['health', '💊', 'Здоровье'],
+  ['clothes', '👕', 'Одежда'], ['gifts', '🎁', 'Подарки'], ['fun', '🎮', 'Развлечения'], ['other', '📦', 'Другое']];
+var _expMonth = null, _expData = null, _expCat = null, _expEditId = null;
+function _expCatOpts(sel) {
+  return _EXP_CATS.map(function (c) {
+    return '<option value="' + c[0] + '"' + (c[0] === sel ? ' selected' : '') + '>' + c[1] + ' ' + c[2] + '</option>';
+  }).join('');
+}
+window._expCatOpts = _expCatOpts;
+function _expDay(iso) {
+  var p = String(iso || '').split('-');
+  return p.length === 3 ? (p[2] + '.' + p[1]) : '';
+}
+window.loadExpenses = loadExpenses;
+async function loadExpenses() {
+  var box = document.getElementById('expenses-list');
+  if (!box) return;
+  _keepScroll('expenses-list');
+  if (!box.querySelector('.exp-sum')) box.innerHTML = '<div class="loading">Загрузка...</div>';
+  try {
+    var d = await _cachedJson('/api/expenses' + (_expMonth ? '?month=' + encodeURIComponent(_expMonth) : ''));
+    if (!d || !d.ok) throw new Error('bad');
+    _expData = d;
+    _expRender(box, d);
+  } catch (e) {
+    box.innerHTML = '<div class="empty">Ошибка загрузки</div>';
+  }
+}
+function _expRender(box, d) {
+  var cats = (d.categories || []).map(function (c) {
+    return '<div class="exp-cat' + (_expCat === c.category ? ' sel' : '') + '" onclick="expFilter(\'' + c.category + '\')">' +
+      '<div class="r"><span>' + c.emoji + ' ' + escHtml(c.title) + '</span><span>' + escHtml(c.label) + ' · ' + c.pct + '%</span></div>' +
+      '<div class="bar"><i style="width:' + Math.max(2, c.pct) + '%"></i></div></div>';
+  }).join('');
+  var html = '<div class="exp-sum">' +
+    '<div class="exp-nav">' +
+      '<button ' + (d.prev_month ? 'onclick="expMonth(\'' + d.prev_month + '\')"' : 'disabled') + ' aria-label="Прошлый месяц">‹</button>' +
+      '<span>' + escHtml(d.month_label) + '</span>' +
+      '<button ' + (d.next_month ? 'onclick="expMonth(\'' + d.next_month + '\')"' : 'disabled') + ' aria-label="Следующий месяц">›</button>' +
+    '</div>' +
+    '<div class="big">' + escHtml(d.total_label) + '</div>' +
+    '<div class="sub">' + (d.count ? escHtml(d.cmp_label || (d.count + ' ' + _expWord(d.count))) : 'трат нет') + '</div>' +
+    (cats ? '<div class="exp-cats">' + cats + '</div>' : '') +
+  '</div>' +
+  '<div class="subs-quick">' +
+    '<input id="exp-in" placeholder="такси 450 · вчера кофе 220" enterkeyhint="done" ' +
+      'onkeydown="if(event.key===\'Enter\')expQuick()">' +
+    '<button onclick="expQuick()" aria-label="Записать">＋</button>' +
+  '</div>';
+  if (_expCat) {
+    var cc = _EXP_CATS.filter(function (c) { return c[0] === _expCat; })[0] || ['', '', ''];
+    html += '<div class="exp-filter">Только ' + cc[1] + ' ' + escHtml(cc[2]) +
+      ' <button onclick="expFilter(null)" aria-label="Показать все">✕</button></div>';
+  }
+  var days = (d.days || []).map(function (day) {
+    var its = day.items.filter(function (it) { return !_expCat || it.category === _expCat; });
+    if (!its.length) return '';
+    var tot = _expCat ? its.reduce(function (s, it) { return s + it.amount; }, 0) : null;
+    return '<div class="exp-day"><div class="exp-dh"><span>' + escHtml(day.label) + '</span><span>' +
+      escHtml(tot === null ? day.total_label : _expMoney(tot)) + '</span></div>' +
+      its.map(function (it) {
+        return '<div class="exp-row" onclick="expEdit(' + it.id + ')"><span class="e">' + it.emoji + '</span>' +
+          '<span class="n">' + escHtml(it.note) + '</span><span class="a">' + escHtml(it.amount_label) + '</span></div>';
+      }).join('') + '</div>';
+  }).join('');
+  html += days || ('<div class="empty">' + (d.is_current ? 'Запиши первую трату: «такси 450»' : 'В этом месяце трат нет') + '</div>');
+  box.innerHTML = html;
+}
+function _expWord(n) {
+  var a = n % 100, b = n % 10;
+  if (a > 10 && a < 20) return 'трат';
+  return b === 1 ? 'трата' : (b >= 2 && b <= 4) ? 'траты' : 'трат';
+}
+function _expMoney(v) {
+  var s = (Math.round(v * 100) / 100).toFixed(2).replace(/\.?0+$/, '');
+  var p = s.split('.');
+  return p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + (p[1] ? ',' + p[1] : '') + ' ₽';
+}
+window.expMonth = function (m) { _expMonth = m; _expCat = null; loadExpenses(); };
+window.expFilter = function (cat) {
+  _expCat = (cat && _expCat !== cat) ? cat : null;
+  if (_expData) _expRender(document.getElementById('expenses-list'), _expData);
+};
+window.expQuick = async function () {
+  var inp = document.getElementById('exp-in');
+  var v = inp ? (inp.value || '').trim() : '';
+  if (!v) { expEdit(null); return; }
+  try {
+    var r = await fetch('/api/expenses', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                           body: JSON.stringify({ text: v }) });
+    var d = await r.json();
+    if (!d.ok) { toast(d.error || 'Не понял'); return; }
+    inp.value = '';
+    var today = _expData && _expData.today;
+    toast('💸 ' + d.items.map(function (it) {
+      return it.emoji + ' ' + it.note + ' · ' + it.amount_label + (it.day !== today ? ' · ' + _expDay(it.day) : '');
+    }).join(', '));
+    _expMonth = null;
+    loadExpenses();
+  } catch (e) { toast('Нет связи'); }
+};
+window.expEdit = function (id) {
+  var it = null;
+  if (id && _expData) (_expData.days || []).forEach(function (d) { d.items.forEach(function (x) { if (x.id === id) it = x; }); });
+  _expEditId = it ? it.id : null;
+  var today = (_expData && _expData.today) || new Date().toISOString().slice(0, 10);
+  document.getElementById('exp-f-title').textContent = it ? 'Трата' : 'Новая трата';
+  document.getElementById('exp-f-amount').value = it ? String(it.amount).replace('.', ',') : '';
+  document.getElementById('exp-f-cat').innerHTML = _expCatOpts(it ? it.category : 'other');
+  document.getElementById('exp-f-note').value = it ? it.note : '';
+  var dt = document.getElementById('exp-f-day');
+  dt.value = it ? it.day : today; dt.max = today;
+  document.getElementById('exp-f-del').style.display = it ? '' : 'none';
+  document.getElementById('exp-overlay').classList.add('show');
+  if (!it) setTimeout(function () { document.getElementById('exp-f-amount').focus(); }, 60);
+};
+window.expClose = function () { document.getElementById('exp-overlay').classList.remove('show'); };
+window.expSave = async function () {
+  var body = { amount: document.getElementById('exp-f-amount').value, category: document.getElementById('exp-f-cat').value,
+               note: document.getElementById('exp-f-note').value, day: document.getElementById('exp-f-day').value };
+  try {
+    var r = await fetch(_expEditId ? '/api/expenses/' + _expEditId : '/api/expenses', {
+      method: _expEditId ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    var d = await r.json();
+    if (!d.ok) { toast(d.error || 'Ошибка'); return; }
+    expClose();
+    toast(_expEditId ? '✅ Изменено' : '✅ Записано');
+    loadExpenses();
+  } catch (e) { toast('Нет связи'); }
+};
+window.expDel = async function () {
+  if (!_expEditId || !confirm('Удалить трату?')) return;
+  try {
+    var d = await (await fetch('/api/expenses/' + _expEditId, { method: 'DELETE' })).json();
+    if (!d.ok) { toast(d.error || 'Ошибка'); return; }
+    expClose(); toast('Удалено'); loadExpenses();
+  } catch (e) { toast('Нет связи'); }
+};
+
+// ─────── METERS v1: 🔢 показания счётчиков ───────
+var _mtrData = null, _mtrOpen = null, _mtrEditId = null;
+window.loadMeters = loadMeters;
+async function loadMeters() {
+  var box = document.getElementById('meters-list');
+  if (!box) return;
+  _keepScroll('meters-list');
+  if (!box.querySelector('.mtr-card, .mtr-empty')) box.innerHTML = '<div class="loading">Загрузка...</div>';
+  try {
+    var d = await _cachedJson('/api/meters');
+    if (!d || !d.ok) throw new Error('bad');
+    _mtrData = d;
+    _mtrRender(box, d);
+  } catch (e) {
+    box.innerHTML = '<div class="empty">Ошибка загрузки</div>';
+  }
+}
+function _mtrRender(box, d) {
+  var ms = d.meters || [];
+  var html = '';
+  if (!ms.length) {
+    box.innerHTML = '<div class="mtr-empty"><div class="t">Счётчиков пока нет</div>' +
+      '<div class="h">Добавь воду, свет или газ — потом раз в месяц вносишь цифры, а расход и сравнение с прошлым разом считаются сами.</div>' +
+      '<div class="mtr-presets">' +
+        '<button onclick="mtrPreset([\'cold\',\'hot\'])">💧🔥 Вода: холодная и горячая</button>' +
+        '<button onclick="mtrPreset([\'elec\'])">⚡ Электричество</button>' +
+        '<button onclick="mtrPreset([\'elec_day\',\'elec_night\'])">☀️🌙 Свет день/ночь</button>' +
+        '<button onclick="mtrPreset([\'gas\'])">🔵 Газ</button>' +
+        '<button onclick="mtrAddOpen()">＋ Другой</button>' +
+      '</div></div>';
+    return;
+  }
+  if (d.due) html += '<div class="mtr-due">📅 Пора передать показания за этот месяц</div>';
+  html += '<div class="mtr-acts"><button class="pri" onclick="mtrEnter()">📝 Внести показания</button>' +
+    '<button onclick="mtrCopy()" ' + (d.copy_text ? '' : 'disabled') + '>📋 Для УК</button></div>';
+  html += ms.map(_mtrCard).join('');
+  var days = '<option value="">выкл.</option>';
+  for (var i = 1; i <= 28; i++) days += '<option value="' + i + '"' + (d.prefs.day === i ? ' selected' : '') + '>' + i + '-го</option>';
+  html += '<button class="mtr-add" onclick="mtrAddOpen()">＋ Добавить счётчик</button>' +
+    '<div class="mtr-set"><span>🔔 Напоминать каждый месяц</span>' +
+      '<select id="mtr-p-day" onchange="mtrPrefs()">' + days + '</select>' +
+      '<input id="mtr-p-time" type="time" value="' + escHtml(d.prefs.hhmm || '10:00') + '" onchange="mtrPrefs()"' +
+        (d.prefs.day ? '' : ' style="display:none"') + '></div>';
+  box.innerHTML = html;
+}
+function _mtrCard(m) {
+  var last = m.last;
+  var meta = [];
+  if (m.reset) meta.push('новый отсчёт (меньше прошлого)');
+  if (m.usage_label) meta.push('расход ' + m.usage_label + (m.unit ? ' ' + escHtml(m.unit) : ''));
+  if (m.cost_label) meta.push('≈ ' + m.cost_label);
+  if (typeof m.trend === 'number') meta.push((m.trend > 0 ? '↑ ' : m.trend < 0 ? '↓ ' : '= ') + Math.abs(m.trend) + '% к прошлому');
+  if (last) meta.push((m.done_this_month ? '✅ ' : '') + _expDay(last.day));
+  var hist = (m.history || []).map(function (h) {
+    return '<div class="mtr-hr"><span>' + _expDay(h.day) + '</span><span class="v">' + h.value_label + '</span>' +
+      '<span class="u">' + escHtml(h.usage_label || '') + '</span>' +
+      '<button onclick="mtrDelReading(' + h.id + ')" aria-label="Удалить">✕</button></div>';
+  }).join('');
+  return '<div class="mtr-card' + (_mtrOpen === m.id ? ' open' : '') + '" id="mtr-' + m.id + '">' +
+    '<div class="mtr-h" onclick="mtrToggle(' + m.id + ')"><span class="e">' + m.emoji + '</span>' +
+      '<span class="n">' + escHtml(m.name) + '</span>' +
+      '<span class="v">' + (last ? last.value_label + (m.unit ? ' <small>' + escHtml(m.unit) + '</small>' : '') : '—') + '</span></div>' +
+    '<div class="mtr-m">' + (meta.length ? meta.join(' · ') : 'показаний ещё нет') + '</div>' +
+    '<div class="mtr-more">' + (hist ? '<div class="mtr-hist">' + hist + '</div>' : '') +
+      '<div class="subs-acts" style="display:flex"><button onclick="mtrAddOpen(' + m.id + ')">✏️ Изменить</button>' +
+      '<button onclick="mtrDel(' + m.id + ')">🗑 Удалить счётчик</button></div></div>' +
+  '</div>';
+}
+window.mtrToggle = function (id) {
+  _mtrOpen = _mtrOpen === id ? null : id;
+  document.querySelectorAll('#meters-list .mtr-card').forEach(function (el) {
+    el.classList.toggle('open', el.id === 'mtr-' + _mtrOpen);
+  });
+};
+async function _mtrPost(url, body, method) {
+  var r = await fetch(url, { method: method || 'POST', headers: { 'Content-Type': 'application/json' },
+                             body: body ? JSON.stringify(body) : undefined });
+  return await r.json();
+}
+window.mtrPreset = async function (kinds) {
+  try {
+    for (var i = 0; i < kinds.length; i++) {
+      var d = await _mtrPost('/api/meters', { kind: kinds[i] });
+      if (!d.ok) { toast(d.error || 'Ошибка'); break; }
+    }
+    await loadMeters();
+    if (_mtrData && _mtrData.meters.length) mtrEnter();
+  } catch (e) { toast('Нет связи'); }
+};
+window.mtrAddOpen = function (id) {
+  var m = null;
+  if (id && _mtrData) m = _mtrData.meters.filter(function (x) { return x.id === id; })[0] || null;
+  _mtrEditId = m ? m.id : null;
+  var kinds = (_mtrData && _mtrData.kinds) || [];
+  var sel = document.getElementById('mtr-a-kind');
+  sel.innerHTML = kinds.map(function (k) {
+    return '<option value="' + k.id + '"' + ((m ? m.kind : 'cold') === k.id ? ' selected' : '') + '>' + k.emoji + ' ' + escHtml(k.title) + '</option>';
+  }).join('');
+  document.getElementById('mtr-a-title').textContent = m ? 'Счётчик' : 'Новый счётчик';
+  document.getElementById('mtr-a-name').value = m ? m.name : '';
+  document.getElementById('mtr-a-unit').value = m ? m.unit : '';
+  document.getElementById('mtr-a-tariff').value = m && m.tariff != null ? String(m.tariff).replace('.', ',') : '';
+  document.getElementById('mtr-a-init').value = '';
+  document.getElementById('mtr-a-init-box').style.display = m ? 'none' : '';
+  if (!m) mtrKindSync();
+  document.getElementById('mtr-add-overlay').classList.add('show');
+};
+window.mtrKindSync = function () {
+  var k = document.getElementById('mtr-a-kind').value;
+  var info = ((_mtrData && _mtrData.kinds) || []).filter(function (x) { return x.id === k; })[0];
+  if (!info) return;
+  document.getElementById('mtr-a-name').placeholder = info.title;
+  document.getElementById('mtr-a-unit').value = info.unit;
+};
+window.mtrAddClose = function () { document.getElementById('mtr-add-overlay').classList.remove('show'); };
+window.mtrAddSave = async function () {
+  var body = { kind: document.getElementById('mtr-a-kind').value, name: document.getElementById('mtr-a-name').value.trim(),
+               unit: document.getElementById('mtr-a-unit').value.trim(), tariff: document.getElementById('mtr-a-tariff').value.trim() };
+  if (!_mtrEditId) body.initial = document.getElementById('mtr-a-init').value.trim();
+  try {
+    var d = await _mtrPost(_mtrEditId ? '/api/meters/' + _mtrEditId : '/api/meters', body, _mtrEditId ? 'PATCH' : 'POST');
+    if (!d.ok) { toast(d.error || 'Ошибка'); return; }
+    mtrAddClose(); toast(_mtrEditId ? '✅ Сохранено' : '✅ Счётчик добавлен'); loadMeters();
+  } catch (e) { toast('Нет связи'); }
+};
+window.mtrDel = async function (id) {
+  var m = _mtrData && _mtrData.meters.filter(function (x) { return x.id === id; })[0];
+  if (!m || !confirm('Удалить счётчик «' + m.name + '» со всеми показаниями?')) return;
+  try {
+    var d = await _mtrPost('/api/meters/' + id, null, 'DELETE');
+    if (!d.ok) { toast(d.error || 'Ошибка'); return; }
+    _mtrOpen = null; toast('Удалено'); loadMeters();
+  } catch (e) { toast('Нет связи'); }
+};
+window.mtrDelReading = async function (rid) {
+  if (!confirm('Удалить это показание?')) return;
+  try {
+    var d = await _mtrPost('/api/meters/readings/' + rid, null, 'DELETE');
+    if (!d.ok) { toast(d.error || 'Ошибка'); return; }
+    loadMeters();
+  } catch (e) { toast('Нет связи'); }
+};
+window.mtrEnter = function () {
+  if (!_mtrData) return;
+  var today = _mtrData.today;
+  var dt = document.getElementById('mtr-r-day');
+  dt.value = today; dt.max = today;
+  document.getElementById('mtr-r-rows').innerHTML = _mtrData.meters.map(function (m) {
+    var was = m.last ? 'было ' + m.last.value_label + ' · ' + _expDay(m.last.day) : 'первое показание';
+    return '<label for="mtr-r-' + m.id + '">' + m.emoji + ' ' + escHtml(m.name) + (m.unit ? ', ' + escHtml(m.unit) : '') +
+      ' <span class="mtr-was">' + was + '</span></label>' +
+      '<input id="mtr-r-' + m.id + '" data-mid="' + m.id + '" inputmode="decimal" autocomplete="off" placeholder="' +
+        (m.last ? escHtml(m.last.value_label) : '0') + '">';
+  }).join('');
+  document.getElementById('mtr-overlay').classList.add('show');
+  setTimeout(function () { var f = document.querySelector('#mtr-r-rows input'); if (f) f.focus(); }, 60);
+};
+window.mtrEnterClose = function () { document.getElementById('mtr-overlay').classList.remove('show'); };
+window.mtrEnterSave = async function (force) {
+  var items = [];
+  document.querySelectorAll('#mtr-r-rows input').forEach(function (i) {
+    if (i.value.trim()) items.push({ meter_id: Number(i.dataset.mid), value: i.value.trim() });
+  });
+  if (!items.length) { toast('Впиши хотя бы одно показание'); return; }
+  try {
+    var d = await _mtrPost('/api/meters/readings', { day: document.getElementById('mtr-r-day').value, items: items, force: !!force });
+    if (!d.ok && d.need_force) {
+      if (confirm(d.error)) return mtrEnterSave(true);
+      return;
+    }
+    if (!d.ok) { toast(d.error || 'Ошибка'); return; }
+    mtrEnterClose(); toast('✅ Сохранено показаний: ' + d.saved); loadMeters();
+  } catch (e) { toast('Нет связи'); }
+};
+window.mtrCopy = function () {
+  var t = _mtrData && _mtrData.copy_text;
+  if (!t) return;
+  var ok = function () { toast('📋 Скопировано — вставь в сообщение УК'); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok, function () { _copyFallback(t, ok); });
+  else _copyFallback(t, ok);
+};
+window.mtrPrefs = async function () {
+  var day = document.getElementById('mtr-p-day').value;
+  var tm = document.getElementById('mtr-p-time');
+  tm.style.display = day ? '' : 'none';
+  try {
+    var d = await _mtrPost('/api/meters/prefs', { day: day ? Number(day) : null, hhmm: tm.value || '10:00' });
+    if (!d.ok) { toast(d.error || 'Ошибка'); return; }
+    toast(d.day ? '🔔 Напомню ' + d.day + '-го числа в ' + d.hhmm : '🔕 Напоминание выключено');
+    loadMeters();
+  } catch (e) { toast('Нет связи'); }
+};
+
+// ─────── BDAYGIFT v1: идеи подарков ───────
+window.bdayGiftIdeas = async function () {
+  if (_editingBdayIdx === null) return;
+  var btn = document.getElementById('bday-gift-ai'), box = document.getElementById('bday-gift-sugg');
+  btn.disabled = true; btn.textContent = '⏳ Думаю…';
+  try {
+    var d = await (await fetch('/api/birthdays/' + _editingBdayIdx + '/gift_ideas', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) })).json();
+    if (!d.ok) { toast(d.error || 'Не вышло'); return; }
+    box.innerHTML = '<div class="h">Нажми, чтобы добавить:</div>' + d.ideas.map(function (x) {
+      return '<button class="bday-gift-chip" data-t="' + escHtml(x) + '" onclick="bdayGiftAdd(this)">＋ ' + escHtml(x) + '</button>';
+    }).join('');
+  } catch (e) { toast('Нет связи'); }
+  finally { btn.disabled = false; btn.textContent = '✨ Подсказать идеи'; }
+};
+window.bdayGiftAdd = function (el) {
+  var ta = document.getElementById('bday-gifts');
+  var t = el.getAttribute('data-t');
+  var cur = ta.value.replace(/\s+$/, '');
+  if (cur.split('\n').indexOf(t) < 0) ta.value = (cur ? cur + '\n' : '') + t;
+  el.remove();
+};
 </script>
 </body>
 </html>
