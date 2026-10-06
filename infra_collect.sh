@@ -9,7 +9,7 @@ INFRA_SCRIPTS=(
   diagnose_all.sh geocode_cache_purge.sh gitpush.sh monitor.sh
   safe-deploy.sh smoke_test.sh tunnel_url.sh weekly_report.sh
   cleanup_baks.sh adguard_groq_connect.sh setup_direct.py
-  offsite_backup.sh restore.sh
+  offsite_backup.sh restore.sh migrate_export.py migrate_bootstrap.py
 )
 UNITS=(united_bot vk_bot cross_monitor alert_monitor bot_exporter dashboard tg_userbot adguardvpn adguard-groq-watchdog ai_ops
        rem_canary db_snapshot backup_verify e2e_nightly)
