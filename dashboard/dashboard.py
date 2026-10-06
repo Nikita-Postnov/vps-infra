@@ -3833,6 +3833,9 @@ def _spell_post(res: dict, text: str, ya=None) -> dict:
         m2 = _re_spell.search(rx2, text, _re_spell.I)
         if m2 and "," not in text[max(0, m2.start() - 2):m2.start() + 1]:
             base = res["variants"][0]["word"] if not res.get("correct") and res.get("variants") else text
+            conj = " ".join(m2.group(1).lower().split()) + " " + m2.group(3).lower()
+            if conj.replace(",", "") not in " ".join(base.lower().replace(",", " ").split()):
+                base = text                 # ИИ переписал союз («в то время, как») — правим только запятую в исходной
             if _re_spell.search(rx2, base, _re_spell.I) and not _re_spell.search(r",\s*(как|чтобы)\b", base):
                 base = _re_spell.sub(rx2, lambda m: m.group(1).rstrip() + ", " + m.group(3), base, count=1, flags=_re_spell.I)
             if base != text:
