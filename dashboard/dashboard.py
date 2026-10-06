@@ -57,7 +57,7 @@ def _cur_uid() -> int:
 # Служебное (сервер, бот, AI-Ops, пользователи, синхронизация с десктопа) — только владельцу.
 _OWNER_ONLY_PREFIXES = ("/restart/", "/api/system", "/api/aiops", "/api/guests", "/api/users",
                         "/api/monitor", "/api/sysnotify", "/api/doctor", "/api/qa_cache_clear",
-                        "/api/prometheus", "/api/metrics", "/api/sync/")
+                        "/api/prometheus", "/api/metrics", "/api/sync/", "/api/dev/")
 
 
 @app.middleware("http")
@@ -1090,6 +1090,30 @@ def _qa_groq(topic: str, detail: bool, mode: str = "qa") -> str:
                      "\u0413\u0440\u0443\u043f\u043f\u0438\u0440\u0443\u0439 \u043f\u043e ## \u043f\u043e\u0434\u0437\u0430\u0433\u043e\u043b\u043e\u0432\u043a\u0430\u043c. Markdown: \u0441\u043f\u0438\u0441\u043a\u0438, **\u0436\u0438\u0440\u043d\u044b\u0439**. \u0420\u0443\u0441\u0441\u043a\u0438\u0439. \u0411\u0435\u0437 \u0432\u043e\u0434\u044b.")
             max_t = 800
             sys_p = sys_p + _sources
+    elif mode in ("dev", "devint"):          # DEVTAB v1: конспекты по разработке (Python, 1С, Git, Linux…)
+        _dev_term = ("Термины — устоявшиеся русские, английский можно в скобках. Примеры кода — короткие, "
+                     "в `обратных кавычках` по строкам, без длинных листингов. Русский язык. Без воды и вступлений. ")
+        if mode == "devint":
+            _b = ("Ты — технический интервьюер, собеседуешь разработчиков (Python-бэкенд, 1С и общая инженерия). "
+                  "По теме дай вопросы с реальных собеседований и эталонные ответы. "
+                  "Формат строго: для каждого вопроса ### с текстом вопроса, под ним ответ. ")
+            if detail:
+                sys_p = _b + ("8-10 вопросов от базовых к сложным; к каждому — ответ, типичная ошибка кандидата "
+                              "и уточняющий вопрос интервьюера. ") + _dev_term
+                max_t = 2200
+            else:
+                sys_p = _b + "5 самых частых вопросов, ответ на каждый — 2-4 предложения. " + _dev_term
+                max_t = 900
+        elif detail:
+            sys_p = ("Ты — опытный разработчик и ментор. Напиши ПОДРОБНЫЙ конспект по теме разработки: "
+                     "как это устроено, когда применять, примеры, подводные камни, частые ошибки, практические советы. "
+                     "Markdown: ## заголовки, списки, **жирный**. " + _dev_term)
+            max_t = 2000
+        else:
+            sys_p = ("Ты — опытный разработчик и ментор. Напиши КРАТКИЙ конспект (главное по сути) по теме разработки: "
+                     "определение, как работает, короткий пример, типичные ошибки. Раскрывай только заявленную тему. "
+                     "Markdown: ## заголовок, списки, **жирный**. " + _dev_term)
+            max_t = 800
     elif mode == "int":
         _int_base = ("Ты — технический интервьюер, который собеседует QA-инженеров. "
                      "По заданной теме дай типовые вопросы с реальных собеседований "
@@ -1428,13 +1452,19 @@ async def api_qa_learn(body: dict):
     fresh = bool(body.get("fresh"))
     if not topic:
         return {"error": "\u043f\u0443\u0441\u0442\u0430\u044f \u0442\u0435\u043c\u0430"}
+    if mode not in ("qa", "pos", "int", "dev", "devint"):
+        mode = "qa"
     if mode == "pos":
         _pfx = "p"
     elif mode == "int":
         _pfx = "i"
+    elif mode == "dev":
+        _pfx = "vd" if detail else "v"
+    elif mode == "devint":
+        _pfx = "vi"
     else:
         _pfx = "d" if detail else "s"
-    _deep = detail and mode in ("pos", "int")
+    _deep = detail and mode in ("pos", "int", "devint")
     cache_key = _pfx + (":d:" if _deep else ":") + topic.lower()
     try:
         cache = _read_json(_QA_CACHE_PATH)
@@ -1455,6 +1485,229 @@ async def api_qa_learn(body: dict):
         except Exception:
             pass
     return {"topic": topic, "detail": detail, "content": content, "cached": False, "error": _is_err}
+
+
+# ─────── DEVTAB v1: вкладка «🛠 Разработка» — выкатки, git, тесты (только владельцу, /api/dev/*) ───────
+# Только чтение и фиксированные команды: ни имени файла, ни аргумента от клиента в shell не попадает.
+import os
+import re as _re_dev
+import subprocess as _sp_dev
+
+_DEV_LOG_DIR = "/tmp"
+_DEV_REPOS = [("telegram_bot", "/root/telegram_bot"), ("dashboard", "/root/dashboard"),
+              ("vk_bot", "/root/vk_bot"), ("vps-infra", "/root/vps-infra"), ("nprunner", "/var/www/nprunner")]
+# тесты — отдельным процессом systemd (у dashboard MemoryMax=400M, тесты бота туда не влезут),
+# с низким приоритетом, чтобы бот не тормозил
+_DEV_TESTS = {
+    "telegram_bot": ("/root/telegram_bot", "venv/bin/python -m pytest -q --tb=line -p no:cacheprovider"),
+    "dashboard": ("/root/dashboard", "python3 -m pytest -q --tb=line -p no:cacheprovider"),
+    "vk_bot": ("/root/vk_bot", "venv/bin/python -m pytest -q --tb=line -p no:cacheprovider"),
+}
+_DEV_NAME_RX = _re_dev.compile(r"deploy_[a-z0-9_]{1,40}")
+
+
+def _dev_run(args, cwd=None, timeout=15):
+    try:
+        r = _sp_dev.run(args, cwd=cwd, capture_output=True, text=True, timeout=timeout, errors="replace")
+        return r.returncode, (r.stdout or "") + (r.stderr or "")
+    except Exception as e:
+        return -1, f"{type(e).__name__}: {e}"
+
+
+def _dev_procs():
+    """Командные строки всех процессов (без pgrep — он находит сам себя в обёртках)."""
+    out = []
+    for d in os.listdir("/proc"):
+        if not d.isdigit():
+            continue
+        try:
+            with open(f"/proc/{d}/cmdline", "rb") as f:
+                out.append(f.read().replace(b"\x00", b" ").decode("utf-8", "replace").strip())
+        except Exception:
+            pass
+    return out
+
+
+def _dev_deploy_state(name, procs=None):
+    """running — идёт; waiting — обёртка ждёт другой деплой; None — не запущен."""
+    procs = _dev_procs() if procs is None else procs
+    py = f"{name}.py"
+    for c in procs:
+        parts = c.split()
+        if len(parts) >= 2 and "python" in os.path.basename(parts[0]) and parts[1].endswith("/" + py):
+            return "running"
+    for c in procs:
+        if py in c and ("sh -c" in c or c.startswith(("sh ", "/bin/sh "))):
+            return "waiting"
+    return None
+
+
+def _dev_parse_log(text):
+    """Итог выкатки по логу шаблона deploy_*.py."""
+    lines = text.splitlines()
+    ok = sum(1 for x in lines if x.startswith("  ✅"))
+    bad = [x.strip()[2:].strip() for x in lines if x.startswith("  ❌")]
+    m = None
+    for x in lines:
+        mm = _re_dev.match(r"== итог: (\d+)/(\d+)", x)
+        if mm:
+            m = mm
+    tail = "\n".join(lines[-40:])
+    if "✅ выкачено, проверено и запушено" in tail:
+        st = "ok"
+    elif "⚠️ выкачено и проверено, но gitpush" in tail:
+        st = "warn"
+    elif "↩️  ОТКАТ" in text or "ничего не запушено" in tail:
+        st = "rollback"
+    elif "не в ожидаемом состоянии" in text:
+        st = "blocked"
+    elif "gitpush.sh вернул" in tail:
+        st = "fail"
+    elif "всё проверено (без пуша)" in tail:
+        st = "checked"
+    elif not text.strip():
+        st = "empty"
+    else:
+        st = "unknown"
+    skipped = [x.strip() for x in lines if "ПРОПУЩЕН" in x or "пропущен из-за" in x]
+    return {"status": st, "ok_steps": ok, "failed_steps": bad[:10],
+            "total": f"{m.group(1)}/{m.group(2)}" if m else "", "skipped": list(dict.fromkeys(skipped))[:5]}
+
+
+def _dev_deploys(limit=15):
+    out = []
+    procs = _dev_procs()
+    try:
+        names = [f[:-4] for f in os.listdir(_DEV_LOG_DIR) if f.endswith(".log") and _DEV_NAME_RX.fullmatch(f[:-4])]
+    except Exception:
+        names = []
+    for n in names:
+        p = os.path.join(_DEV_LOG_DIR, n + ".log")
+        try:
+            st = os.stat(p)
+            with open(p, "rb") as f:
+                if st.st_size > 400_000:
+                    f.seek(st.st_size - 400_000)
+                text = f.read().decode("utf-8", "replace")
+        except Exception:
+            continue
+        info = _dev_parse_log(text)
+        run = _dev_deploy_state(n, procs)
+        if run:
+            info["status"] = run
+        info.update({"name": n, "mtime": int(st.st_mtime), "size": st.st_size})
+        out.append(info)
+    out.sort(key=lambda x: -x["mtime"])
+    return out[:limit]
+
+
+def _dev_repo(name, path):
+    r = {"name": name, "path": path, "ok": os.path.isdir(os.path.join(path, ".git"))}
+    if not r["ok"]:
+        return r
+    _, br = _dev_run(["git", "-C", path, "rev-parse", "--abbrev-ref", "HEAD"])
+    r["branch"] = br.strip()
+    _, lg = _dev_run(["git", "-C", path, "log", "-6", "--format=%h%x1f%ct%x1f%s"])
+    r["commits"] = [dict(zip(("hash", "ts", "subject"), x.split("\x1f", 2))) for x in lg.splitlines() if x.count("\x1f") == 2]
+    for c in r["commits"]:
+        c["ts"] = int(c["ts"]) if c["ts"].isdigit() else 0
+    _, stt = _dev_run(["git", "-C", path, "status", "--porcelain"])
+    dirty = [x for x in stt.splitlines() if x.strip()]
+    r["dirty"] = [x[3:] if len(x) > 3 else x for x in dirty[:30]]
+    r["dirty_count"] = len(dirty)
+    rc, ab = _dev_run(["git", "-C", path, "rev-list", "--left-right", "--count", "origin/master...HEAD"])
+    try:
+        behind, ahead = (int(v) for v in ab.split())
+    except Exception:
+        behind = ahead = None
+    r["ahead"], r["behind"] = ahead, behind
+    try:
+        r["fetched"] = int(os.path.getmtime(os.path.join(path, ".git", "FETCH_HEAD")))
+    except Exception:
+        r["fetched"] = 0
+    return r
+
+
+def _dev_tests_state(key):
+    log = os.path.join(_DEV_LOG_DIR, f"dev_tests_{key}.log")
+    st = {"key": key, "running": False, "summary": "", "failed": [], "rc": None, "ts": 0}
+    rc, a = _dev_run(["systemctl", "is-active", f"dev-tests-{key.replace('_', '-')}"], timeout=5)
+    st["running"] = a.strip() in ("active", "activating")
+    try:
+        st["ts"] = int(os.path.getmtime(log))
+        text = open(log, encoding="utf-8", errors="replace").read()[-200_000:]
+    except Exception:
+        return st
+    for x in text.splitlines():
+        if _re_dev.search(r"\d+ (passed|failed|error)", x) and (" in " in x):
+            st["summary"] = x.strip("= ").strip()
+        if x.startswith(("FAILED ", "ERROR ")):
+            st["failed"].append(x[:200])
+        m = _re_dev.match(r"__RC=(-?\d+)", x)
+        if m:
+            st["rc"] = int(m.group(1))
+    st["failed"] = st["failed"][:30]
+    return st
+
+
+def _dev_tests_start(key):
+    cwd, cmd = _DEV_TESTS[key]
+    unit = f"dev-tests-{key.replace('_', '-')}"
+    log = os.path.join(_DEV_LOG_DIR, f"dev_tests_{key}.log")
+    if _dev_tests_state(key)["running"]:
+        return {"ok": False, "error": "Уже идут"}
+    shell = f"echo __START=$(date +%s) > {log}; ( {cmd} ) >> {log} 2>&1; echo __RC=$? >> {log}"
+    _dev_run(["systemctl", "reset-failed", unit], timeout=5)
+    rc, out = _dev_run(["systemd-run", f"--unit={unit}", "--collect", "--quiet", "-p", "MemoryMax=1200M",
+                        "-p", "CPUWeight=20", "-p", "Nice=10", f"--working-directory={cwd}",
+                        "/bin/sh", "-c", shell], timeout=20)
+    if rc != 0:
+        return {"ok": False, "error": ("Не запустились: " + out.strip())[:300]}
+    return {"ok": True}
+
+
+@app.get("/api/dev/status")
+async def api_dev_status():
+    repos = await asyncio.gather(*[asyncio.to_thread(_dev_repo, n, p) for n, p in _DEV_REPOS])
+    deploys = await asyncio.to_thread(_dev_deploys)
+    tests = [await asyncio.to_thread(_dev_tests_state, k) for k in _DEV_TESTS]
+    return {"ok": True, "repos": list(repos), "deploys": deploys, "tests": tests, "now": int(time.time())}
+
+
+@app.get("/api/dev/log")
+async def api_dev_log(name: str = ""):
+    if not (_DEV_NAME_RX.fullmatch(name) or _re_dev.fullmatch(r"dev_tests_(telegram_bot|dashboard|vk_bot)", name)):
+        return {"ok": False, "error": "bad name"}
+    p = os.path.join(_DEV_LOG_DIR, name + ".log")
+    try:
+        with open(p, "rb") as f:
+            f.seek(0, 2)
+            size = f.tell()
+            f.seek(max(0, size - 120_000))
+            text = f.read().decode("utf-8", "replace")
+    except FileNotFoundError:
+        return {"ok": False, "error": "лога нет"}
+    return {"ok": True, "name": name, "text": text, "cut": size > 120_000}
+
+
+@app.post("/api/dev/fetch")
+async def api_dev_fetch():
+    """Сверить с GitHub: git fetch по всем репозиториям (только обновляет сведения, файлы не трогает)."""
+    async def one(n, p):
+        if not os.path.isdir(os.path.join(p, ".git")):
+            return n, "skip"
+        rc, out = await asyncio.to_thread(_dev_run, ["git", "-C", p, "fetch", "-q", "origin"], None, 30)
+        return n, "ok" if rc == 0 else (out.strip().splitlines() or ["ошибка"])[-1][:160]
+    res = await asyncio.gather(*[one(n, p) for n, p in _DEV_REPOS])
+    return {"ok": True, "result": dict(res)}
+
+
+@app.post("/api/dev/tests")
+async def api_dev_tests(body: dict):
+    key = str(body.get("repo") or "")
+    if key not in _DEV_TESTS:
+        return {"ok": False, "error": "bad repo"}
+    return await asyncio.to_thread(_dev_tests_start, key)
 
 
 @app.get("/api/help")
