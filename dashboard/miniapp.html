@@ -869,7 +869,10 @@ body {
 .dev-row-btns { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
 .dev-row-btns .sys-btn[disabled] { opacity:.45; }
 #dev-list .dev-row-btns .sys-btn, #dev-list .dev-row .sys-btn { padding:7px 12px; white-space:nowrap; flex:none; }
-.sys-hd .dev-fetch { float:right; margin-top:-4px; }
+/* DEVHD v1: кнопка в заголовке — в той же строке справа, а на узком экране переносится под заголовок, не наезжая на карточки */
+#dev-ops .sys-hd { display:flex; align-items:center; flex-wrap:wrap; gap:4px 6px; }
+#dev-ops .sys-hd .dev-hint { margin-left:0; }
+.sys-hd .dev-fetch { margin-left:auto; white-space:nowrap; padding:4px 10px; }
 .dev-repo summary { cursor:pointer; font-size:14px; list-style:none; line-height:1.7; }
 .dev-repo summary::-webkit-details-marker { display:none; }
 .dev-last { font-size:12px; color:var(--hint); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; line-height:1.4; }
