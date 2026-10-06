@@ -3824,6 +3824,24 @@ def _spell_post(res: dict, text: str, ya=None) -> dict:
     if nw >= 3:                         # фраза: один вариант — исправленная фраза целиком
         whole = [v for v in res["variants"] if len(v["word"].split()) >= nw - 1]
         res["variants"] = whole[:1]
+    # SPELLRULE v2: составной союз в середине фразы без запятой («ты пришёл во время того как чайник
+    # вскипел») — ИИ то ставит запятую, то нет. Запятая перед «как»/«чтобы» верна всегда (и после
+    # «только», «лишь»), её и предлагаем.
+    if len(text.split()) >= 4:
+        rx2 = (r"(?<=\w)(\s+(?:после|до|во\s+время|перед|с\s+тех|вместо|для|ради|прежде)\s+"
+               r"(?:того|тем|пор)?)(\s+)(как|чтобы)(?=\s+\w)")
+        m2 = _re_spell.search(rx2, text, _re_spell.I)
+        if m2 and "," not in text[max(0, m2.start() - 2):m2.start() + 1]:
+            base = res["variants"][0]["word"] if not res.get("correct") and res.get("variants") else text
+            if _re_spell.search(rx2, base, _re_spell.I) and not _re_spell.search(r",\s*(как|чтобы)\b", base):
+                base = _re_spell.sub(rx2, lambda m: m.group(1).rstrip() + ", " + m.group(3), base, count=1, flags=_re_spell.I)
+            if base != text:
+                res["correct"] = False
+                res["variants"] = [{"word": base, "note": "составной союз — запятая перед «" + m2.group(3).lower() + "»"}]
+                rule = (f"Составной союз «{' '.join(m2.group(1).split())} {m2.group(3).lower()}» отделяется запятой: "
+                        f"перед всем союзом или перед «{m2.group(3).lower()}».")
+                if rule not in (res.get("comment") or ""):
+                    res["comment"] = ((res.get("comment") or "") + " " + rule).strip()
     # SPELLRULE v1: «во время» в конце фразы без продолжения («во время чего?») — всегда «вовремя».
     # ИИ это пропускает даже с подсказкой («он пришол во время» → «он пришел во время»).
     if len(text.split()) >= 3:
