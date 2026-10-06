@@ -4070,7 +4070,7 @@ async def api_ui_prefs(request: Request = None):
     d = _read_json(_UI_PREFS_PATH)
     me = d.get(str(_req_uid(request)), {}) if isinstance(d, dict) else {}
     return {"ok": True, "tab_order": me.get("tab_order") or [],
-            "details": me.get("details") or {}, "fx": me.get("fx") or {}}
+            "details": me.get("details") or {}, "fx": me.get("fx") or {}, "vault": me.get("vault") or {}}
 
 
 def _ui_prefs_update(uid, key, value):
@@ -4114,6 +4114,16 @@ async def api_ui_fx(body: dict, request: Request = None):
         return {"ok": False, "error": "bad currency"}
     amt = str(body.get("amount", ""))[:24]
     _ui_prefs_update(_req_uid(request), "fx", {"from": f, "to": t, "amount": amt})
+    return {"ok": True}
+
+
+@app.post("/api/ui_prefs/vault")
+async def api_ui_vault(body: dict, request: Request = None):
+    """VAULTFAV v1: «⭐ только избранные» в паролях — помним между сессиями и устройствами."""
+    fo = body.get("fav_only")
+    if not isinstance(fo, bool):
+        return {"ok": False, "error": "bad vault prefs"}
+    _ui_prefs_update(_req_uid(request), "vault", {"fav_only": fo})
     return {"ok": True}
 
 

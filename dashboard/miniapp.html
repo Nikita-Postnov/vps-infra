@@ -5623,6 +5623,7 @@ async function loadVault() {
     el.innerHTML = '<div class="empty">WebCrypto недоступен.<br>Нужен HTTPS.</div>';
     return;
   }
+  _vaultFavSync();
   if (_vaultKey) { renderVault(); return; }
   const _saved = await _vaultLoadSession();
   if (_saved) { _vaultKey = _saved; await vaultReload(); return; }
@@ -5761,7 +5762,26 @@ let _vaultQuery = '';
 let _vaultSearchTimer = null;
 
 // \u2500\u2500 \u041c\u0430\u0441\u0441\u043e\u0432\u043e\u0435 \u0443\u0434\u0430\u043b\u0435\u043d\u0438\u0435 \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
-let _vaultFavOnly = false;
+// VAULTFAV v1: фильтр «⭐ только избранные» помнится между сессиями (сразу — из памяти устройства,
+// потом сверка с сервером: одинаково на телефоне и ПК)
+let _vaultFavOnly = (function () {
+  try { return localStorage.getItem('vault_fav_only_v1') === '1'; } catch (e) { return false; }
+})();
+let _vaultFavTouched = false;
+function _vaultFavSave() {
+  try { localStorage.setItem('vault_fav_only_v1', _vaultFavOnly ? '1' : '0'); } catch (e) {}
+  fetch('/api/ui_prefs/vault', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fav_only: _vaultFavOnly }) }).catch(function () {});
+}
+function _vaultFavSync() {
+  fetch('/api/ui_prefs').then(function (r) { return r.json(); }).then(function (d) {
+    if (_vaultFavTouched || !d || !d.ok || !d.vault || typeof d.vault.fav_only !== 'boolean') return;
+    if (d.vault.fav_only === _vaultFavOnly) return;
+    _vaultFavOnly = d.vault.fav_only;
+    try { localStorage.setItem('vault_fav_only_v1', _vaultFavOnly ? '1' : '0'); } catch (e) {}
+    if (_vaultKey && document.getElementById('vault-list')) renderVault();
+  }).catch(function () {});
+}
 
 async function vaultToggleFav(id) {
   try {
@@ -5777,6 +5797,8 @@ async function vaultToggleFav(id) {
 
 function vaultToggleFavFilter() {
   _vaultFavOnly = (_vaultFavOnly === false);
+  _vaultFavTouched = true;
+  _vaultFavSave();
   renderVault();
 }
 
@@ -6361,6 +6383,7 @@ function renderVault(keepFocus) {
     });
   }
   if (_vaultQuery && !_shown) html += '<div class="empty">Ничего не найдено</div>';
+  else if (_vaultFavOnly && !_shown && _vaultItems.length) html += '<div class="empty">Избранных нет — нажми ⭐, чтобы показать все</div>';
   html += '<div class="vault-warn">Расшифровка происходит на устройстве. '
     + 'Ключ пропадёт, когда закроешь приложение.</div>';
   el.innerHTML = html;
