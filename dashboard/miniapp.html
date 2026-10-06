@@ -683,7 +683,8 @@ body {
 /* QUICKADD v1 */
 #qadd-fab { position:fixed; left:14px; bottom:16px; width:48px; height:48px; border-radius:50%; border:none;
   background:var(--btn); color:var(--btn-text); font-size:22px; line-height:1; cursor:pointer; z-index:10;
-  box-shadow:0 4px 14px rgba(0,0,0,.4); }
+  box-shadow:0 4px 14px rgba(0,0,0,.4); touch-action:none; -webkit-user-select:none; user-select:none; }
+#qadd-fab.dragging { transform:scale(1.12); box-shadow:0 8px 22px rgba(0,0,0,.5); opacity:.92; transition:none; }
 #qadd-ov .modal textarea { min-height:84px; margin-bottom:8px; }
 .qadd-row { display:flex; gap:8px; align-items:center; }
 .qadd-row .grow { flex:1; }
@@ -12745,7 +12746,7 @@ window._storagePreview=function(rel,name,kind){
   }
 };
 </script>
-<button id="qadd-fab" title="Быстро записать" onclick="qaddOpen()">✨</button>
+<button id="qadd-fab" title="Быстро записать (можно перетащить)" onclick="_qaddFabClick()">✨</button>
 <div id="qadd-ov" class="modal-overlay" onclick="if(event.target===this)qaddClose()">
   <div class="modal">
     <textarea id="qadd-in" placeholder="Что записать?" spellcheck="true" lang="ru" oninput="if(_qaItems.length){_qaItems=[];_qaRender();}"></textarea>
@@ -12875,6 +12876,66 @@ window._qaddSync = function (tab) {
   var b = document.getElementById('qadd-fab');
   if (b) b.style.display = (tab === 'gpt' || tab === 'game') ? 'none' : '';
 };
+// FABDRAG v1: ✨ можно перетащить — ведёшь пальцем, кнопка едет следом; короткое нажатие открывает.
+// Место — на этом устройстве (localStorage), в долях экрана: переживает поворот и другой размер окна.
+(function () {
+  var KEY = 'qadd_fab_pos_v1', M = 8, dragEnd = 0, st = null;
+  function fab() { return document.getElementById('qadd-fab'); }
+  function place(x, y) {                       // x, y — левый верхний угол в пикселях; не даём уехать за край
+    var b = fab(); if (!b) return null;
+    var w = b.offsetWidth || 48, h = b.offsetHeight || 48;
+    x = Math.min(Math.max(M, x), window.innerWidth - w - M);
+    y = Math.min(Math.max(M, y), window.innerHeight - h - M);
+    b.style.left = x + 'px'; b.style.top = y + 'px'; b.style.right = 'auto'; b.style.bottom = 'auto';
+    return { x: x, y: y };
+  }
+  function restore() {
+    var v = null; try { v = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
+    if (v && typeof v.fx === 'number' && typeof v.fy === 'number') place(v.fx * window.innerWidth, v.fy * window.innerHeight);
+  }
+  window._qaddFabClick = function () {
+    // click сразу после перетаскивания мышью — часть того же жеста, не нажатие. Пальцем браузер click
+    // после перетаскивания не шлёт, поэтому окно короткое: следующий настоящий тап не глотаем.
+    if (Date.now() - dragEnd < 150) return;
+    qaddOpen();
+  };
+  function down(e) {
+    var b = fab(); if (!b || (e.button != null && e.button > 0)) return;
+    var r = b.getBoundingClientRect();
+    st = { id: e.pointerId, sx: e.clientX, sy: e.clientY, ox: r.left, oy: r.top, drag: false };
+    try { b.setPointerCapture(e.pointerId); } catch (x) {}
+  }
+  function move(e) {
+    if (!st || e.pointerId !== st.id) return;
+    var dx = e.clientX - st.sx, dy = e.clientY - st.sy;
+    if (!st.drag && Math.abs(dx) + Math.abs(dy) < 8) return;
+    if (!st.drag) { st.drag = true; fab().classList.add('dragging'); }
+    e.preventDefault();
+    place(st.ox + dx, st.oy + dy);
+  }
+  function up(e) {
+    if (!st || e.pointerId !== st.id) return;
+    var b = fab();
+    if (st.drag) {
+      dragEnd = Date.now();
+      b.classList.remove('dragging');
+      var r = b.getBoundingClientRect();
+      try { localStorage.setItem(KEY, JSON.stringify({ fx: r.left / window.innerWidth, fy: r.top / window.innerHeight })); } catch (x) {}
+      try { Telegram.WebApp.HapticFeedback.impactOccurred('light'); } catch (x) {}
+    }
+    st = null;
+  }
+  function init() {
+    var b = fab(); if (!b || b._dragInit) return; b._dragInit = 1;
+    b.addEventListener('pointerdown', down);
+    b.addEventListener('pointermove', move);
+    b.addEventListener('pointerup', up);
+    b.addEventListener('pointercancel', up);
+    restore();
+    window.addEventListener('resize', restore);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
 window.qaddOpen = function () {
   var ov = document.getElementById('qadd-ov');
   var qb = document.getElementById('qadd-qr'); if (qb) qb.style.display = _qrAny() ? '' : 'none';
@@ -13689,7 +13750,7 @@ window._TAB_HELP = [
   ['game', '🎮 Игра', 'NP Runner.']
 ];
 window._TAB_HELP_EXTRA = [
-  ['✨ Быстро записать', 'Кнопка ✨ внизу слева. Пишу или говорю как есть — ИИ раскладывает: напоминание, задача, заметка, покупки. Перед сохранением можно поправить раздел, текст и время. 📷 QR — камерой или из галереи.'],
+  ['✨ Быстро записать', 'Кнопка ✨ внизу слева — мешает, перетащи пальцем куда удобно (место запомнится). Пишу или говорю как есть — ИИ раскладывает: напоминание, задача, заметка, покупки. Перед сохранением можно поправить раздел, текст и время. 📷 QR — камерой или из галереи.'],
   ['🔍 Картинки во вложениях', 'Тап — открыть. Два пальца или двойное нажатие — приблизить, одним пальцем — двигать, двойное нажатие — обратно. На ПК — колесо мыши, двойной клик, ➕ / ➖.'],
   ['↕ Порядок вкладок', 'Телефон: удержать вкладку и тащить. ПК: тащить мышью. Порядок общий для всех устройств, свайпы идут по нему; эта справка — в том же порядке. Вернуть как было — Система → Кэш.', 1],
   ['↕ Порядок вкладок', 'Телефон: удержать вкладку и тащить. ПК: тащить мышью. Порядок общий для всех устройств, свайпы идут по нему; эта справка — в том же порядке.', 2],
