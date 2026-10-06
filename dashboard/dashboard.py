@@ -4153,7 +4153,7 @@ async def api_ui_tab_order(body: dict, request: Request = None):
 
 
 # ── QUICKADD v1: «✨» — написал/сказал как есть, ИИ раскладывает по разделам ──────────
-_QUICK_TYPES = ("reminder", "todo", "note", "shop")
+_QUICK_TYPES = ("reminder", "todo", "note", "shop", "expense")
 _WD_RU = ["понедельник", "вторник", "среда", "четверг", "пятница", "суббота", "воскресенье"]
 
 
@@ -4181,6 +4181,10 @@ def _quick_prompt(text, now):
         "- reminder — нужно напомнить в конкретное время/день («завтра в 9 позвонить», «в пятницу оплатить»);\n"
         "- todo — дело без конкретного времени («починить кран», «разобрать почту»);\n"
         "- shop — что купить; каждый товар отдельной записью («молоко и хлеб» → две записи);\n"
+        "- expense — УЖЕ потраченные деньги с суммой («такси 450», «потратил 2300 на продукты», «вчера кофе 220»); "
+        "«купить молоко» — это shop, не expense. Поле amount — сумма в рублях числом, category — одно из: "
+        + ", ".join(c[0] + " (" + c[2] + ")" for c in _EXP_CATS) + "; when — дата траты «YYYY-MM-DD», если названа "
+        "(«вчера» → вчерашняя дата), иначе null. Текст — на что потрачено, без суммы;\n"
         "- note — мысль, идея, факт, ссылка, всё остальное.\n"
         "ВРЕМЯ НАПОМИНАНИЯ И ТЕКСТ: время напоминания — то, что стоит ПЕРЕД словом «напомни» или СРАЗУ после "
         "него; всё, О ЧЁМ напомнить, — это текст, вместе со своими датами и временем. Это ОДНА запись, не две.\n"
@@ -4192,7 +4196,8 @@ def _quick_prompt(text, now):
         "Если в тексте несколько разных вещей — несколько записей. Текст записи — коротко, по-русски, "
         "без слов «напомни», «купить», «задача», с большой буквы. Для reminder поле when — «YYYY-MM-DD HH:MM» "
         "в будущем; дата без времени → 09:00; «через 2 часа» считай от текущего времени. Для остальных when = null.\n"
-        "Ответ — только JSON: {\"items\": [{\"type\": \"reminder|todo|note|shop\", \"text\": \"…\", \"when\": \"…\"|null}]}\n\n"
+        "Ответ — только JSON: {\"items\": [{\"type\": \"reminder|todo|note|shop|expense\", \"text\": \"…\", \"when\": \"…\"|null, "
+        "\"amount\": число|null, \"category\": \"…\"|null}]}\n\n"
         "Запись: " + text
     )
 
@@ -4264,6 +4269,23 @@ def _quick_clean(data, tz, now):
         if typ not in _QUICK_TYPES or not txt:
             continue
         out = {"type": typ, "text": txt, "when": None, "at_ts": None}
+        if typ == "expense":                           # EXPENSES v1
+            try:
+                amt = round(float(str(it.get("amount")).replace(",", ".").replace(" ", "")), 2)
+            except Exception:
+                amt = None
+            if amt is None or not 0 < amt < 10_000_000:
+                p = _exp_parse_one(txt, now.date())    # сумма осталась в тексте — достанем сами
+                amt = p["amount"] if p else None
+                if p:
+                    txt = p["note"]
+            cat = str(it.get("category") or "")
+            out.update(text=txt, amount=amt, category=cat if cat in _EXP_CAT else _exp_guess_cat(txt))
+            try:
+                d = _exp_date.fromisoformat(str(it.get("when") or "")[:10])
+                out["day"] = d.isoformat() if d <= now.date() else now.date().isoformat()
+            except ValueError:
+                out["day"] = now.date().isoformat()
         if typ == "reminder":
             try:
                 w = datetime.strptime(str(it.get("when") or "").strip().replace("T", " ")[:16], "%Y-%m-%d %H:%M")
@@ -4325,6 +4347,649 @@ async def api_quick_voice(file: UploadFile = File(...)):
     if not text:
         return {"ok": False, "error": "не разобрал речь"}
     return {"ok": True, "text": text}
+
+
+# ── EXPENSES v1: расходы (вкладка «💸 Расходы», строка «такси 450», ✨) ───────────────
+# METERS v1: показания счётчиков (вкладка «🔢 Счётчики») — в той же базе, что напоминания.
+# uid — строго из гейта: каждый видит и меняет только своё.
+import re as _re_exp
+from datetime import date as _exp_date
+
+_EXP_CATS = [("food", "🍎", "Продукты"), ("cafe", "🍽", "Кафе и еда"), ("transport", "🚕", "Транспорт"),
+             ("home", "🏠", "Дом и ЖКХ"), ("connect", "📱", "Связь и подписки"), ("health", "💊", "Здоровье"),
+             ("clothes", "👕", "Одежда"), ("gifts", "🎁", "Подарки"), ("fun", "🎮", "Развлечения"),
+             ("other", "📦", "Другое")]
+_EXP_CAT = {c[0]: c for c in _EXP_CATS}
+# начало слова → категория (порядок важен: первое совпадение)
+_EXP_KW = [
+    ("cafe", "кафе кофе капучино латте ресторан обед ужин завтрак бар пицц суши ролл бургер шаурм шаверм столов "
+             "фастфуд макдон вкусно_и_точка kfc ростикс бизнес-ланч ланч доставка_еды яндекс_еда"),
+    ("transport", "такси метро автобус трамва троллейбус электричк бензин заправк топлив парковк каршеринг "
+                  "поезд ржд самолёт самолет авиа проезд тройк штраф мойк шиномонтаж"),
+    ("connect", "связь телефон мобильн интернет подписк яндекс_плюс spotify netflix кинопоиск icloud vpn "
+                "хостинг сервер vps телеграм_премиум"),
+    ("home", "жкх коммунал квартплат аренд электроэнерг ремонт мебел посуд бытов хозтовар икеа леруа"),
+    ("health", "аптек лекарств врач стоматолог зубн анализ клиник витамин массаж"),
+    ("clothes", "одежд обув куртк кроссовк джинс футболк брюк платье шапк"),
+    ("gifts", "подарок подарк букет цветы"),
+    ("fun", "кино театр концерт игр steam развлеч боулинг книг музей отпуск отел гостиниц экскурс"),
+    ("food", "продукт пятёрочк пятерочк магнит перекрёст перекрест вкусвилл лента ашан дикси молоко хлеб "
+             "мяс овощ фрукт супермаркет самокат сбермаркет купер магазин"),
+]
+_EXP_KW_RX = [(cat, _re_exp.compile(r"(?<!\w)(?:" + "|".join(_re_exp.escape(w).replace("_", r"\s+") for w in words.split())
+                                    + r")", _re_exp.I))
+              for cat, words in _EXP_KW]
+_EXP_MON = {"январ": 1, "феврал": 2, "март": 3, "апрел": 4, "ма": 5, "июн": 6, "июл": 7, "август": 8,
+            "сентябр": 9, "октябр": 10, "ноябр": 11, "декабр": 12}
+_EXP_MON_RX = r"(январ[яь]|феврал[яь]|марта?|апрел[яь]|ма[яй]|июн[яь]|июл[яь]|августа?|сентябр[яь]|октябр[яь]|ноябр[яь]|декабр[яь])"
+_EXP_MONTH_NAMES = ["январь", "февраль", "март", "апрель", "май", "июнь", "июль", "август", "сентябрь",
+                    "октябрь", "ноябрь", "декабрь"]
+_EXP_MONTH_IN = ["январе", "феврале", "марте", "апреле", "мае", "июне", "июле", "августе", "сентябре",
+                 "октябре", "ноябре", "декабре"]
+
+
+def _strict_uid(request) -> int:
+    uid = getattr(getattr(request, "state", None), "uid", None)
+    if uid is None:
+        raise HTTPException(status_code=403, detail="Нет пользователя")
+    return int(uid)
+
+
+def _exp_today(uid):
+    return datetime.now(_quick_user_tz(uid)).date()
+
+
+def _exp_guess_cat(text):
+    for cat, rx in _EXP_KW_RX:
+        if rx.search(text or ""):
+            return cat
+    return "other"
+
+
+def _exp_money(v):
+    s = ("%.2f" % float(v)).rstrip("0").rstrip(".")
+    neg = s.startswith("-")
+    s = s.lstrip("-")
+    ip, _, fp = s.partition(".")
+    ip = "{:,}".format(int(ip)).replace(",", " ")
+    return ("−" if neg else "") + ip + ("," + fp if fp else "") + " ₽"
+
+
+def _exp_parse_one(seg, today):
+    """«такси 450», «вчера кофе 220», «продукты 2 340,50 ₽ 3 октября», «1.5к ремонт» → dict | None."""
+    s = " " + " ".join(str(seg or "").split()) + " "
+    day = today
+    low = s.lower()
+    m = _re_exp.search(r"(?<!\w)(позавчера|вчера|сегодня)(?!\w)", low)
+    if m:
+        day = today - timedelta(days={"позавчера": 2, "вчера": 1, "сегодня": 0}[m.group(1)])
+        s = s[:m.start()] + " " + s[m.end():]
+    else:
+        m = _re_exp.search(r"(?<![\d.])(\d{1,2})\s+" + _EXP_MON_RX + r"(?!\w)", s, _re_exp.I)
+        m2 = None if m else _re_exp.search(r"(?<![\d.,])(\d{1,2})[./](\d{1,2})(?:[./](\d{2,4}))?(?![\d.,]*\d)(?!\s*(?:к|тыс|k|₽|р\.?|руб)(?!\w))", s, _re_exp.I)
+        try:
+            if m:
+                mon = next(v for k, v in _EXP_MON.items() if m.group(2).lower().startswith(k))
+                dd, yy = int(m.group(1)), None
+            elif m2:
+                dd, mon = int(m2.group(1)), int(m2.group(2))
+                yy = int(m2.group(3)) if m2.group(3) else None
+                if yy is not None and yy < 100:
+                    yy += 2000
+            if m or m2:
+                cand = _exp_date(yy or today.year, mon, dd)
+                if yy is None and cand > today:
+                    cand = _exp_date(today.year - 1, mon, dd)
+                day = cand
+                mm = m or m2
+                s = s[:mm.start()] + " " + s[mm.end():]
+        except (ValueError, StopIteration):
+            pass
+    s = _re_exp.sub(r"(?<!\d)\d{1,2}:\d{2}(?!\d)", " ", s)              # время «в 12:30» — не сумма
+    # сумма: «2 340,50», «1500», «1.5к», «2 тыс», можно с ₽/р/руб
+    nums = list(_re_exp.finditer(
+        r"(?<![\w.,])(\d{1,3}(?:[  ]\d{3})+|\d+)(?:[.,](\d{1,2}))?\s*(к|тыс\.?|т\.?р\.?|k)?"
+        r"(?:\s*(₽|р\.?|руб\w*|rub))?(?!\w)", s, _re_exp.I))
+    if not nums:
+        return None
+    def _v(n):
+        x = float(n.group(1).replace(" ", "").replace(" ", "") + ("." + n.group(2) if n.group(2) else ""))
+        return x * 1000 if n.group(3) else x
+    # с ₽/руб — точно сумма; иначе самое большое число («2 кофе 400», «кофе 250 в 9»)
+    pick = next((n for n in nums if n.group(4)), None) or max(nums, key=_v)
+    val = _v(pick)
+    s = s[:pick.start()] + " " + s[pick.end():]
+    note = _re_exp.sub(r"(?<!\w)(потратил[аи]?|потрачено|заплатил[аи]?|оплатил[аи]?|расход|трата|ушло)(?!\w)",
+                       " ", s, flags=_re_exp.I)
+    note = " ".join(note.replace("₽", " ").split()).strip(" ,.;:-—")
+    note = _re_exp.sub(r"^(?:(?:на|за|в)\s+)+", "", note, flags=_re_exp.I)
+    if not 0 < val < 10_000_000:
+        return None
+    cat = _exp_guess_cat(note)
+    note = note[:1].upper() + note[1:] if note else _EXP_CAT[cat][2]
+    return {"amount": round(val, 2), "category": cat, "note": note[:200], "day": day.isoformat()}
+
+
+def _exp_parse(text, today):
+    """Строка может содержать несколько трат: «такси 450, кофе 200 и продукты 1200»."""
+    text = " ".join(str(text or "").split())[:500]
+    parts = [p for p in _re_exp.split(r"\s*(?:[;\n]|,(?!\s*\d)|\s+и\s+)\s*", text) if p.strip()]   # «2 340,50» не делим
+    if len(parts) > 1 and all(_re_exp.search(r"\d", p) for p in parts):
+        out = [_exp_parse_one(p, today) for p in parts]
+        if all(out):
+            return out
+    one = _exp_parse_one(text, today)
+    return [one] if one else []
+
+
+def _exp_clean(body, today):
+    try:
+        amount = round(float(str(body.get("amount")).replace(",", ".").replace(" ", "")), 2)
+    except Exception:
+        return None, "Сумма не число"
+    if not 0 < amount < 10_000_000:
+        return None, "Сумма должна быть больше нуля"
+    cat = str(body.get("category") or "")
+    note = " ".join(str(body.get("note") or "").split())[:200]
+    if cat not in _EXP_CAT:
+        cat = _exp_guess_cat(note)
+    ds = str(body.get("day") or "").strip()[:10]
+    try:
+        day = _exp_date.fromisoformat(ds) if ds else today
+    except ValueError:
+        return None, "Дата не распознана"
+    if day > today:
+        return None, "Дата в будущем"
+    if day.year < 2000:
+        return None, "Слишком старая дата"
+    return {"amount": amount, "category": cat, "note": note or _EXP_CAT[cat][2], "day": day.isoformat()}, ""
+
+
+def _exp_db():
+    c = sqlite3.connect(DB_PATH, timeout=10)
+    c.execute("CREATE TABLE IF NOT EXISTS expenses (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, "
+              "amount REAL NOT NULL, category TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', day TEXT NOT NULL, "
+              "created_ts INTEGER NOT NULL)")
+    c.execute("CREATE INDEX IF NOT EXISTS ix_expenses_user_day ON expenses(user_id, day)")
+    return c
+
+
+def _exp_pub(r):
+    cat = _EXP_CAT.get(r[2]) or _EXP_CAT["other"]
+    return {"id": r[0], "amount": r[1], "amount_label": _exp_money(r[1]), "category": cat[0], "emoji": cat[1],
+            "cat_title": cat[2], "note": r[3], "day": r[4]}
+
+
+def _exp_month_payload(uid, month=None):
+    today = _exp_today(uid)
+    try:
+        y, mo = (int(x) for x in str(month or "").split("-")[:2]) if month else (today.year, today.month)
+        first = _exp_date(y, mo, 1)
+    except Exception:
+        first = today.replace(day=1)
+    if first > today.replace(day=1):
+        first = today.replace(day=1)
+    nxt = (first.replace(day=28) + timedelta(days=4)).replace(day=1)
+    prev = (first - timedelta(days=1)).replace(day=1)
+    c = _exp_db()
+    try:
+        rows = c.execute("SELECT id, amount, category, note, day FROM expenses WHERE user_id=? AND day>=? AND day<? "
+                         "ORDER BY day DESC, id DESC", (uid, first.isoformat(), nxt.isoformat())).fetchall()
+        is_cur = first == today.replace(day=1)
+        # сравнение честное: текущий месяц — с прошлым к тому же числу
+        cut = prev.replace(day=min(today.day, (first - timedelta(days=1)).day)) + timedelta(days=1) if is_cur else first
+        prev_total = c.execute("SELECT COALESCE(SUM(amount),0) FROM expenses WHERE user_id=? AND day>=? AND day<?",
+                               (uid, prev.isoformat(), cut.isoformat())).fetchone()[0]
+        oldest = c.execute("SELECT MIN(day) FROM expenses WHERE user_id=?", (uid,)).fetchone()[0]
+    finally:
+        c.close()
+    items = [_exp_pub(r) for r in rows]
+    total = round(sum(r[1] for r in rows), 2)
+    by = {}
+    for r in rows:
+        by[r[2]] = by.get(r[2], 0) + r[1]
+    cats = [{"category": k, "emoji": _EXP_CAT.get(k, _EXP_CAT["other"])[1], "title": _EXP_CAT.get(k, _EXP_CAT["other"])[2],
+             "total": round(v, 2), "label": _exp_money(v), "pct": round(v * 100 / total) if total else 0}
+            for k, v in sorted(by.items(), key=lambda kv: -kv[1])]
+    cmp_label = ""
+    if prev_total and total:
+        diff = round((total - prev_total) * 100 / prev_total)
+        when = (" к " + str(today.day) + "-му числу") if is_cur else ""
+        word = _EXP_MONTH_IN[prev.month - 1]
+        cmp_label = ("столько же, сколько в " + word + when) if diff == 0 else \
+            ("на " + str(abs(diff)) + "% " + ("больше" if diff > 0 else "меньше") + ", чем в " + word + when)
+    days = {}
+    for it in items:
+        d = days.setdefault(it["day"], {"day": it["day"], "total": 0, "items": []})
+        d["total"] += it["amount"]
+        d["items"].append(it)
+    for d in days.values():
+        d["total_label"] = _exp_money(d["total"])
+        dd = _exp_date.fromisoformat(d["day"])
+        d["label"] = "Сегодня" if dd == today else "Вчера" if dd == today - timedelta(days=1) else \
+            "%d %s" % (dd.day, ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа",
+                                "сентября", "октября", "ноября", "декабря"][dd.month - 1])
+    return {"ok": True, "month": first.strftime("%Y-%m"),
+            "month_label": _EXP_MONTH_NAMES[first.month - 1].capitalize() + (" " + str(first.year) if first.year != today.year else ""),
+            "is_current": is_cur, "prev_month": prev.strftime("%Y-%m") if oldest and oldest < first.isoformat() else None,
+            "next_month": None if is_cur else nxt.strftime("%Y-%m"),
+            "total": total, "total_label": _exp_money(total), "count": len(items), "cmp_label": cmp_label,
+            "categories": cats, "days": sorted(days.values(), key=lambda d: d["day"], reverse=True),
+            "cat_list": [{"id": k, "emoji": e, "title": t} for k, e, t in _EXP_CATS], "today": today.isoformat()}
+
+
+def _exp_insert(uid, items):
+    c = _exp_db()
+    try:
+        ids = []
+        for it in items:
+            cur = c.execute("INSERT INTO expenses(user_id, amount, category, note, day, created_ts) VALUES(?,?,?,?,?,?)",
+                            (uid, it["amount"], it["category"], it["note"], it["day"], int(time.time())))
+            ids.append(cur.lastrowid)
+        c.commit()
+    finally:
+        c.close()
+    return ids
+
+
+@app.get("/api/expenses")
+async def api_expenses(request: Request = None, month: str = ""):
+    return await asyncio.to_thread(_exp_month_payload, _strict_uid(request), month)
+
+
+@app.post("/api/expenses/parse")
+async def api_expenses_parse(body: dict, request: Request = None):
+    uid = _strict_uid(request)
+    items = _exp_parse((body or {}).get("text"), _exp_today(uid))
+    if not items:
+        return {"ok": False, "error": "Не нашёл сумму — например «такси 450»"}
+    for it in items:
+        c = _EXP_CAT[it["category"]]
+        it.update(emoji=c[1], cat_title=c[2], amount_label=_exp_money(it["amount"]))
+    return {"ok": True, "items": items}
+
+
+@app.post("/api/expenses")
+async def api_expenses_add(body: dict, request: Request = None):
+    """{amount, category?, note?, day?} — одна трата; {text: "такси 450, кофе 200"} — разобрать и сохранить."""
+    uid = _strict_uid(request)
+    today = _exp_today(uid)
+    body = body or {}
+    if body.get("text") is not None and body.get("amount") is None:
+        items = _exp_parse(body.get("text"), today)
+        if not items:
+            return {"ok": False, "error": "Не нашёл сумму — например «такси 450»"}
+    else:
+        it, err = _exp_clean(body, today)
+        if err:
+            return {"ok": False, "error": err}
+        items = [it]
+    ids = await asyncio.to_thread(_exp_insert, uid, items)
+    out = []
+    for i, it in zip(ids, items):
+        c = _EXP_CAT[it["category"]]
+        out.append(dict(it, id=i, emoji=c[1], cat_title=c[2], amount_label=_exp_money(it["amount"])))
+    return {"ok": True, "items": out}
+
+
+@app.patch("/api/expenses/{eid}")
+async def api_expenses_edit(eid: int, body: dict, request: Request = None):
+    uid = _strict_uid(request)
+    it, err = _exp_clean(body or {}, _exp_today(uid))
+    if err:
+        return {"ok": False, "error": err}
+    c = _exp_db()
+    try:
+        n = c.execute("UPDATE expenses SET amount=?, category=?, note=?, day=? WHERE id=? AND user_id=?",
+                      (it["amount"], it["category"], it["note"], it["day"], eid, uid)).rowcount
+        c.commit()
+    finally:
+        c.close()
+    return {"ok": True} if n else {"ok": False, "error": "Не найдено"}
+
+
+@app.delete("/api/expenses/{eid}")
+async def api_expenses_del(eid: int, request: Request = None):
+    uid = _strict_uid(request)
+    c = _exp_db()
+    try:
+        r = c.execute("SELECT id, amount, category, note, day FROM expenses WHERE id=? AND user_id=?", (eid, uid)).fetchone()
+        if r:
+            c.execute("DELETE FROM expenses WHERE id=? AND user_id=?", (eid, uid))
+            c.commit()
+    finally:
+        c.close()
+    if not r:
+        return {"ok": False, "error": "Не найдено"}
+    return {"ok": True, "item": {"amount": r[1], "category": r[2], "note": r[3], "day": r[4]}}
+
+
+# ── METERS v1 ───────────────────────────────────────────────────────────────────────
+_MTR_KINDS = {"cold": ("💧", "Холодная вода", "м³"), "hot": ("🔥", "Горячая вода", "м³"),
+              "elec": ("⚡", "Электричество", "кВт·ч"), "elec_day": ("☀️", "Электричество — день", "кВт·ч"),
+              "elec_night": ("🌙", "Электричество — ночь", "кВт·ч"), "gas": ("🔵", "Газ", "м³"),
+              "heat": ("♨️", "Отопление", "Гкал"), "other": ("🔢", "Счётчик", "")}
+_MTR_REM_TEXT = "🔢 Передать показания счётчиков (MiniApp → 🔢 Счётчики)"
+
+
+def _mtr_db():
+    c = sqlite3.connect(DB_PATH, timeout=10)
+    c.executescript(
+        "CREATE TABLE IF NOT EXISTS meters (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, "
+        "name TEXT NOT NULL, kind TEXT NOT NULL, unit TEXT NOT NULL DEFAULT '', tariff REAL, created_ts INTEGER NOT NULL);"
+        "CREATE TABLE IF NOT EXISTS meter_readings (id INTEGER PRIMARY KEY AUTOINCREMENT, meter_id INTEGER NOT NULL, "
+        "user_id INTEGER NOT NULL, value REAL NOT NULL, day TEXT NOT NULL, created_ts INTEGER NOT NULL);"
+        "CREATE INDEX IF NOT EXISTS ix_meter_readings ON meter_readings(meter_id, day);"
+        "CREATE TABLE IF NOT EXISTS meter_prefs (user_id INTEGER PRIMARY KEY, day INTEGER, hhmm TEXT, reminder_id INTEGER);")
+    return c
+
+
+def _mtr_num(v):
+    s = ("%.3f" % float(v)).rstrip("0").rstrip(".")
+    ip, _, fp = s.partition(".")
+    neg = ip.startswith("-")
+    ip = "{:,}".format(abs(int(ip))).replace(",", " ")
+    return ("−" if neg else "") + ip + ("," + fp if fp else "")
+
+
+def _mtr_payload(uid):
+    today = _exp_today(uid)
+    c = _mtr_db()
+    try:
+        meters = c.execute("SELECT id, name, kind, unit, tariff FROM meters WHERE user_id=? ORDER BY id", (uid,)).fetchall()
+        pref = c.execute("SELECT day, hhmm, reminder_id FROM meter_prefs WHERE user_id=?", (uid,)).fetchone()
+        rem_alive = False
+        if pref and pref[2]:
+            rem_alive = c.execute("SELECT 1 FROM reminders WHERE id=? AND user_id=? AND enabled!=0",
+                                  (pref[2], uid)).fetchone() is not None
+        out = []
+        month0 = today.replace(day=1).isoformat()
+        for mid, name, kind, unit, tariff in meters:
+            rs = c.execute("SELECT id, value, day FROM meter_readings WHERE meter_id=? AND user_id=? "
+                           "ORDER BY day DESC, id DESC LIMIT 13", (mid, uid)).fetchall()
+            hist = []
+            for i, (rid, val, d) in enumerate(rs[:12]):
+                use = round(val - rs[i + 1][1], 3) if i + 1 < len(rs) else None
+                hist.append({"id": rid, "value": val, "value_label": _mtr_num(val), "day": d, "usage": use,
+                             "usage_label": "" if use is None else ("+" + _mtr_num(use)) if use >= 0 else "сброс"})
+            e = _MTR_KINDS.get(kind, _MTR_KINDS["other"])
+            m = {"id": mid, "name": name, "kind": kind, "emoji": e[0], "unit": unit, "tariff": tariff,
+                 "history": hist, "last": hist[0] if hist else None,
+                 "done_this_month": bool(hist) and hist[0]["day"] >= month0}
+            u0 = hist[0]["usage"] if hist else None
+            if u0 is not None and u0 < 0:
+                m["reset"] = True                       # меньше прошлого: счётчик меняли — новый отсчёт
+            elif u0 is not None:
+                m["usage"], m["usage_label"] = u0, _mtr_num(u0)
+                m["period"] = hist[1]["day"] + "…" + hist[0]["day"]
+                if tariff:
+                    m["cost_label"] = _exp_money(u0 * tariff)
+                u1 = hist[1]["usage"]
+                if u1 is not None and u1 > 0:
+                    m["trend"] = round((u0 - u1) * 100 / u1)
+            out.append(m)
+    finally:
+        c.close()
+    pday = pref[0] if pref and rem_alive else None
+    due = bool(out) and not all(m["done_this_month"] for m in out) and (pday is None or today.day >= pday - 3)
+    copy = "\n".join(m["name"] + ": " + m["last"]["value_label"] + (" " + m["unit"] if m["unit"] else "")
+                     for m in out if m["last"])
+    return {"ok": True, "meters": out, "due": due, "copy_text": copy, "today": today.isoformat(),
+            "prefs": {"day": pday, "hhmm": (pref[1] if pref and rem_alive else None) or "10:00"},
+            "kinds": [{"id": k, "emoji": v[0], "title": v[1], "unit": v[2]} for k, v in _MTR_KINDS.items()]}
+
+
+def _mtr_own(c, mid, uid):
+    return c.execute("SELECT id, kind FROM meters WHERE id=? AND user_id=?", (mid, uid)).fetchone()
+
+
+@app.get("/api/meters")
+async def api_meters(request: Request = None):
+    return await asyncio.to_thread(_mtr_payload, _strict_uid(request))
+
+
+def _mtr_fields(body, kind_default="other"):
+    kind = str(body.get("kind") or kind_default)
+    if kind not in _MTR_KINDS:
+        return None, "Тип счётчика не распознан"
+    e = _MTR_KINDS[kind]
+    name = " ".join(str(body.get("name") or e[1]).split())[:60]
+    unit = " ".join(str(body.get("unit") if body.get("unit") is not None else e[2]).split())[:12]
+    tariff = body.get("tariff")
+    if tariff in (None, ""):
+        tariff = None
+    else:
+        try:
+            tariff = round(float(str(tariff).replace(",", ".")), 4)
+        except Exception:
+            return None, "Тариф не число"
+        if not 0 <= tariff < 100_000:
+            return None, "Тариф вне диапазона"
+    return {"kind": kind, "name": name or e[1], "unit": unit, "tariff": tariff}, ""
+
+
+def _mtr_value(v):
+    try:
+        x = round(float(str(v).replace(",", ".").replace(" ", "").replace(" ", "")), 3)
+    except Exception:
+        return None
+    return x if 0 <= x < 1e9 else None
+
+
+@app.post("/api/meters")
+async def api_meters_add(body: dict, request: Request = None):
+    uid = _strict_uid(request)
+    f, err = _mtr_fields(body or {})
+    if err:
+        return {"ok": False, "error": err}
+    init = (body or {}).get("initial")
+    iv = None
+    if init not in (None, ""):
+        iv = _mtr_value(init)
+        if iv is None:
+            return {"ok": False, "error": "Начальное показание не число"}
+    c = _mtr_db()
+    try:
+        if c.execute("SELECT COUNT(*) FROM meters WHERE user_id=?", (uid,)).fetchone()[0] >= 20:
+            return {"ok": False, "error": "Не больше 20 счётчиков"}
+        mid = c.execute("INSERT INTO meters(user_id, name, kind, unit, tariff, created_ts) VALUES(?,?,?,?,?,?)",
+                        (uid, f["name"], f["kind"], f["unit"], f["tariff"], int(time.time()))).lastrowid
+        if iv is not None:
+            c.execute("INSERT INTO meter_readings(meter_id, user_id, value, day, created_ts) VALUES(?,?,?,?,?)",
+                      (mid, uid, iv, _exp_today(uid).isoformat(), int(time.time())))
+        c.commit()
+    finally:
+        c.close()
+    return {"ok": True, "id": mid}
+
+
+@app.patch("/api/meters/{mid}")
+async def api_meters_edit(mid: int, body: dict, request: Request = None):
+    uid = _strict_uid(request)
+    c = _mtr_db()
+    try:
+        row = _mtr_own(c, mid, uid)
+        if not row:
+            return {"ok": False, "error": "Не найдено"}
+        f, err = _mtr_fields(body or {}, row[1])
+        if err:
+            return {"ok": False, "error": err}
+        c.execute("UPDATE meters SET name=?, kind=?, unit=?, tariff=? WHERE id=? AND user_id=?",
+                  (f["name"], f["kind"], f["unit"], f["tariff"], mid, uid))
+        c.commit()
+    finally:
+        c.close()
+    return {"ok": True}
+
+
+@app.delete("/api/meters/{mid}")
+async def api_meters_del(mid: int, request: Request = None):
+    uid = _strict_uid(request)
+    c = _mtr_db()
+    try:
+        if not _mtr_own(c, mid, uid):
+            return {"ok": False, "error": "Не найдено"}
+        c.execute("DELETE FROM meter_readings WHERE meter_id=? AND user_id=?", (mid, uid))
+        c.execute("DELETE FROM meters WHERE id=? AND user_id=?", (mid, uid))
+        c.commit()
+    finally:
+        c.close()
+    return {"ok": True}
+
+
+@app.post("/api/meters/readings")
+async def api_meters_readings(body: dict, request: Request = None):
+    """{day?, items: [{meter_id, value}], force?} — показания за один день; повтор в тот же день заменяет."""
+    uid = _strict_uid(request)
+    body = body or {}
+    today = _exp_today(uid)
+    ds = str(body.get("day") or "").strip()[:10]
+    try:
+        day = _exp_date.fromisoformat(ds) if ds else today
+    except ValueError:
+        return {"ok": False, "error": "Дата не распознана"}
+    if day > today:
+        return {"ok": False, "error": "Дата в будущем"}
+    items = [i for i in (body.get("items") or []) if isinstance(i, dict) and str(i.get("value", "")).strip() != ""]
+    if not items:
+        return {"ok": False, "error": "Нет показаний"}
+    c = _mtr_db()
+    try:
+        plan, warn = [], []
+        for it in items:
+            try:
+                mid = int(it.get("meter_id"))
+            except Exception:
+                return {"ok": False, "error": "Счётчик не найден"}
+            row = c.execute("SELECT name FROM meters WHERE id=? AND user_id=?", (mid, uid)).fetchone()
+            if not row:
+                return {"ok": False, "error": "Счётчик не найден"}
+            v = _mtr_value(it.get("value"))
+            if v is None:
+                return {"ok": False, "error": row[0] + ": показание не число"}
+            before = c.execute("SELECT value FROM meter_readings WHERE meter_id=? AND day<? ORDER BY day DESC, id DESC LIMIT 1",
+                               (mid, day.isoformat())).fetchone()
+            after = c.execute("SELECT value FROM meter_readings WHERE meter_id=? AND day>? ORDER BY day ASC, id ASC LIMIT 1",
+                              (mid, day.isoformat())).fetchone()
+            if (before and v < before[0]) or (after and v > after[0]):
+                warn.append(row[0] + ": " + _mtr_num(v) + (" меньше прошлого " + _mtr_num(before[0]) if before and v < before[0]
+                                                         else " больше следующего " + _mtr_num(after[0])))
+            plan.append((mid, v))
+        if warn and not body.get("force"):
+            return {"ok": False, "need_force": True,
+                    "error": "Проверь: " + "; ".join(warn) + ". Если счётчик меняли — сохрани ещё раз."}
+        for mid, v in plan:
+            c.execute("DELETE FROM meter_readings WHERE meter_id=? AND user_id=? AND day=?", (mid, uid, day.isoformat()))
+            c.execute("INSERT INTO meter_readings(meter_id, user_id, value, day, created_ts) VALUES(?,?,?,?,?)",
+                      (mid, uid, v, day.isoformat(), int(time.time())))
+        c.commit()
+    finally:
+        c.close()
+    return {"ok": True, "saved": len(plan)}
+
+
+@app.delete("/api/meters/readings/{rid}")
+async def api_meters_reading_del(rid: int, request: Request = None):
+    uid = _strict_uid(request)
+    c = _mtr_db()
+    try:
+        n = c.execute("DELETE FROM meter_readings WHERE id=? AND user_id=?", (rid, uid)).rowcount
+        c.commit()
+    finally:
+        c.close()
+    return {"ok": True} if n else {"ok": False, "error": "Не найдено"}
+
+
+@app.post("/api/meters/prefs")
+async def api_meters_prefs(body: dict, request: Request = None):
+    """{day: 1..28 | null, hhmm} — ежемесячное напоминание «передать показания» (обычное напоминание бота)."""
+    uid = _strict_uid(request)
+    body = body or {}
+    day = body.get("day")
+    hhmm = str(body.get("hhmm") or "10:00")[:5]
+    if day not in (None, "", 0):
+        try:
+            day = int(day)
+        except Exception:
+            return {"ok": False, "error": "День — число от 1 до 28"}
+        if not 1 <= day <= 28:
+            return {"ok": False, "error": "День — число от 1 до 28"}
+        if not _re_exp.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", hhmm):
+            return {"ok": False, "error": "Время: ЧЧ:ММ"}
+    else:
+        day = None
+    c = _mtr_db()
+    try:
+        old = c.execute("SELECT reminder_id FROM meter_prefs WHERE user_id=?", (uid,)).fetchone()
+        if old and old[0]:
+            c.execute("DELETE FROM reminders WHERE id=? AND user_id=?", (old[0], uid))
+        c.execute("DELETE FROM meter_prefs WHERE user_id=?", (uid,))
+        c.commit()
+    finally:
+        c.close()
+    rid = None
+    if day:
+        ok, res = _create_recurring_reminder(_MTR_REM_TEXT, "monthly", {"day": day, "hhmm": hhmm})
+        if not ok:
+            return {"ok": False, "error": "Напоминание не создалось: " + str(res)}
+        rid = res
+        c = _mtr_db()
+        try:
+            c.execute("INSERT INTO meter_prefs(user_id, day, hhmm, reminder_id) VALUES(?,?,?,?)", (uid, day, hhmm, rid))
+            c.commit()
+        finally:
+            c.close()
+    _wake_bot()
+    return {"ok": True, "day": day, "hhmm": hhmm, "reminder_id": rid}
+
+
+# ── BDAYGIFT v1: идеи подарков у дней рождения ──────────────────────────────────────
+def _bday_gifts_clean(v):
+    if isinstance(v, str):
+        v = v.split("\n")
+    if not isinstance(v, list):
+        return []
+    out = []
+    for x in v:
+        x = " ".join(str(x or "").split()).lstrip("•-–— ").strip()[:200]
+        if x and x not in out:
+            out.append(x)
+    return out[:20]
+
+
+def _gift_llm(prompt):
+    """→ сырой ответ модели. Отдельная функция — тесты её подменяют."""
+    return _quick_llm(prompt)
+
+
+@app.post("/api/birthdays/{idx}/gift_ideas")
+async def api_birthday_gift_ideas(idx: int, body: dict = None, request: Request = None):
+    _uid = _strict_uid(request)
+    data = _read_birthdays()
+    owner = _owner_bday_indices(data, _uid)
+    if not (0 <= idx < len(owner)):
+        return {"ok": False, "error": "not found"}
+    b = data[owner[idx]]
+    hint = " ".join(str((body or {}).get("hint") or "").split())[:300]
+    age = ""
+    if b.get("birth_year"):
+        age = ", исполнится " + str(datetime.now().year - int(b["birth_year"]))
+    have = _bday_gifts_clean(b.get("gifts"))
+    prompt = ("Предложи 5 идей подарка на день рождения. Кому: «" + str(b.get("name", "")) + "»" + age + "."
+              + (" Что известно: " + hint + "." if hint else "")
+              + (" Уже есть идеи (не повторяй): " + "; ".join(have) + "." if have else "")
+              + " Разные: практичный, для хобби, впечатление, оригинальный, недорогой. Без банальностей вроде цветов "
+                "и торта. Каждая идея — 2–7 слов, по-русски, можно с примерной ценой в скобках."
+                " Ответ — только JSON: {\"ideas\": [\"…\", …]}")
+    try:
+        raw = await asyncio.to_thread(_gift_llm, prompt)
+        ideas = [i for i in _bday_gifts_clean((_quick_json(raw) or {}).get("ideas")) if i not in have][:6]
+    except Exception as e:
+        print(f"[gift_ideas] ИИ не ответил: {type(e).__name__}", flush=True)
+        return {"ok": False, "error": "ИИ сейчас не отвечает — попробуй позже"}
+    if not ideas:
+        return {"ok": False, "error": "ИИ ничего не придумал — попробуй добавить, что человек любит"}
+    return {"ok": True, "ideas": ideas}
 
 
 @app.post("/api/pos/tlv")
@@ -8266,7 +8931,8 @@ async def api_birthdays_list(request: Request = None):
     for oi, fi in enumerate(_owner_bday_indices(data, _uid)):
         b = data[fi]
         out.append({"idx": oi, "name": b.get("name", ""), "day": b.get("day"),
-                    "month": b.get("month"), "birth_year": b.get("birth_year")})
+                    "month": b.get("month"), "birth_year": b.get("birth_year"),
+                    "gifts": _bday_gifts_clean(b.get("gifts"))})
     out.sort(key=lambda x: (x["month"] or 0, x["day"] or 0))
     return out
 
@@ -8285,6 +8951,9 @@ async def api_birthday_create(body: dict, request: Request = None):
                                              entry["month"], entry["birth_year"]),
         "chat_id": chat_id, "thread_id": thread_id, "user_id": _uid,
     })
+    gifts = _bday_gifts_clean(body.get("gifts"))
+    if gifts:
+        entry["gifts"] = gifts
     data.append(entry)
     _write_birthdays(data)
     return {"ok": True}
@@ -8309,6 +8978,12 @@ async def api_birthday_update(idx: int, payload: dict, request: Request = None):
     cur["reminder_text"] = _bday_reminder_text(entry["name"], entry["day"],
                                                entry["month"], entry["birth_year"])
     cur["user_id"] = _uid
+    if "gifts" in payload:                          # BDAYGIFT v1
+        g = _bday_gifts_clean(payload.get("gifts"))
+        if g:
+            cur["gifts"] = g
+        else:
+            cur.pop("gifts", None)
     _write_birthdays(data)
     return {"ok": True}
 
