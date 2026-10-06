@@ -13626,6 +13626,13 @@ window.wdOwnSave = async function () {
         (d.comment ? '<div class="sp-comment">' + esc(d.comment) + '</div>' : '') +
         '<div class="sp-meta">' + meta + '</div></div>';
       try { Telegram.WebApp.HapticFeedback.notificationOccurred(d.correct ? 'success' : 'warning'); } catch (e) {}
+      try {                                   // SPELLSCROLL v1: ответ ушёл ниже экрана — показать его
+        var card = res.firstChild, rc = card.getBoundingClientRect();
+        if (rc.top < 0 || rc.top > window.innerHeight * 0.35) {
+          inp.blur();                          // клавиатура закрывается — места под ответ больше
+          card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      } catch (e) {}
       if (!d.partial) {
         var h = hist().filter(function (x) { return x.t.toLowerCase() !== d.text.toLowerCase(); });
         h.unshift({ t: d.text, ok: !!d.correct }); saveHist(h); renderHist();

@@ -3476,7 +3476,11 @@ def _spell_prompt(text: str, hint) -> str:
         "оставь как есть. Исправляй только то, в чём уверен.\n"
         "7. Буква «ё» необязательна: «е» вместо «ё» (все-таки, пришел, еще) — НЕ ошибка, из-за неё correct=false "
         "не ставь и в comment это не упоминай. В своих вариантах и примерах пиши с «ё».\n"
-        "8. Прежде чем ответить, перепроверь каждый вариант, каждое объяснение и каждый пример: "
+        "8. Исправляй МИНИМАЛЬНО: меняй только то, что нарушает правило (буквы, слитно/раздельно, дефис, "
+        "запятые). Не переписывай фразу, не заменяй допустимые слова и конструкции на «более литературные» "
+        "(«во время того как», «после того как» — допустимы). Стилистический совет — только в comment "
+        "словами «лучше: …», и из-за него correct=false не ставь.\n"
+        "9. Прежде чем ответить, перепроверь каждый вариант, каждое объяснение и каждый пример: "
         "пример сам должен быть написан без ошибок.\n\n"
         "Пример для «в течении»: correct=true, meanings=[{\"word\": \"в течение\", \"when\": \"предлог времени — "
         "«на протяжении», на конце е\", \"example\": \"Отвечу в течение дня.\"}, {\"word\": \"в течении\", "
@@ -3721,7 +3725,7 @@ _SPELL_PAIRS = [
 ]
 
 
-def _spell_pairs_for(text: str, fixed=()):
+def _spell_pairs_for(text: str, fixed=(), switched_only=False):
     """Карточки для пар, найденных в тексте: не больше двух пар. Сначала те, где исправление что-то
     поменяло (написания из текста нет в исправленной фразе), дальше — по месту в тексте."""
     t = text.lower().replace("ё", "е")
@@ -3731,6 +3735,14 @@ def _spell_pairs_for(text: str, fixed=()):
         m = _re_spell.search(rx, t)
         if m:
             changed = any((" " + m.group(0) + " ") not in f and m.group(0) not in f for f in fx)
+            if switched_only:
+                # SPELLCTX v2: «во время того как» → «в то время, как» — пара тут ни при чём;
+                # «что бы» → «чтобы» — при чём: в исправлении другое написание той же пары
+                orig = " ".join(m.group(0).split())
+                others = [" ".join(w.lower().replace("ё", "е").split()) for w, _, _ in items]
+                others = [o for o in others if o != orig]
+                if not any(_re_spell.search(r"(?<!\w)" + _re_spell.escape(o) + r"(?!\w)", f) for o in others for f in fx):
+                    continue
             hits.append((0 if changed else 1, m.start(), items))
     hits.sort(key=lambda h: (h[0], h[1]))
     out = []
@@ -3829,7 +3841,8 @@ def _spell_post(res: dict, text: str, ya=None) -> dict:
             res["variants"] = [{"word": base, "note": "«вовремя» — наречие «в срок»"}]
             rule = "«Во время» в конце фразы без продолжения («во время чего?») — здесь нужно наречие «вовремя»."
             res["comment"] = (res.get("comment") + " " + rule).strip() if res.get("comment") else rule
-    pairs = _spell_pairs_for(text, [v["word"] for v in res["variants"]] if not res.get("correct") else ())
+    _fx = [v["word"] for v in res["variants"]] if not res.get("correct") else []
+    pairs = _spell_pairs_for(text, _fx, switched_only=bool(_fx) and len(text.split()) >= 3)
     if pairs:
         res["meanings"] = pairs
     # SPELLCTX v1: верная фраза (3+ слова) — смысл ясен из контекста («он пришёл во время грозы»),
