@@ -15167,8 +15167,14 @@ window.bdayGiftAdd = function (el) {
   function _devOpsHtml(d) {
     var h = '', now = d.now;
     var act = d.deploys.filter(function (x) { return x.status === 'running' || x.status === 'waiting'; });
-    if (act.length) h += '<div class="dev-banner">⏳ Сейчас: ' + act.map(function (x) { return esc(x.name) + ' — ' + ST[x.status][1]; }).join(', ')
-      + '. Сервисы могут перезапускаться — ничего не правь руками, пока не закончится.</div>';
+    if (act.length) {      // DEVBANNER v1: по-человечески — что идёт, что ждёт, что делать
+      var nm = function (x) { return '«' + esc(x.name.replace(/^deploy_/, '')) + '»'; };
+      var run = act.filter(function (x) { return x.status === 'running'; }), wait = act.filter(function (x) { return x.status === 'waiting'; });
+      h += '<div class="dev-banner">'
+        + (run.length ? '⏳ ' + (run.length > 1 ? 'Идут выкатки ' : 'Идёт выкатка ') + run.map(nm).join(', ') + '.' : '')
+        + (wait.length ? (run.length ? ' ' : '') + '🕓 ' + (wait.length > 1 ? 'Ждут очереди ' : 'Ждёт очереди ') + wait.map(nm).join(', ') + '.' : '')
+        + '<br>Бот и MiniApp могут ненадолго перезапуститься. Пока не закончится, не меняй файлы на сервере вручную.</div>';
+    }
     // выкатки
     var done = d.deploys.filter(function (x) { return x.status !== 'running' && x.status !== 'waiting'; }).length;
     h += '<div class="sys-sec"><div class="sys-hd">🚀 Выкатки <span class="dev-hint">логи /tmp/deploy_*.log</span>'
