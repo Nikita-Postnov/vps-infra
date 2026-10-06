@@ -764,7 +764,9 @@ body {
 .sp-hist-h { display:flex; justify-content:space-between; align-items:center; font-size:13px; color:var(--hint); margin:4px 2px 6px; }
 .sp-hist-h button { background:none; border:none; color:var(--link); font-size:12px; cursor:pointer; }
 .sp-hist { display:flex; flex-wrap:wrap; gap:6px; }
-.sp-hist span { font-size:13px; background:var(--secondary); border-radius:8px; padding:5px 9px; cursor:pointer; }
+.sp-hist span { font-size:13px; background:var(--secondary); border-radius:8px; padding:5px 4px 5px 9px; cursor:pointer;
+  display:inline-flex; align-items:center; gap:4px; }
+.sp-hist-x { background:none; border:none; color:var(--hint); font-size:13px; padding:2px 6px; margin:-2px 0; cursor:pointer; line-height:1; }
 /* TOTP2FA v1 */
 .ga-btn { width:100% !important; padding:10px !important; border-radius:9px; background:var(--secondary) !important; margin-bottom:10px; font-size:14px; }
 .ga-row { background:var(--secondary); border-radius:10px; padding:9px 11px; margin-bottom:7px; }
@@ -13563,8 +13565,9 @@ window.wdOwnSave = async function () {
     var h = hist();
     box.innerHTML = !h.length ? '' :
       '<div class="sp-hist-h"><span>Недавние</span><button onclick="spellClearHist()">Очистить</button></div>' +
-      '<div class="sp-hist">' + h.map(function (x) {
-        return '<span onclick="spellAgain(this)" data-w="' + esc(x.t) + '">' + (x.ok ? '✅' : '❌') + ' ' + esc(x.t) + '</span>';
+      '<div class="sp-hist">' + h.map(function (x, i) {
+        return '<span onclick="spellAgain(this)" data-w="' + esc(x.t) + '">' + (x.ok ? '✅' : '❌') + ' ' + esc(x.t) +
+          '<button class="sp-hist-x" title="Удалить" onclick="event.stopPropagation();spellDelHist(' + i + ')">✕</button></span>';
       }).join('') + '</div>';
   }
   window.loadSpell = function () {
@@ -13581,6 +13584,10 @@ window.wdOwnSave = async function () {
   };
   window.spellAgain = function (el) { var i = document.getElementById('sp-in'); i.value = el.getAttribute('data-w'); spellCheck(); };
   window.spellClearHist = function () { saveHist([]); renderHist(); };
+  window.spellDelHist = function (i) {         // SPELLHISTDEL v1: удалить одну запись из «Недавних»
+    var h = hist(); if (i < 0 || i >= h.length) return;
+    h.splice(i, 1); saveHist(h); renderHist();
+  };
   window.spellCopy = function (el) {
     var w = el.getAttribute('data-w');
     try { navigator.clipboard.writeText(w).then(function () { toast('Скопировано: ' + w); }, function () { toast(w); }); } catch (e) { toast(w); }
