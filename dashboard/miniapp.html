@@ -13709,6 +13709,12 @@ window._tabHelpHtml = function () {
         else if (x.f === 5) p.digits = x.v === 2 ? 8 : 6;
         else if (x.f === 6) p.type = x.v;                   // 1 — HOTP (по счётчику), 2 — TOTP
       });
+      // GA хранит имя как «Сервис:логин» — разделяем, иначе логин не совпадёт с записью
+      var li = p.account.indexOf(':');
+      if (li > 0) {
+        var pre = p.account.slice(0, li).trim();
+        if (!p.issuer || pre.toLowerCase() === p.issuer.toLowerCase()) { p.issuer = p.issuer || pre; p.account = p.account.slice(li + 1).trim(); }
+      }
       acc.push(p);
     });
     return acc;
@@ -13817,19 +13823,21 @@ var _TR = {а:'a',б:'b',в:'v',г:'g',д:'d',е:'e',ё:'e',ж:'zh',з:'z',и:'i
 function _gaNorm(x) {
   x = String(x || '').toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0];
   x = x.replace(/\.(ru|com|net|org|io|рф|me|dev|app)$/, '');
-  return x.split('').map(function (c) { return _TR[c] !== undefined ? _TR[c] : c; }).join('').replace(/[^a-z0-9]+/g, '');
+  return x.split('').map(function (c) { return _TR[c] !== undefined ? _TR[c] : c; }).join('').replace(/[^a-z0-9]+/g, '')
+    .replace(/x/g, 'ks');              // Яндекс = yandeks = yandex
 }
 function _gaScore(a, rec) {
-  var s = 0, nt = _gaNorm(rec.title), ni = _gaNorm(a.issuer), na = String(a.account || '').trim().toLowerCase();
+  var t = 0, l = 0, nt = _gaNorm(rec.title), ni = _gaNorm(a.issuer), na = String(a.account || '').trim().toLowerCase();
   var lg = String(rec.login || '').trim().toLowerCase();
   if (ni && nt) {
-    if (ni === nt) s += 3;
-    else if ((ni.length >= 3 && nt.indexOf(ni) >= 0) || (nt.length >= 3 && ni.indexOf(nt) >= 0)) s += 2;
+    if (ni === nt) t = 3;
+    else if ((ni.length >= 3 && nt.indexOf(ni) >= 0) || (nt.length >= 3 && ni.indexOf(nt) >= 0)) t = 2;
   }
-  if (na && lg && na === lg) s += 3;
-  else if (na && lg && na.length >= 4 && (na.split('@')[0] === lg.split('@')[0])) s += 1;
-  if (!ni && na && nt && _gaNorm(na).indexOf(nt) >= 0) s += 1;
-  return s;
+  if (na && lg && na === lg) l = 3;
+  else if (na && lg && na.length >= 4 && (na.split('@')[0] === lg.split('@')[0])) l = 1;
+  // сервис известен, а название не совпало — одна почта не повод: она бывает общей у многих записей
+  if (ni && !t) l = Math.min(l, 1);
+  return t + l;
 }
 function _gaAddText(t) {
   var m = _totp.migration(t);
