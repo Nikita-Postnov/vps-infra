@@ -994,6 +994,13 @@ body {
 .wd-card.open .wd-more { display:block; }
 .wd-more .ex { color:var(--hint); margin-bottom:6px; }
 .wd-acts { display:flex; gap:6px; margin-top:10px; }
+/* RUDICT v1 */
+.wd-card .def { white-space:pre-line; }
+.wd-sense { margin:2px 0; } .wd-sense .wd-n { color:var(--hint); } .wd-lab { color:var(--hint); }
+.wd-sub { margin:1px 0 1px 18px; font-size:13px; color:var(--hint); }
+.wd-src { display:inline-block; margin-top:8px; font-size:12px; color:var(--link); text-decoration:none; }
+.wd-src.ai { color:#ffb84d; } .wd-src.old { color:var(--hint); }
+.wd-bar-btns { display:flex; gap:6px; }
 .wd-acts button { flex:1; background:var(--overlay); color:var(--text); border:none; border-radius:8px; padding:8px; font-size:13px; cursor:pointer; }
 .shop-add { display: flex; gap: 7px; margin-bottom: 12px; }
 .shop-add input { flex: 1; background: var(--secondary); border: 1px solid var(--overlay);
@@ -5368,9 +5375,9 @@ async function loadWords() {
     box.innerHTML =
       '<div class="wd-add"><input id="wd-in" maxlength="60" placeholder="Слово" autocomplete="off" ' +
         'oninput="_wdRender()" onkeydown="if(event.key===\'Enter\')wdAdd()">' +
-        '<button id="wd-btn" onclick="wdAdd()" title="Объяснит ИИ">＋</button>' +
+        '<button id="wd-btn" onclick="wdAdd()" title="Значение из Викисловаря">＋</button>' +
         '<button class="wd-own-btn" onclick="wdOwnOpen()" title="Своё определение">✍️ Своё</button></div>' +
-      '<div class="wd-bar"><span id="wd-cnt"></span><button onclick="wdQuiz()">🎯 Проверь себя</button></div>' +
+      '<div class="wd-bar"><span id="wd-cnt"></span><span class="wd-bar-btns"><button id="wd-sync" onclick="wdSyncAll(this)" title="Обновить значения из Викисловаря">📖 Сверить все</button><button onclick="wdQuiz()">🎯 Проверь себя</button></span></div>' +
       '<div id="wd-quiz"></div><div id="wd-feed"><div class="loading">Загрузка...</div></div>';
   }
   // без таймаута «Загрузка...» висела вечно, если сеть подвисла
@@ -5391,17 +5398,51 @@ async function loadWords() {
   _wdRender();
 }
 
+// RUDICT v1: значения из Викисловаря — списком, с пометами, примером из статьи и ссылкой на источник
+function _wdDefHtml(w) {
+  var ss = w.senses || [];
+  if (!ss.length) return escHtml(w.definition || '—');
+  var per = {}; ss.forEach(function (s) { if (!s.sub) per[s.hom || ''] = (per[s.hom || ''] || 0) + 1; });
+  var multiHom = Object.keys(per).length > 1, n = 0, last = null;
+  var html = ss.map(function (s) {
+    if (s.sub) return '<div class="wd-sub">• ' + escHtml(s.text) + '</div>';
+    var newHom = (s.hom || '') !== last;          // у омонимов (I, II) нумерация своя
+    if (newHom) { n = 0; last = s.hom || ''; }
+    n++;
+    var top = per[s.hom || ''];
+    var m = s.text.match(/^((?:[а-яёa-z-]+\.,?\s+(?:и\s+|или\s+)?)+)/i);
+    var lab = m ? m[1] : '', rest = m ? s.text.slice(m[1].length) : s.text;
+    return '<div class="wd-sense">' + (multiHom && s.hom && newHom ? '<b>' + escHtml(s.hom) + '</b> ' : '')
+      + (top > 1 ? '<span class="wd-n">' + n + ')</span> ' : '')
+      + (lab ? '<i class="wd-lab">' + escHtml(lab.trim()) + '</i> ' : '') + escHtml(rest) + '</div>';
+  }).join('');
+  var more = String(w.definition || '').match(/… ещё значений: (\d+)/);
+  return html + (more ? '<div class="wd-sub">… ещё значений: ' + more[1] + ' — в словаре</div>' : '');
+}
+window._wdDefHtml = _wdDefHtml;
+function _wdSrc(w) {
+  if (w.url) return '<a class="wd-src" href="' + escHtml(w.url) + '" onclick="event.stopPropagation();return _wdOpenLink(this.href)">📚 ' + escHtml(w.source || 'Викисловарь') + ' ↗</a>';
+  if (w.ai) return '<div class="wd-src ai">🤖 Значение от ИИ — в словаре не нашёл, проверь</div>';
+  if (w.own) return '';
+  return '<div class="wd-src old">Старое значение от ИИ — «🔄 Из словаря» сверит</div>';
+}
+window._wdOpenLink = function (u) {
+  try { if (window.Telegram && Telegram.WebApp && Telegram.WebApp.openLink) { Telegram.WebApp.openLink(u); return false; } } catch (e) {}
+  return true;
+};
 function _wdCard(w) {
   var syn = (w.synonyms || []).join(', ');
+  var badge = w.own ? '✍️ своё · ' : w.url ? '📚 · ' : w.ai ? '🤖 · ' : '';
   return '<div class="wd-card' + (_wdOpen === w.word ? ' open' : '') + '" data-w="' + escHtml(w.word) + '" onclick="wdToggle(this.dataset.w)">' +
-    '<div class="h"><div class="w">' + escHtml(w.word) + '</div><div class="dt">' + (w.own ? '✍️ своё · ' : '') + escHtml(String(w.added || '').slice(0, 10)) + '</div></div>' +
-    '<div class="def">' + escHtml(w.definition || '—') + '</div>' +
+    '<div class="h"><div class="w">' + escHtml(w.word) + '</div><div class="dt">' + badge + escHtml(String(w.added || '').slice(0, 10)) + '</div></div>' +
+    '<div class="def">' + _wdDefHtml(w) + '</div>' +
     '<div class="wd-more">' +
-      (w.example ? '<div class="ex">💬 ' + escHtml(w.example) + '</div>' : '') +
+      (w.example ? '<div class="ex">💬 ' + escHtml(w.example) + (w.example_src ? ' <i>— ' + escHtml(w.example_src) + '</i>' : '') + '</div>' : '') +
       (syn ? '<div>🔗 ' + escHtml(syn) + '</div>' : '') +
+      _wdSrc(w) +
       '<div class="wd-acts">' +
         '<button data-w="' + escHtml(w.word) + '" onclick="event.stopPropagation();wdOwnOpen(this.dataset.w)" title="Своими словами">✏️</button>' +
-        '<button data-w="' + escHtml(w.word) + '" onclick="event.stopPropagation();wdRefresh(this.dataset.w,this)">🔄 ИИ</button>' +
+        '<button data-w="' + escHtml(w.word) + '" onclick="event.stopPropagation();wdRefresh(this.dataset.w,this)">🔄 Из словаря</button>' +
         '<button data-t="' + escHtml(w.word + ' — ' + (w.definition || '')) + '" onclick="event.stopPropagation();copyNoteText(this.dataset.t)">⎘</button>' +
         '<button data-w="' + escHtml(w.word) + '" onclick="event.stopPropagation();wdDel(this.dataset.w)">🗑</button>' +
       '</div>' +
@@ -5442,7 +5483,8 @@ window.wdAdd = async function () {
     if (!d.ok) { toast(d.error || 'Не вышло'); return; }
     inp.value = '';
     _wdOpen = d.item.word;
-    toast(d.exists ? 'Уже есть' : 'Добавлено');
+    toast((d.corrected_from ? '✏️ ' + d.corrected_from + ' → ' + d.item.word + ' · ' : '')
+      + (d.exists ? 'Уже есть' : d.item.url ? '📚 Добавлено из словаря' : d.item.ai ? '🤖 В словаре нет — значение от ИИ' : 'Добавлено'));
     await loadWords();
     var el = document.querySelector('#wd-feed .wd-card.open');
     if (el) try { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
@@ -5452,16 +5494,36 @@ window.wdAdd = async function () {
 
 window.wdRefresh = async function (w, btn) {
   var it = _wdItems.find(function (x) { return x.word === w; });
-  if (it && it.own && !confirm('Заменить своё определение ответом ИИ?')) return;
+  if (it && it.own && !confirm('Заменить своё определение значением из словаря?')) return;
   if (btn) { btn.disabled = true; btn.textContent = '⏳'; }
   try {
     var r = await fetch('/api/words/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' },
                                                 body: JSON.stringify({ word: w }) });
     var d = await r.json();
-    toast(d.ok ? 'Обновлено' : (d.error || 'Не вышло'));
-    _wdOpen = w;
+    toast(!d.ok ? (d.error || 'Не вышло') : (d.corrected_from ? '✏️ ' + d.corrected_from + ' → ' + d.item.word + ' · ' : '')
+      + (d.item.url ? '📚 Из словаря' : '🤖 В словаре нет — от ИИ'));
+    _wdOpen = d.ok ? d.item.word : w;
     loadWords();
-  } catch (e) { toast('Нет связи'); if (btn) { btn.disabled = false; btn.textContent = '🔄 ИИ'; } }
+  } catch (e) { toast('Нет связи'); if (btn) { btn.disabled = false; btn.textContent = '🔄 Из словаря'; } }
+};
+
+window.wdSyncAll = async function (btn) {
+  var n = _wdItems.filter(function (x) { return !x.own; }).length;
+  if (!n) { toast('Нечего сверять — только свои определения'); return; }
+  if (!confirm('Обновить значения ' + n + ' слов из Викисловаря? Свои определения (✍️) не трогаю.')) return;
+  btn.disabled = true; btn.textContent = '⏳ Сверяю…';
+  try {
+    var r = await fetch('/api/words/refresh_all', { method: 'POST' });
+    var d = await r.json();
+    if (!d.ok) { toast(d.error || 'Не вышло'); return; }
+    var parts = ['📚 из словаря: ' + d.dict];
+    if (d.renamed.length) parts.push('✏️ исправлено: ' + d.renamed.map(function (x) { return x[0] + ' → ' + x[1]; }).join(', '));
+    if (d.ai.length) parts.push('🤖 нет в словаре: ' + d.ai.join(', '));
+    if (d.failed.length) parts.push('❌ ' + d.failed.map(function (x) { return x[0] + ' (' + x[1] + ')'; }).join(', '));
+    alert(parts.join('\n'));
+    loadWords();
+  } catch (e) { toast('Нет связи'); }
+  finally { btn.disabled = false; btn.textContent = '📖 Сверить все'; }
 };
 
 window.wdDel = async function (w) {
@@ -5492,7 +5554,7 @@ function _wdQuizPaint() {
   if (!w) { box.innerHTML = ''; return; }
   box.innerHTML = '<div class="wd-quiz"><div class="w">' + escHtml(w.word) + '</div>' +
     (_wdQuiz.shown
-      ? '<div class="d">' + escHtml(w.definition || '—') + (w.example ? '<br><span style="color:var(--hint)">💬 ' + escHtml(w.example) + '</span>' : '') + '</div>'
+      ? '<div class="d">' + _wdDefHtml(w) + (w.example ? '<div style="color:var(--hint);margin-top:6px">💬 ' + escHtml(w.example) + '</div>' : '') + '</div>'
       : '<div class="d" style="text-align:center;color:var(--hint)">Вспомни значение</div>') +
     '<div class="row">' + (_wdQuiz.shown ? '' : '<button class="pri" onclick="wdQuizShow()">Показать</button>') +
       '<button onclick="wdQuiz()">Дальше</button><button onclick="wdQuizClose()">✕</button></div></div>';
@@ -13970,7 +14032,7 @@ window._TAB_HELP = [
   ['shared', '👥 Общие', 'Списки вместе с другими из бота: позвать, отметить, видно кто что добавил. Изменения — сводкой в бот после 2 мин тишины.'],
   ['watch', '👁 Слежение', 'Цена или текст страницы. Условие «ниже 5000», как часто проверять. Изменилось — пишет в бот. 🔁 — проверить сейчас. 📷 QR — ссылка с кода, камерой или из галереи. Яндекс Маркет — только цена.'],
   ['recall', '🧠 Спроси', 'Вопрос по своим записям — ответ со ссылками [1]; тап по источнику открывает запись. Ищет на сервере, Groq только формулирует. 🧹 — очистить.'],
-  ['words', '📚 Словарь', '✍️ Своё — определение своими словами, можно надиктовать 🎤; ✏️ у слова — переписать. Слова с объяснением от ИИ: значение, пример, синонимы. 🎯 Проверь себя. Тот же словарь, что /word в боте.', 1],
+  ['words', '📚 Словарь', '＋ — значение из Викисловаря (толковый словарь): все значения с пометами, пример из статьи, синонимы и ссылка 📚; опечатку исправит сам («абсессия» → «обсессия»). Нет в словаре — значение от ИИ с пометкой 🤖 «проверь». 📖 Сверить все — обновить старые слова из словаря. ✍️ Своё — определение своими словами, можно надиктовать 🎤; ✏️ у слова — переписать. 🎯 Проверь себя. Тот же словарь, что /word в боте.', 1],
   ['spell', '✍️ Правописание', 'Слово или короткая фраза: верно или нет, варианты исправления с пояснениями и какое правило нарушено. Если написание зависит от значения («в течение дня» / «в течении реки», «также» / «так же») — 📖 каждый вариант с примером. Мат тоже проверяется (🔞). Тап по варианту — скопировать; «Недавние» — проверить снова.'],
   ['checks', '🏋️ Тренировка', 'Чек-листы подходов, отметки, сброс. Таймер отдыха (своё время), радио.'],
   ['checks2', '📋 Чек-лист', 'Обычные чек-листы с подпунктами.'],

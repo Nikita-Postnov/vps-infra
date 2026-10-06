@@ -3625,39 +3625,97 @@ def _words_find(words, word):
     return next((x for x in words if str(x.get("word", "")).strip().lower() == w), None)
 
 
-def _word_explain(word: str) -> dict:
-    """Объяснение слова через Groq (тот же промпт, что у /word). ValueError — понятная ошибка."""
+def _word_explain_ai(word: str) -> dict:
+    """Запасной путь, если слова нет в Викисловаре: ИИ со строгим промптом. ValueError — понятная ошибка
+    (в т.ч. «такого слова нет — может, «…»?»)."""
     import httpx
     import re as _wre
     try:
         key = open(_GROQ_KEY_PATH, encoding="utf-8").read().strip()
     except Exception:
         raise ValueError("нет ключа Groq")
-    prompt = (f"Объясни слово «{word}» по следующей схеме строго в JSON формате без markdown:\n"
-              '{"definition": "краткое определение", "example": "пример использования в предложении", '
-              '"synonyms": ["синоним1", "синоним2", "синоним3"]}\n'
-              "Отвечай только JSON, без пояснений.")
+    prompt = (f"Слово или выражение: «{word}».\n"
+              "Ты — составитель толкового словаря русского языка (как Ожегов, Ефремова). "
+              "Если такого слова в русском языке нет или оно написано с ошибкой — ответь "
+              '{"exists": false, "suggest": "правильное написание или пустая строка"}. '
+              "Иначе дай точное словарное толкование: все основные значения, нумеруя «1) … 2) …», с пометами "
+              "(разг., книжн., устар., перен., спец.), без выдумок; не расширяй и не сужай значение. "
+              "Пример — короткое естественное предложение. Синонимы — только точные. Формат строго JSON без markdown:\n"
+              '{"exists": true, "definition": "…", "example": "…", "synonyms": ["…"]}')
     try:
         with httpx.Client(proxy=_groq_proxy_url(), timeout=45) as c:
             r = c.post("https://api.groq.com/openai/v1/chat/completions",
                        headers={"Authorization": f"Bearer {key}"},
                        json={"model": "openai/gpt-oss-120b", "messages": [{"role": "user", "content": prompt}],
-                             "max_tokens": 600, "temperature": 0.3})
+                             "max_tokens": 900, "temperature": 0})
     except Exception as e:
         raise ValueError("Groq недоступен: " + type(e).__name__)
     if r.status_code != 200:
         raise ValueError(f"Groq ответил {r.status_code}")
     raw = (r.json()["choices"][0]["message"]["content"] or "").replace("```json", "").replace("```", "")
-    for cand in reversed(_wre.findall(r"\{.*?\}", raw, _wre.S)):
+    for cand in reversed(_wre.findall(r"\{.*\}", raw, _wre.S)):
         try:
             j = _mjson.loads(cand)
         except Exception:
             continue
+        if j.get("exists") is False:
+            sug = str(j.get("suggest") or "").strip()
+            raise ValueError("такого слова нет" + (f" — может, «{sug}»?" if sug else ""))
         syn = j.get("synonyms") or []
         return {"definition": str(j.get("definition") or "").strip(),
                 "example": str(j.get("example") or "").strip(),
                 "synonyms": [str(x).strip() for x in syn if str(x).strip()][:8] if isinstance(syn, list) else []}
     raise ValueError("не понял ответ ИИ")
+
+
+# RUDICT v1: значения — из Викисловаря (модуль бота ru_dict.py), ИИ — только если в словаре нет
+_RU_DICT_PATH = "/root/telegram_bot/ru_dict.py"
+_WORD_FIELDS = ("definition", "example", "example_src", "synonyms", "senses", "source", "url", "ai")
+
+
+def _ru_dict():
+    import importlib.util
+    import sys as _s
+    m = _s.modules.get("ru_dict")
+    if m is not None and getattr(m, "__file__", "") == _RU_DICT_PATH:
+        return m
+    spec = importlib.util.spec_from_file_location("ru_dict", _RU_DICT_PATH)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    _s.modules["ru_dict"] = m
+    return m
+
+
+def _word_lookup(word: str) -> dict:
+    """Викисловарь; при недоступности — {"found": False}. Отдельно, чтобы тесты подменяли."""
+    try:
+        return _ru_dict().lookup(word, proxy=_groq_proxy_url())
+    except Exception as e:
+        log.warning("ru_dict: %r", e)
+        return {"found": False, "suggestions": [], "error": type(e).__name__}
+
+
+def _word_explain(word: str) -> dict:
+    """Значение слова → поля записи + word (как в словаре) + corrected_from. ValueError — понятная ошибка."""
+    res = _word_lookup(word)
+    if res.get("found"):
+        f = _ru_dict().entry_fields(res)
+        f.update({"ai": False, "word": res["word"], "corrected_from": res["query"] if res.get("corrected") else ""})
+        return f
+    sugg = res.get("suggestions") or []
+    w2 = sugg[0] if sugg else word
+    f = _word_explain_ai(w2)
+    f.update({"ai": True, "source": "", "url": "", "senses": [], "example_src": "", "word": w2,
+              "corrected_from": word if sugg and w2.lower() != word.lower() else ""})
+    return f
+
+
+def _word_apply(item: dict, info: dict) -> dict:
+    for k in _WORD_FIELDS:
+        item.pop(k, None)
+    item.update({k: info[k] for k in _WORD_FIELDS if k in info})
+    item.pop("own", None)
+    return item
 
 
 # ── SPELLTAB v1: вкладка «✍️ Правописание» — ИИ + Яндекс.Спеллер, мат тоже проверяется ──
@@ -4245,14 +4303,16 @@ async def api_words_add(body: dict, request: Request = None):
         info = await asyncio.to_thread(_word_explain, w)
     except ValueError as e:
         return {"ok": False, "error": str(e)}
+    w2, fixed = info.pop("word", w), info.pop("corrected_from", "")
     words = _words_load()
-    ex = _words_find(words, w)
+    ex = _words_find(words, w2)
     if ex:
-        return {"ok": True, "exists": True, "item": ex}
-    item = {"word": w, **info, "added": datetime.now(MSK).strftime("%Y-%m-%d")}
+        return {"ok": True, "exists": True, "item": ex, "corrected_from": fixed}
+    item = _word_apply({"word": w2}, info)
+    item["added"] = datetime.now(MSK).strftime("%Y-%m-%d")
     words.append(item)
     _words_save(words)
-    return {"ok": True, "item": item}
+    return {"ok": True, "item": item, "corrected_from": fixed}
 
 
 @app.post("/api/words/refresh")
@@ -4269,10 +4329,55 @@ async def api_words_refresh(body: dict, request: Request = None):
     ex = _words_find(words, w)
     if not ex:
         return {"ok": False, "error": "нет такого слова"}
-    ex.update(info)
-    ex.pop("own", None)                                   # теперь определение от ИИ
+    fixed = _word_refresh_one(words, ex, info)
     _words_save(words)
-    return {"ok": True, "item": ex}
+    return {"ok": True, "item": ex, "corrected_from": fixed}
+
+
+def _word_refresh_one(words, ex, info) -> str:
+    """Применить новое значение; опечатку в самом слове исправить, если такого слова ещё нет."""
+    w2, fixed = info.pop("word", ex["word"]), info.pop("corrected_from", "")
+    _word_apply(ex, info)
+    if fixed and not any(x is not ex and str(x.get("word", "")).lower() == w2.lower() for x in words):
+        ex["word"] = w2
+        return fixed
+    return ""
+
+
+@app.post("/api/words/refresh_all")
+async def api_words_refresh_all(request: Request = None):
+    """«📖 Сверить все со словарём»: все слова, кроме своих (✍️), — заново из Викисловаря."""
+    _words_owner(request)
+    todo = [x["word"] for x in _words_load() if not x.get("own")][:80]
+
+    def run():
+        got = {}
+        for w in todo:
+            try:
+                got[w] = _word_explain(w)
+            except ValueError as e:
+                got[w] = e
+        return got
+    got = await asyncio.to_thread(run)
+    words = _words_load()
+    res = {"ok": True, "dict": 0, "ai": [], "renamed": [], "failed": [], "own": sum(1 for x in words if x.get("own"))}
+    for w, info in got.items():
+        ex = _words_find(words, w)
+        if not ex or ex.get("own"):
+            continue
+        if isinstance(info, Exception):
+            res["failed"].append([w, str(info)])
+            continue
+        is_ai = info.get("ai")
+        fixed = _word_refresh_one(words, ex, info)
+        if fixed:
+            res["renamed"].append([fixed, ex["word"]])
+        if is_ai:
+            res["ai"].append(ex["word"])
+        else:
+            res["dict"] += 1
+    _words_save(words)
+    return res
 
 
 @app.post("/api/words/edit")
