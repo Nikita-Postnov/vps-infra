@@ -859,6 +859,8 @@ body {
 .dev-dep-top, .dev-test-top { display:flex; align-items:center; gap:7px; font-size:14px; min-width:0; }
 .dev-dep-top b, .dev-test-top b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .dev-time { margin-left:auto; font-size:12px; color:var(--hint); white-space:nowrap; }
+.dev-x { flex:none; background:none; border:none; color:var(--hint); font-size:15px; line-height:1; padding:2px 2px 2px 8px; cursor:pointer; }
+.dev-x:active { color:#ff8a8a; }
 .dev-dep-sub, .dev-test-res { font-size:13px; color:var(--hint); margin-top:3px; }
 .dev-dep-err { font-size:12px; margin-top:5px; color:#ff8a8a; word-break:break-word; }
 .dev-pill { font-size:11px; padding:2px 7px; border-radius:9px; background:var(--overlay); white-space:nowrap; }
@@ -15168,14 +15170,19 @@ window.bdayGiftAdd = function (el) {
     if (act.length) h += '<div class="dev-banner">⏳ Сейчас: ' + act.map(function (x) { return esc(x.name) + ' — ' + ST[x.status][1]; }).join(', ')
       + '. Сервисы могут перезапускаться — ничего не правь руками, пока не закончится.</div>';
     // выкатки
-    h += '<div class="sys-sec"><div class="sys-hd">🚀 Выкатки <span class="dev-hint">логи /tmp/deploy_*.log</span></div>';
+    var done = d.deploys.filter(function (x) { return x.status !== 'running' && x.status !== 'waiting'; }).length;
+    h += '<div class="sys-sec"><div class="sys-hd">🚀 Выкатки <span class="dev-hint">логи /tmp/deploy_*.log</span>'
+      + (done > 1 ? '<button class="sys-btn dev-fetch" onclick="devForget(null,this)">🧹 Убрать завершённые</button>' : '') + '</div>';
     if (!d.deploys.length) h += '<div class="dev-empty">Логов выкаток нет (они в /tmp — после перезагрузки сервера пропадают).</div>';
     d.deploys.forEach(function (x) {
       var s = ST[x.status] || ST.unknown;
       h += '<div class="dev-dep ' + s[2] + '" onclick="devLog(\'' + esc(x.name) + '\')">'
         + '<div class="dev-dep-top"><span class="dev-dep-ic">' + s[0] + '</span><b>' + esc(x.name.replace(/^deploy_/, '')) + '</b>'
         + (x.total ? '<span class="dev-pill">' + esc(x.total) + '</span>' : '')
-        + '<span class="dev-time">' + esc(ago(x.mtime, now)) + '</span></div>'
+        + '<span class="dev-time">' + esc(ago(x.mtime, now)) + '</span>'
+        + (x.status === 'running' || x.status === 'waiting' ? ''
+           : '<button class="dev-x" title="Убрать из списка" data-n="' + esc(x.name) + '" onclick="event.stopPropagation();devForget(this.dataset.n,this)">✕</button>')
+        + '</div>'
         + '<div class="dev-dep-sub">' + esc(s[1]) + '</div>'
         + (x.failed_steps.length ? '<div class="dev-dep-err">❌ ' + x.failed_steps.map(esc).join('<br>❌ ') + '</div>' : '')
         + (x.skipped.length ? '<div class="dev-dep-err">' + x.skipped.map(esc).join('<br>') + '</div>' : '')
@@ -15236,6 +15243,19 @@ window.bdayGiftAdd = function (el) {
       pre.textContent = d.ok ? (d.cut ? '… (начало обрезано)\n' : '') + d.text : (d.error || 'Ошибка');
       pre.scrollTop = pre.scrollHeight;
     } catch (e) { pre.textContent = 'Не загрузилось'; }
+  };
+  // DEVHIDE v1: убрать выкатку из списка (лог удаляется); null — все завершённые
+  window.devForget = async function (name, btn) {
+    if (!confirm(name ? 'Убрать «' + name.replace(/^deploy_/, '') + '» из списка? Её лог удалится.'
+                      : 'Убрать из списка все завершённые выкатки? Их логи удалятся.')) return;
+    if (btn) btn.disabled = true;
+    try {
+      var r = await fetch('/api/dev/forget', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(name ? { name: name } : { all: true }) });
+      var d = await r.json();
+      toast(d.ok ? (name ? 'Убрано' : 'Убрано: ' + d.removed.length) : (d.error || 'Не вышло'));
+    } catch (e) { toast('Нет связи'); }
+    devLoadOps(true);
   };
   window.devTests = async function (key) {
     try {
