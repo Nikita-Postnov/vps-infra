@@ -5582,10 +5582,9 @@ async def vkapp_old_page():
 _APP_HTML_CACHE = {}
 
 
-def _app_html_response(request, path, media_type="text/html; charset=utf-8", cache="no-cache"):
+def _app_html_entry(path):
     import gzip as _gz
     import hashlib as _hl
-    from fastapi.responses import Response
     st = os.stat(path)
     key = (path, st.st_mtime_ns, st.st_size)
     ent = _APP_HTML_CACHE.get(path)
@@ -5594,6 +5593,12 @@ def _app_html_response(request, path, media_type="text/html; charset=utf-8", cac
         ent = {"key": key, "raw": raw, "gz": _gz.compress(raw, 6),
                "etag": '"' + _hl.sha1(raw).hexdigest()[:20] + '"'}
         _APP_HTML_CACHE[path] = ent
+    return ent
+
+
+def _app_html_response(request, path, media_type="text/html; charset=utf-8", cache="no-cache"):
+    from fastapi.responses import Response
+    ent = _app_html_entry(path)
     hdr = {"ETag": ent["etag"], "Cache-Control": cache, "Vary": "Accept-Encoding"}
     inm = request.headers.get("if-none-match", "") if request is not None else ""
     if ent["etag"] in [t.strip().removeprefix("W/") for t in inm.split(",")]:
@@ -5605,9 +5610,25 @@ def _app_html_response(request, path, media_type="text/html; charset=utf-8", cac
     return Response(ent["raw"], media_type=media_type, headers=hdr)
 
 
+_MINIAPP_HTML = "/root/dashboard/miniapp.html"
+
+
 @app.get("/miniapp")
 async def miniapp_page(request: Request):
-    return _app_html_response(request, "/root/dashboard/miniapp.html")
+    return _app_html_response(request, _MINIAPP_HTML)
+
+
+@app.get("/miniapp/version")
+async def miniapp_version():
+    """LIVEUPDATE v1: отпечаток текущей miniapp.html (тот же ETag, что у страницы).
+    MiniApp сверяет его раз в минуту и после деплоя обновляется сама, без перезахода.
+    Открыт без initData: кроме хэша файла ничего не отдаёт."""
+    try:
+        v = _app_html_entry(_MINIAPP_HTML)["etag"].strip('"')
+    except OSError:
+        v = ""
+    from fastapi.responses import JSONResponse
+    return JSONResponse({"v": v}, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/miniapp/jsqr.js")

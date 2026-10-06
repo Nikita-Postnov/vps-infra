@@ -772,7 +772,8 @@ body {
 .totp-who { font-size:12px; color:var(--hint); }
 .totp-more { flex:0 0 auto; background:none !important; border:none; color:var(--hint); font-size:20px; padding:4px 2px 4px 8px !important; width:auto !important; cursor:pointer; line-height:1; }
 .qr-sheet button.danger { color:#e74c3c; }
-.vf-totp-prev { font-size:12px; color:var(--hint); margin:0 2px 10px; min-height:15px; }
+.vf-totp-prev { font-size:12px; color:#e74c3c; margin:-4px 2px 10px; }
+.vf-totp-prev:empty { display:none; }
 .vf-totp-prev b { color:var(--link); font-size:15px; letter-spacing:1px; }
 .vc-row { background:var(--secondary); border-radius:10px; padding:10px 12px; margin-bottom:8px; cursor:pointer; }
 .vc-row .t { font-size:14px; font-weight:600; }
@@ -6523,7 +6524,7 @@ function vaultForm(id) {
     + '<input id="vf-totp" placeholder="Ключ 2FA (необязательно)" autocomplete="off" autocapitalize="characters" '
     + 'spellcheck="false" oninput="vfTotpPreview()" style="flex:1;box-sizing:border-box;">'
     + '<button class="icon-btn" style="flex:0 0 auto;padding:0 14px;" onclick="vfTotpQr()" title="QR-код 2FA">📷</button></div>'
-    + '<div id="vf-totp-prev" class="vf-totp-prev">QR со страницы включения 2FA или ключ вручную (буквы A–Z и цифры 2–7)</div>'
+    + '<div id="vf-totp-prev" class="vf-totp-prev"></div>'
     + '<div id="vf-extra"></div>'
     + '<button class="icon-btn" style="width:100%;padding:9px;margin-bottom:10px;'
     + 'border-radius:8px;background:var(--secondary);cursor:pointer;" '
@@ -11339,8 +11340,76 @@ async function delTodo(id) {
   loadTodos();
 }
 
+// ── LIVEUPDATE v1: новая версия MiniApp подхватывается без перезахода ──
+// Сервер отдаёт отпечаток (ETag) miniapp.html. Раз в минуту и при возврате в приложение сверяем:
+// другой — перезагружаемся на той же вкладке. Если что-то набирается или открыт сейф —
+// не трогаем, показываем плашку: нажал — обновилось.
+var _appVer = '', _appVerNew = '', _appVerTimer = null;
+async function _appVerGet() {
+  try { var r = await fetch('/miniapp/version', { cache: 'no-store' }); var d = await r.json(); return d && d.v || ''; }
+  catch (e) { return ''; }
+}
+function _appBusy() {
+  if (typeof _vaultKey !== 'undefined' && _vaultKey) return true;              // сейф разблокирован
+  var a = document.activeElement;
+  if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable)) return true;
+  var f = document.querySelectorAll('[data-typed]');               // руками начатый ввод (не подставленный кодом)
+  for (var i = 0; i < f.length; i++) {
+    if (f[i].offsetParent !== null && String(f[i].value || '').trim()) return true;
+  }
+  return !!document.getElementById('qr-sheet');
+}
+function _appReloadNow() {
+  try {
+    sessionStorage.setItem('appUpd', JSON.stringify({ to: _appVerNew, tab: typeof currentTab !== 'undefined' ? currentTab : 'today', y: window.scrollY || 0 }));
+  } catch (e) {}
+  location.reload();
+}
+window._appReloadNow = _appReloadNow;
+document.addEventListener('input', function (e) {
+  var t = e.target;
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA') && e.isTrusted) t.setAttribute('data-typed', '1');
+}, true);
+function _appUpdBar() {
+  if (document.getElementById('app-upd-bar')) return;
+  var b = document.createElement('div');
+  b.id = 'app-upd-bar';
+  b.textContent = '🔄 Обновление — нажми';
+  b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top));z-index:99997;'
+    + 'background:var(--link);color:#fff;padding:8px 16px;border-radius:18px;font-size:14px;font-weight:600;white-space:nowrap;box-shadow:0 2px 10px rgba(0,0,0,.35);cursor:pointer;';
+  b.onclick = _appReloadNow;
+  document.body.appendChild(b);
+}
+async function _appVerCheck() {
+  if (document.hidden) return;
+  var v = await _appVerGet();
+  if (!v) return;
+  if (!_appVer) { _appVer = v; return; }
+  if (v === _appVer) return;
+  _appVerNew = v;
+  var tried = null; try { tried = JSON.parse(sessionStorage.getItem('appUpdTried') || 'null'); } catch (e) {}
+  if (tried === v || _appBusy()) { _appUpdBar(); return; }   // уже пробовали — без петли перезагрузок
+  try { sessionStorage.setItem('appUpdTried', JSON.stringify(v)); } catch (e) {}
+  _appReloadNow();
+}
+window._appVerCheck = _appVerCheck;
+(function () {
+  var st = null;
+  try { st = JSON.parse(sessionStorage.getItem('appUpd') || 'null'); sessionStorage.removeItem('appUpd'); } catch (e) {}
+  window._appUpdRestore = st;
+  _appVerGet().then(function (v) {
+    _appVer = v;
+    if (st && v && st.to === v) { try { sessionStorage.removeItem('appUpdTried'); } catch (e) {} }
+  });
+  _appVerTimer = setInterval(_appVerCheck, 60000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) _appVerCheck(); });
+})();
+
 // init
-showTab('today');
+if (window._appUpdRestore && window._appUpdRestore.tab && document.getElementById(window._appUpdRestore.tab + '-list')) {
+  showTab(window._appUpdRestore.tab);
+  setTimeout(function () { try { window.scrollTo(0, window._appUpdRestore.y || 0); } catch (e) {} }, 400);
+} else showTab('today');
 if (typeof _bindSelHandlers === 'function') _bindSelHandlers();
 
     // ─── Гео-секция в edit-модалке ───
@@ -13762,14 +13831,11 @@ window._totpTick = async function () {
   if (alive) _totpTimer = setTimeout(_totpTick, 1000 - (Date.now() % 1000) + 20);
 };
 // ── форма: предпросмотр и QR ──
-window.vfTotpPreview = async function () {
+window.vfTotpPreview = function () {      // подписи нет — только ошибка, если ключ кривой
   var el = document.getElementById('vf-totp'), pv = document.getElementById('vf-totp-prev');
   if (!el || !pv) return;
   var v = el.value.trim();
-  if (!v) { pv.innerHTML = 'QR со страницы включения 2FA или ключ вручную (буквы A–Z и цифры 2–7)'; return; }
-  var p = _totp.parse(v);
-  if (!p) { pv.innerHTML = '<span style="color:#e74c3c">Не похоже на ключ 2FA</span>'; return; }
-  try { pv.innerHTML = 'Сейчас код: <b>' + _fmtCode(await _totp.code(p)) + '</b> — сверь с сайтом'; } catch (e) {}
+  pv.textContent = v && !_totp.parse(v) ? 'Не похоже на ключ 2FA' : '';
 };
 window.vfTotpQr = function () {
   qrScan(function (t) {
