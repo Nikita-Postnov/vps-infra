@@ -13812,7 +13812,6 @@ window.vaultCodes = async function () {
     h += list.map(function (x) {
       return _totpWidget(x.p, (x.it.fav ? '⭐ ' : '') + _vaultShortTitle(x.it.title) + (x.login ? ' · ' + x.login : ''));
     }).join('');
-    h += '<div class="vault-warn">Нажми на код — скопируется. Коды считаются на телефоне, ключи хранятся зашифрованными.</div>';
   }
   el.innerHTML = h;
   _totpTick();
