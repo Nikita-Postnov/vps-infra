@@ -756,6 +756,7 @@ body {
 .sp-mean-h { font-size:13px; font-weight:600; color:var(--hint); margin:12px 2px 6px; }
 .sp-mean { background:var(--bg); border:1px solid var(--border); border-radius:10px; padding:9px 11px; margin-bottom:6px; cursor:pointer; }
 .sp-mean b { font-size:16px; color:var(--link); }
+.sp-mean.gs { margin-top:14px; }
 .sp-mean .wh { font-size:13px; margin-top:3px; line-height:1.35; }
 .sp-mean .ex { font-size:13px; color:var(--hint); font-style:italic; margin-top:4px; line-height:1.35; }
 .sp-mean .ex mark { background:none; color:var(--text); font-weight:600; font-style:normal; }
@@ -13605,13 +13606,14 @@ window.wdOwnSave = async function () {
         return '<div class="sp-var" onclick="spellCopy(this)" data-w="' + esc(v.word) + '"><b>' + esc(v.word) + '</b>' +
           (v.note ? '<span>' + esc(v.note) + '</span>' : '') + '</div>';
       }).join('');
-      var means = (d.meanings || []).map(function (m) {
+      var means = (d.meanings || []).map(function (m, i, all) {
         var ex = esc(m.example || '');
         if (ex && m.word) {                       // само написание в примере — выделить
           var wq = esc(m.word).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
           ex = ex.replace(new RegExp('(' + wq + ')', 'i'), '<mark>$1</mark>');
         }
-        return '<div class="sp-mean" onclick="spellCopy(this)" data-w="' + esc(m.word) + '"><b>' + esc(m.word) + '</b>' +
+        var gs = i > 0 && m.g != null && m.g !== all[i - 1].g;   // вторая пара — с отступом
+        return '<div class="sp-mean' + (gs ? ' gs' : '') + '" onclick="spellCopy(this)" data-w="' + esc(m.word) + '"><b>' + esc(m.word) + '</b>' +
           (m.when ? '<div class="wh">' + esc(m.when) + '</div>' : '') +
           (ex ? '<div class="ex">' + ex + '</div>' : '') + '</div>';
       }).join('');
