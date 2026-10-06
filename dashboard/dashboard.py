@@ -4172,6 +4172,13 @@ def _quick_prompt(text, now):
         "- todo — дело без конкретного времени («починить кран», «разобрать почту»);\n"
         "- shop — что купить; каждый товар отдельной записью («молоко и хлеб» → две записи);\n"
         "- note — мысль, идея, факт, ссылка, всё остальное.\n"
+        "ВРЕМЯ НАПОМИНАНИЯ И ТЕКСТ: время напоминания — то, что стоит ПЕРЕД словом «напомни» или СРАЗУ после "
+        "него; всё, О ЧЁМ напомнить, — это текст, вместе со своими датами и временем. Это ОДНА запись, не две.\n"
+        "  «в субботу в 16 напомни пойти на тест в воскресенье в 9» → одно напоминание: when = суббота 16:00, "
+        "text = «Пойти на тест в воскресенье в 9».\n"
+        "  «напомни завтра в 10 что встреча перенесена на пятницу в 15» → одно: when = завтра 10:00, "
+        "text = «Встреча перенесена на пятницу в 15».\n"
+        "  «завтра в 9 позвонить маме и в 18 забрать посылку» → два напоминания (два разных дела, у каждого своё время).\n"
         "Если в тексте несколько разных вещей — несколько записей. Текст записи — коротко, по-русски, "
         "без слов «напомни», «купить», «задача», с большой буквы. Для reminder поле when — «YYYY-MM-DD HH:MM» "
         "в будущем; дата без времени → 09:00; «через 2 часа» считай от текущего времени. Для остальных when = null.\n"
@@ -4204,6 +4211,37 @@ def _quick_json(raw):
         if a >= 0 and b > a:
             return _mjson.loads(raw[a:b + 1])
         raise
+
+
+# QUICKREM v1: «в субботу в 16 напомни пойти на тест в воскресенье в 9» — ИИ делил на два напоминания
+# (суббота «Пойти тест» + воскресенье «Тест»). Если перед «напомни» стоит только время, всё после —
+# это текст одного напоминания; склеиваем, что бы ни ответил ИИ.
+import re as _re_qr
+_QR_WD = r"(?:понедельник|вторник|среду|четверг|пятницу|субботу|воскресенье)"
+_QR_MON = r"(?:января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)"
+_QR_TIME_PART = (r"(?:сегодня|завтра|послезавтра|утром|вечером|днём|днем|ночью|"
+                 r"(?:в|во)\s+" + _QR_WD + r"|в\s+\d{1,2}(?:[:.]\d{2})?(?:\s*(?:утра|вечера|дня|ночи|час(?:а|ов)?))?|"
+                 r"\d{1,2}[./-]\d{1,2}(?:[./-]\d{2,4})?|\d{1,2}\s+" + _QR_MON + r"|"
+                 r"через\s+(?:\d+\s+)?(?:минут\w*|час\w*|дн\w*|день|недел\w*))")
+_QR_HEAD = _re_qr.compile(r"^\s*((?:" + _QR_TIME_PART + r")(?:[\s,]+(?:" + _QR_TIME_PART + r"))*)[\s,]+напомни(?:те|ть)?\b[\s,]*(.+)$",
+                      _re_qr.I | _re_qr.S)
+
+
+def _quick_merge_reminder(text, items):
+    m = _QR_HEAD.match(text or "")
+    if not m or len(_re_qr.findall(r"\bнапомни", text.lower())) != 1:
+        return items
+    rems = [i for i in items if i["type"] == "reminder"]
+    if len(items) <= 1 or not rems:
+        return items
+    body = m.group(2).strip()
+    body = _re_qr.sub(r"^(?:мне|нам)\s+", "", body, flags=_re_qr.I)
+    body = _re_qr.sub(r"^(?:о\s+том,?\s+)?что\s+", "", body, flags=_re_qr.I).strip(" ,.")
+    if not body:
+        return items
+    timed = [r for r in rems if r.get("at_ts")]
+    first = min(timed, key=lambda r: r["at_ts"]) if timed else rems[0]   # время из начала фразы — самое раннее
+    return [dict(first, text=(body[:1].upper() + body[1:])[:2000])]
 
 
 def _quick_clean(data, tz, now):
@@ -4241,7 +4279,7 @@ async def api_quick_parse(body: dict, request: Request = None):
     now = datetime.now(tz)
     try:
         raw = await asyncio.to_thread(_quick_llm, _quick_prompt(text, now))
-        items = _quick_clean(_quick_json(raw), tz, now)
+        items = _quick_merge_reminder(text, _quick_clean(_quick_json(raw), tz, now))
         if items:
             return {"ok": True, "ai": True, "items": items}
     except Exception as e:
