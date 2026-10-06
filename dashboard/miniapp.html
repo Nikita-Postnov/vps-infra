@@ -751,6 +751,13 @@ body {
 .sp-var b { font-size:16px; color:var(--link); }
 .sp-var span { font-size:12px; color:var(--hint); }
 .sp-comment { font-size:13px; margin-top:10px; line-height:1.4; }
+/* SPELLMEAN v1: разные написания в разных значениях */
+.sp-mean-h { font-size:13px; font-weight:600; color:var(--hint); margin:12px 2px 6px; }
+.sp-mean { background:var(--bg); border:1px solid var(--border); border-radius:10px; padding:9px 11px; margin-bottom:6px; cursor:pointer; }
+.sp-mean b { font-size:16px; color:var(--link); }
+.sp-mean .wh { font-size:13px; margin-top:3px; line-height:1.35; }
+.sp-mean .ex { font-size:13px; color:var(--hint); font-style:italic; margin-top:4px; line-height:1.35; }
+.sp-mean .ex mark { background:none; color:var(--text); font-weight:600; font-style:normal; }
 .sp-meta { font-size:11px; color:var(--hint); margin-top:10px; }
 .sp-hist-h { display:flex; justify-content:space-between; align-items:center; font-size:13px; color:var(--hint); margin:4px 2px 6px; }
 .sp-hist-h button { background:none; border:none; color:var(--link); font-size:12px; cursor:pointer; }
@@ -13588,18 +13595,31 @@ window.wdOwnSave = async function () {
       var d = await r.json();
       if (!d || !d.ok) { res.innerHTML = '<div class="sp-card"><div class="sp-head">⚠️ ' + esc((d && (d.error || d.detail)) || 'Не получилось') + '</div></div>'; return; }
       var head = d.correct
-        ? '✅ <span class="w">«' + esc(d.text) + '»</span> — написано верно'
-        : '❌ <span class="w">«' + esc(d.text) + '»</span> — ' + (d.variants.length ? 'ошибка' : 'похоже, такого слова нет');
+        ? (d.meanings && d.meanings.length
+          ? '⚖️ <span class="w">«' + esc(d.text) + '»</span> — пишется по-разному в зависимости от значения'
+          : '✅ <span class="w">«' + esc(d.text) + '»</span> — написано верно')
+        : '❌ <span class="w">«' + esc(d.text) + '»</span> — ' + (d.variants.length || (d.meanings && d.meanings.length) ? 'ошибка' : 'похоже, такого слова нет');
       if (d.obscene) head += ' <span class="sp-badge">🔞 нецензурное</span>';
       var vars = (d.variants || []).map(function (v) {
         return '<div class="sp-var" onclick="spellCopy(this)" data-w="' + esc(v.word) + '"><b>' + esc(v.word) + '</b>' +
           (v.note ? '<span>' + esc(v.note) + '</span>' : '') + '</div>';
+      }).join('');
+      var means = (d.meanings || []).map(function (m) {
+        var ex = esc(m.example || '');
+        if (ex && m.word) {                       // само написание в примере — выделить
+          var wq = esc(m.word).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          ex = ex.replace(new RegExp('(' + wq + ')', 'i'), '<mark>$1</mark>');
+        }
+        return '<div class="sp-mean" onclick="spellCopy(this)" data-w="' + esc(m.word) + '"><b>' + esc(m.word) + '</b>' +
+          (m.when ? '<div class="wh">' + esc(m.when) + '</div>' : '') +
+          (ex ? '<div class="ex">' + ex + '</div>' : '') + '</div>';
       }).join('');
       var meta = d.source || '';
       if (d.correct && d.speller && d.speller.length && !d.partial)
         meta += ' · Спеллер не знает этого слова (предлагал: ' + esc(d.speller.slice(0, 3).join(', ')) + ') — для мата и редких слов это нормально';
       res.innerHTML = '<div class="sp-card"><div class="sp-head">' + head + '</div>' +
         (vars ? '<div class="sp-vars">' + vars + '</div>' : '') +
+        (means ? '<div class="sp-mean-h">📖 Зависит от значения</div>' + means : '') +
         (d.comment ? '<div class="sp-comment">' + esc(d.comment) + '</div>' : '') +
         '<div class="sp-meta">' + meta + '</div></div>';
       try { Telegram.WebApp.HapticFeedback.notificationOccurred(d.correct ? 'success' : 'warning'); } catch (e) {}
@@ -13628,7 +13648,7 @@ window._TAB_HELP = [
   ['watch', '👁 Слежение', 'Цена или текст страницы. Условие «ниже 5000», как часто проверять. Изменилось — пишет в бот. 🔁 — проверить сейчас. 📷 QR — ссылка с кода, камерой или из галереи. Яндекс Маркет — только цена.'],
   ['recall', '🧠 Спроси', 'Вопрос по своим записям — ответ со ссылками [1]; тап по источнику открывает запись. Ищет на сервере, Groq только формулирует. 🧹 — очистить.'],
   ['words', '📚 Словарь', '✍️ Своё — определение своими словами, можно надиктовать 🎤; ✏️ у слова — переписать. Слова с объяснением от ИИ: значение, пример, синонимы. 🎯 Проверь себя. Тот же словарь, что /word в боте.', 1],
-  ['spell', '✍️ Правописание', 'Слово или короткая фраза: верно или нет, варианты исправления с пояснениями и какое правило нарушено. Мат тоже проверяется (🔞). Тап по варианту — скопировать; «Недавние» — проверить снова.'],
+  ['spell', '✍️ Правописание', 'Слово или короткая фраза: верно или нет, варианты исправления с пояснениями и какое правило нарушено. Если написание зависит от значения («в течение дня» / «в течении реки», «также» / «так же») — 📖 каждый вариант с примером. Мат тоже проверяется (🔞). Тап по варианту — скопировать; «Недавние» — проверить снова.'],
   ['checks', '🏋️ Тренировка', 'Чек-листы подходов, отметки, сброс. Таймер отдыха (своё время), радио.'],
   ['checks2', '📋 Чек-лист', 'Обычные чек-листы с подпунктами.'],
   ['calendar', '📅 Календарь', 'Напоминания и ДР по дням месяца.'],

@@ -3446,16 +3446,28 @@ def _spell_prompt(text: str, hint) -> str:
         "не доверяй ему слепо.\n\n"
         "Правила ответа:\n"
         "1. Написано верно → correct=true, variants=[].\n"
-        "2. Есть паронимы (компания/кампания, надеть/одеть) — correct=true, в comment кратко перечисли их "
-        "с разницей в значении.\n"
+        "2. ЗАВИСИТ ОТ ЗНАЧЕНИЯ. Если слово или фраза пишется по-разному в разных значениях или есть "
+        "созвучное слово с другим значением — заполни meanings: КАЖДОЕ написание отдельно, с объяснением, "
+        "когда так пишут, и коротким живым примером-предложением. Сюда относятся: предлоги и сочетания "
+        "(в течение дня / в течении реки, вследствие дождя / в следствии по делу, ввиду опасности / "
+        "иметь в виду, насчёт встречи / на счёт в банке, в продолжение разговора / в продолжении романа), "
+        "слитно/раздельно (также/так же, тоже/то же, чтобы/что бы, зато/за то, итак/и так, оттого/от того, "
+        "причём/при чём), не/ни, -тся/-ться, паронимы (компания/кампания, надеть/одеть, представить/предоставить, "
+        "абонент/абонемент), созвучные слова (прибывать/пребывать, развевается/развивается, придел/предел, "
+        "полоскать/поласкать). Проверяемое написание при этом может быть верным "
+        "(correct=true) — meanings всё равно заполни. Если двух вариантов нет — meanings=[].\n"
         "3. Есть ошибка → correct=false; variants — правильные варианты, самый вероятный первым, у каждого "
         "короткое пояснение note (значение, если вариантов несколько). Если проверяется фраза — "
         "в variants исправленная фраза целиком.\n"
         "4. comment — одно-два предложения: какое правило нарушено (пре-/при-, -тся/-ться, ъ/ь, "
         "безударная гласная, н/нн и т.п.) или пусто.\n"
         "5. obscene=true, если слово (или его исправленный вариант) нецензурное.\n\n"
+        "Пример для «в течении»: correct=true, meanings=[{\"word\": \"в течение\", \"when\": \"предлог времени — "
+        "«на протяжении», на конце е\", \"example\": \"Отвечу в течение дня.\"}, {\"word\": \"в течении\", "
+        "\"when\": \"существительное «течение» с предлогом — о движении воды, ходе событий\", "
+        "\"example\": \"В течении реки есть пороги.\"}].\n\n"
         'Ответь СТРОГО одним JSON: {"correct": true|false, "variants": [{"word": "...", "note": "..."}], '
-        '"comment": "...", "obscene": true|false}'
+        '"meanings": [{"word": "...", "when": "...", "example": "..."}], "comment": "...", "obscene": true|false}'
     )
 
 
@@ -3470,7 +3482,7 @@ def _spell_llm(text: str, hint):
         with httpx.Client(proxy=_groq_proxy_url(), timeout=40) as c:
             r = c.post("https://api.groq.com/openai/v1/chat/completions",
                        headers={"Authorization": f"Bearer {key}"},
-                       json={"model": "openai/gpt-oss-120b", "temperature": 0.1, "max_tokens": 900,
+                       json={"model": "openai/gpt-oss-120b", "temperature": 0.1, "max_tokens": 1500,
                              "response_format": {"type": "json_object"},
                              "messages": [{"role": "user", "content": _spell_prompt(text, hint)}]})
     except Exception as e:
@@ -3498,6 +3510,22 @@ def _spell_clean_variants(raw, text):
     return out[:6]
 
 
+def _spell_clean_meanings(raw):
+    """SPELLMEAN v1: разные написания в разных значениях — [{word, when, example}], не больше 5."""
+    out, seen = [], set()
+    for m in raw or []:
+        if not isinstance(m, dict):
+            continue
+        w = " ".join(str(m.get("word") or "").split())[:80]
+        when = " ".join(str(m.get("when") or "").split())[:240]
+        ex = " ".join(str(m.get("example") or "").split())[:240]
+        if not w or w.lower() in seen or not (when or ex):
+            continue
+        seen.add(w.lower())
+        out.append({"word": w, "when": when, "example": ex})
+    return out[:5] if len(out) >= 2 else []         # одно написание — сравнивать не с чем
+
+
 def _spell_check(text: str) -> dict:
     key = text.lower()
     if key in _SPELL_CACHE:
@@ -3511,11 +3539,15 @@ def _spell_check(text: str) -> dict:
         res = {"ok": True, "text": text, "correct": j["correct"],
                "variants": [] if j["correct"] else _spell_clean_variants(j.get("variants"), text),
                "comment": " ".join(str(j.get("comment") or "").split())[:400],
+               "meanings": _spell_clean_meanings(j.get("meanings")),
                "obscene": bool(j.get("obscene")),
                "speller": ya_sugg[:5] if ya else [],
                "source": "ИИ + Яндекс.Спеллер" if ya is not None else "ИИ"}
         if not res["correct"] and not res["variants"] and ya_sugg:
             res["variants"] = [{"word": w, "note": ""} for w in ya_sugg[:5]]
+        if res["meanings"]:             # вариант уже есть карточкой с примером — не повторяем
+            mw = {m["word"].lower() for m in res["meanings"]}
+            res["variants"] = [v for v in res["variants"] if v["word"].lower() not in mw]
     except ValueError as e:
         if ya is None:
             return {"ok": False, "error": f"Проверка сейчас недоступна ({e})"}
@@ -3524,7 +3556,7 @@ def _spell_check(text: str) -> dict:
                "variants": [{"word": w, "note": ""} for w in ya_sugg[:5]],
                "comment": "ИИ сейчас недоступен — проверил только Яндекс.Спеллер. Он не знает многих "
                           "нецензурных и редких слов, такие он может считать ошибкой.",
-               "obscene": False, "speller": ya_sugg[:5], "source": "Яндекс.Спеллер", "partial": True}
+               "meanings": [], "obscene": False, "speller": ya_sugg[:5], "source": "Яндекс.Спеллер", "partial": True}
         return res                      # неполный ответ не кэшируем
     if len(_SPELL_CACHE) >= _SPELL_CACHE_MAX:
         _SPELL_CACHE.pop(next(iter(_SPELL_CACHE)))
