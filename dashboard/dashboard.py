@@ -1444,6 +1444,133 @@ def _gpt_chat_openrouter(messages: list) -> str:
         return f"\u041e\u0448\u0438\u0431\u043a\u0430: {e}"
 
 
+# ── GROQFALLBACK v1: Groq не ответил (403 — Groq не пускает IP VPN, 429, 5xx, обрыв) → тот же запрос в OpenRouter ──
+# Одним местом для всех текстовых запросов к Groq (их ~10: конспекты, правописание, ✨, подарки, слова, GPT-чат…):
+# перехватываем httpx на отправке. Ответ OpenRouter в том же формате OpenAI, вызывающий код ничего не замечает.
+# Распознавание речи (audio/transcriptions) так не спасти — у OpenRouter его нет.
+_OR_URL = "https://openrouter.ai/api/v1/chat/completions"
+_OR_MODEL = "nvidia/nemotron-3-super-120b-a12b:free"
+_OR_KEY_PATH = "/root/telegram_bot/Data/openrouter_key.txt"
+_GROQ_FALLBACK_CODES = {403, 429, 500, 502, 503, 504}
+_GROQ_FB_STATS = {"used": 0, "ok": 0, "last": ""}
+
+
+def _groq_fb_body(request):
+    """Тело для OpenRouter или None (запрос не к чату Groq)."""
+    try:
+        if request.url.host != "api.groq.com" or not request.url.path.endswith("/chat/completions"):
+            return None
+        body = _mjson.loads(request.content or b"{}")
+    except Exception:
+        return None
+    for k in ("reasoning_effort", "reasoning_format", "service_tier", "include_reasoning"):
+        body.pop(k, None)
+    body["model"] = _OR_MODEL
+    return body
+
+
+def _groq_fb_requests(body):
+    key = open(_OR_KEY_PATH, encoding="utf-8").read().strip()
+    h = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+    yield _mjson.dumps(body).encode(), h
+    if "response_format" in body:                   # не всякая бесплатная модель умеет json_object
+        b2 = dict(body)
+        b2.pop("response_format")
+        yield _mjson.dumps(b2).encode(), h
+
+
+def _groq_fb_note(why, ok):
+    _GROQ_FB_STATS["used"] += 1
+    _GROQ_FB_STATS["ok"] += 1 if ok else 0
+    _GROQ_FB_STATS["last"] = f"{datetime.now(MSK).strftime('%d.%m %H:%M')} {why} → OpenRouter {'ok' if ok else 'тоже не ответил'}"
+    log.warning("groq %s → openrouter %s", why, "ok" if ok else "failed")
+
+
+def _groq_fb_sync(body, why):
+    import httpx
+    for content, h in _groq_fb_requests(body):
+        for proxy in (_groq_proxy_url(), None):
+            try:
+                with httpx.Client(proxy=proxy, timeout=90) as c:
+                    r = c.post(_OR_URL, content=content, headers=h)
+                    r.read()
+                if r.status_code == 200:
+                    _groq_fb_note(why, True)
+                    return r
+                break                               # ответил, но не 200 — прокси тут ни при чём
+            except Exception:
+                continue
+    _groq_fb_note(why, False)
+    return None
+
+
+async def _groq_fb_async(body, why):
+    import httpx
+    for content, h in _groq_fb_requests(body):
+        for proxy in (_groq_proxy_url(), None):
+            try:
+                async with httpx.AsyncClient(proxy=proxy, timeout=90) as c:
+                    r = await c.post(_OR_URL, content=content, headers=h)
+                    await r.aread()
+                if r.status_code == 200:
+                    _groq_fb_note(why, True)
+                    return r
+                break
+            except Exception:
+                continue
+    _groq_fb_note(why, False)
+    return None
+
+
+def _groq_fb_install():
+    import httpx
+    if getattr(httpx.Client.send, "_groq_fb", False):
+        return
+    orig, aorig = httpx.Client.send, httpx.AsyncClient.send
+
+    def send(self, request, *a, **kw):
+        body = _groq_fb_body(request)
+        if body is None:
+            return orig(self, request, *a, **kw)
+        try:
+            resp = orig(self, request, *a, **kw)
+        except httpx.TransportError as e:
+            alt = _groq_fb_sync(body, type(e).__name__)
+            if alt is None:
+                raise
+            return alt
+        if resp.status_code in _GROQ_FALLBACK_CODES:
+            alt = _groq_fb_sync(body, f"HTTP {resp.status_code}")
+            if alt is not None:
+                resp.close()
+                return alt
+        return resp
+
+    async def asend(self, request, *a, **kw):
+        body = _groq_fb_body(request)
+        if body is None:
+            return await aorig(self, request, *a, **kw)
+        try:
+            resp = await aorig(self, request, *a, **kw)
+        except httpx.TransportError as e:
+            alt = await _groq_fb_async(body, type(e).__name__)
+            if alt is None:
+                raise
+            return alt
+        if resp.status_code in _GROQ_FALLBACK_CODES:
+            alt = await _groq_fb_async(body, f"HTTP {resp.status_code}")
+            if alt is not None:
+                await resp.aclose()
+                return alt
+        return resp
+
+    send._groq_fb = asend._groq_fb = True
+    httpx.Client.send, httpx.AsyncClient.send = send, asend
+
+
+_groq_fb_install()
+
+
 @app.post("/api/qa_learn")
 async def api_qa_learn(body: dict):
     topic = (body.get("topic") or "").strip()
@@ -1673,7 +1800,8 @@ async def api_dev_status():
     repos = await asyncio.gather(*[asyncio.to_thread(_dev_repo, n, p) for n, p in _DEV_REPOS])
     deploys = await asyncio.to_thread(_dev_deploys)
     tests = [await asyncio.to_thread(_dev_tests_state, k) for k in _DEV_TESTS]
-    return {"ok": True, "repos": list(repos), "deploys": deploys, "tests": tests, "now": int(time.time())}
+    return {"ok": True, "repos": list(repos), "deploys": deploys, "tests": tests, "now": int(time.time()),
+            "ai_fallback": dict(globals().get("_GROQ_FB_STATS") or {})}
 
 
 @app.get("/api/dev/log")
