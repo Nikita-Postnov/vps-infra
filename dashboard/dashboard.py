@@ -3842,9 +3842,18 @@ def _spell_post(res: dict, text: str, ya=None) -> dict:
             rule = "«Во время» в конце фразы без продолжения («во время чего?») — здесь нужно наречие «вовремя»."
             res["comment"] = (res.get("comment") + " " + rule).strip() if res.get("comment") else rule
     _fx = [v["word"] for v in res["variants"]] if not res.get("correct") else []
-    pairs = _spell_pairs_for(text, _fx, switched_only=bool(_fx) and len(text.split()) >= 3)
+    _strict = bool(_fx) and len(text.split()) >= 3
+    pairs = _spell_pairs_for(text, _fx, switched_only=_strict)
     if pairs:
         res["meanings"] = pairs
+    elif _strict and res.get("meanings"):
+        # карточки от ИИ — по тому же правилу: только если исправление сменило написание
+        # (одно из написаний есть в исправлении и нет в исходной фразе)
+        n = lambda x: " " + " ".join(_re_spell.sub(r"[^\w\s-]", " ", x.lower().replace("ё", "е")).split()) + " "
+        src, fx = n(text), [n(f) for f in _fx]
+        if not any((" " + n(m["word"]).strip() + " ") not in src and any((" " + n(m["word"]).strip() + " ") in f for f in fx)
+                   for m in res["meanings"]):
+            res["meanings"] = []
     # SPELLCTX v1: верная фраза (3+ слова) — смысл ясен из контекста («он пришёл во время грозы»),
     # карточки «зависит от значения» там лишние. Нужны при ошибке или когда проверяют само слово.
     if res.get("correct") and len(text.split()) >= 3:
