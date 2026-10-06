@@ -3832,6 +3832,10 @@ def _spell_post(res: dict, text: str, ya=None) -> dict:
     pairs = _spell_pairs_for(text, [v["word"] for v in res["variants"]] if not res.get("correct") else ())
     if pairs:
         res["meanings"] = pairs
+    # SPELLCTX v1: верная фраза (3+ слова) — смысл ясен из контекста («он пришёл во время грозы»),
+    # карточки «зависит от значения» там лишние. Нужны при ошибке или когда проверяют само слово.
+    if res.get("correct") and len(text.split()) >= 3:
+        res["meanings"] = []
     if res.get("meanings"):             # вариант уже есть карточкой с примером — не повторяем
         mw = {m["word"].lower() for m in res["meanings"]}
         res["variants"] = [v for v in res["variants"] if v["word"].lower() not in mw]
