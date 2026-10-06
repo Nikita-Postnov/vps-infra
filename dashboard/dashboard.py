@@ -3794,7 +3794,7 @@ def _spell_fit_phrase(text: str, word: str):
     return " ".join(tw[:i] + [rep_w] + tw[i + L:])
 
 
-def _spell_post(res: dict, text: str) -> dict:
+def _spell_post(res: dict, text: str, ya=None) -> dict:
     """SPELLMEAN v3: фраза целиком в вариантах + выверенные карточки для частых пар.
     SPELLYO v1: отличие только «е ↔ ё» — не ошибка (буква «ё» необязательна)."""
     yo = lambda x: " ".join(x.lower().replace("ё", "е").split())
@@ -3812,6 +3812,23 @@ def _spell_post(res: dict, text: str) -> dict:
     if nw >= 3:                         # фраза: один вариант — исправленная фраза целиком
         whole = [v for v in res["variants"] if len(v["word"].split()) >= nw - 1]
         res["variants"] = whole[:1]
+    # SPELLRULE v1: «во время» в конце фразы без продолжения («во время чего?») — всегда «вовремя».
+    # ИИ это пропускает даже с подсказкой («он пришол во время» → «он пришел во время»).
+    if len(text.split()) >= 3:
+        m = _re_spell.search(r"\b([Вв])о\s+время(\s*[.!?…]*)$", text)
+        if m:
+            base = (res["variants"][0]["word"] if not res.get("correct") and res.get("variants") else text)
+            if base == text:                # ИИ ничего не исправил — опечатки по Яндекс.Спеллеру
+                for e in ya or []:
+                    if e.get("s") and e.get("word"):
+                        base = _re_spell.sub(r"(?<!\w)" + _re_spell.escape(e["word"]) + r"(?!\w)", e["s"][0], base)
+            mb = _re_spell.search(r"\b([Вв])о\s+время(\s*[.!?…]*)$", base)
+            if mb:
+                base = base[:mb.start()] + mb.group(1) + "овремя" + mb.group(2)
+            res["correct"] = False
+            res["variants"] = [{"word": base, "note": "«вовремя» — наречие «в срок»"}]
+            rule = "«Во время» в конце фразы без продолжения («во время чего?») — здесь нужно наречие «вовремя»."
+            res["comment"] = (res.get("comment") + " " + rule).strip() if res.get("comment") else rule
     pairs = _spell_pairs_for(text, [v["word"] for v in res["variants"]] if not res.get("correct") else ())
     if pairs:
         res["meanings"] = pairs
@@ -3840,7 +3857,7 @@ def _spell_check(text: str) -> dict:
                "source": "ИИ + Яндекс.Спеллер" if ya is not None else "ИИ"}
         if not res["correct"] and not res["variants"] and ya_sugg:
             res["variants"] = [{"word": w, "note": ""} for w in ya_sugg[:5]]
-        res = _spell_post(res, text)
+        res = _spell_post(res, text, ya)
     except ValueError as e:
         if ya is None:
             return {"ok": False, "error": f"Проверка сейчас недоступна ({e})"}
@@ -3850,7 +3867,7 @@ def _spell_check(text: str) -> dict:
                "comment": "ИИ сейчас недоступен — проверил только Яндекс.Спеллер. Он не знает многих "
                           "нецензурных и редких слов, такие он может считать ошибкой.",
                "meanings": [], "obscene": False, "speller": ya_sugg[:5], "source": "Яндекс.Спеллер", "partial": True}
-        return _spell_post(res, text)   # неполный ответ не кэшируем
+        return _spell_post(res, text, ya)   # неполный ответ не кэшируем
     if len(_SPELL_CACHE) >= _SPELL_CACHE_MAX:
         _SPELL_CACHE.pop(next(iter(_SPELL_CACHE)))
     _SPELL_CACHE[key] = res
