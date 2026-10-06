@@ -1570,6 +1570,8 @@ def _dev_parse_log(text):
     else:
         st = "unknown"
     skipped = [x.strip() for x in lines if "ПРОПУЩЕН" in x or "пропущен из-за" in x]
+    if st == "ok" and skipped:              # старый шаблон писал «запушено», даже когда gitpush пропустил репо
+        st = "warn"
     return {"status": st, "ok_steps": ok, "failed_steps": bad[:10],
             "total": f"{m.group(1)}/{m.group(2)}" if m else "", "skipped": list(dict.fromkeys(skipped))[:5]}
 
@@ -1688,6 +1690,33 @@ async def api_dev_log(name: str = ""):
     except FileNotFoundError:
         return {"ok": False, "error": "лога нет"}
     return {"ok": True, "name": name, "text": text, "cut": size > 120_000}
+
+
+@app.post("/api/dev/forget")
+async def api_dev_forget(body: dict):
+    """DEVHIDE v1: убрать выкатку из списка (удаляется её лог в /tmp). {name} — одну, {all: true} — все завершённые.
+    Идущую или ждущую не трогаем."""
+    procs = await asyncio.to_thread(_dev_procs)
+    if body.get("all"):
+        names = [f[:-4] for f in os.listdir(_DEV_LOG_DIR) if f.endswith(".log") and _DEV_NAME_RX.fullmatch(f[:-4])]
+    else:
+        n = str(body.get("name") or "")
+        if not _DEV_NAME_RX.fullmatch(n):
+            return {"ok": False, "error": "bad name"}
+        names = [n]
+    removed, busy = [], []
+    for n in names:
+        if _dev_deploy_state(n, procs):
+            busy.append(n)
+            continue
+        try:
+            os.remove(os.path.join(_DEV_LOG_DIR, n + ".log"))
+            removed.append(n)
+        except FileNotFoundError:
+            pass
+    if not body.get("all") and busy:
+        return {"ok": False, "error": "Выкатка ещё идёт — убрать можно после окончания", "busy": busy}
+    return {"ok": True, "removed": removed, "busy": busy}
 
 
 @app.post("/api/dev/fetch")
