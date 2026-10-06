@@ -770,6 +770,8 @@ body {
   font-size:11px; font-weight:600; color:var(--text); }
 .totp-ring.low { color:#e74c3c; }
 .totp-who { font-size:12px; color:var(--hint); }
+.totp-more { flex:0 0 auto; background:none !important; border:none; color:var(--hint); font-size:20px; padding:4px 2px 4px 8px !important; width:auto !important; cursor:pointer; line-height:1; }
+.qr-sheet button.danger { color:#e74c3c; }
 .vf-totp-prev { font-size:12px; color:var(--hint); margin:0 2px 10px; min-height:15px; }
 .vf-totp-prev b { color:var(--link); font-size:15px; letter-spacing:1px; }
 .vc-row { background:var(--secondary); border-radius:10px; padding:10px 12px; margin-bottom:8px; cursor:pointer; }
@@ -13566,7 +13568,7 @@ window._TAB_HELP = [
   ['help', '📖 Команды', 'Все команды бота по разделам, поиск, тап — скопировать. Сверху — эта справка.'],
   ['qa', '🧪 Тестирование', 'Конспекты QA от ИИ (📖 подробнее, 💼 вопросы с собесов). Инструменты: Pairwise, BVA, классы эквивалентности, злые значения, таблица решений.'],
   ['system', '🖥️ Система', 'Сервисы, ресурсы, метрики за 24 ч. AI-Ops: автопочинка, аудит, последняя проверка, журнал (🧹 очистить). Пользователи, кэш, эта справка.', 1],
-  ['vault', '🔐 Пароли', 'Сейф. Мастер-пароль не уходит с устройства. На телефоне — вход по отпечатку/лицу: включить внутри, под кнопками. 🔢 — коды 2FA: ключ в записи ✏️ → «Ключ 2FA» (📷 QR или вручную), 👁 показывает живой код; из Google Authenticator: 🔢 → «⤓ Из Google Authenticator» → QR экспорта из галереи (можно несколько) — ключи сами допишутся в подходящие записи.', 1],
+  ['vault', '🔐 Пароли', 'Сейф. Мастер-пароль не уходит с устройства. На телефоне — вход по отпечатку/лицу: включить внутри, под кнопками. 🔢 — коды 2FA: ключ в записи ✏️ → «Ключ 2FA» (📷 QR или вручную), 👁 показывает живой код; из Google Authenticator: 🔢 → «⤓ Из Google Authenticator» → QR экспорта из галереи (можно несколько) — ключи сами допишутся в подходящие записи; ⋯ у кода — открыть запись или убрать 2FA.', 1],
   ['gpt', '💬 GPT', 'Чат с ИИ, история сохраняется.'],
   ['storage', '📁 Хранилище', 'Файлы на сервере: папки, загрузка, превью; картинки приближаются.', 1],
   ['game', '🎮 Игра', 'NP Runner.']
@@ -13724,12 +13726,14 @@ window._tabHelpHtml = function () {
 
 // ── живые коды: один таймер на все видимые ──
 var _totpLive = {}, _totpSeq = 0, _totpTimer = null;
-function _totpWidget(p, who) {
+function _totpWidget(p, who, itemId) {
   var id = 'tl' + (++_totpSeq);
   _totpLive[id] = { p: p, ctr: -1 };
   return '<div class="totp-live" id="' + id + '" onclick="_totpCopy(this.id)" title="Нажми — скопировать">'
     + '<div style="flex:1;min-width:0;">' + (who ? '<div class="totp-who">' + escHtml(who) + '</div>' : '')
-    + '<div class="totp-code">······</div></div><div class="totp-ring"></div></div>';
+    + '<div class="totp-code">······</div></div><div class="totp-ring"></div>'
+    + (itemId != null ? '<button class="totp-more" data-id="' + itemId + '" onclick="event.stopPropagation();_totpMenu(' + (+itemId) + ')" title="Управление">⋯</button>' : '')
+    + '</div>';
 }
 window._totpCopy = function (id) {
   var el = document.getElementById(id); if (!el) return;
@@ -13810,12 +13814,61 @@ window.vaultCodes = async function () {
       + 'Перенос из Google Authenticator — кнопка выше: коды сами допишутся в подходящие записи.</div>';
   } else {
     h += list.map(function (x) {
-      return _totpWidget(x.p, (x.it.fav ? '⭐ ' : '') + _vaultShortTitle(x.it.title) + (x.login ? ' · ' + x.login : ''));
+      return _totpWidget(x.p, (x.it.fav ? '⭐ ' : '') + _vaultShortTitle(x.it.title) + (x.login ? ' · ' + x.login : ''), x.it.id);
     }).join('');
   }
   el.innerHTML = h;
   _totpTick();
 };
+// ── TOTPMANAGE v1: ⋯ у кода — открыть запись / убрать 2FA ──
+window._totpMenu = function (id) {
+  var it = _vaultItems.find(function (x) { return x.id === id; });
+  if (!it) return;
+  var old = document.getElementById('qr-sheet'); if (old) old.remove();
+  var ov = document.createElement('div');
+  ov.id = 'qr-sheet'; ov.className = 'qr-sheet-ov';
+  ov.innerHTML = '<div class="qr-sheet"><div class="t">' + escHtml(_vaultShortTitle(it.title)) + '</div>'
+    + '<button data-a="open">✏️ Открыть запись</button>'
+    + '<button class="danger" data-a="rm">🗑 Убрать 2FA</button>'
+    + '<button class="cancel" data-a="x">Отмена</button></div>';
+  ov.addEventListener('click', function (e) {
+    var a = e.target && e.target.getAttribute && e.target.getAttribute('data-a');
+    if (e.target !== ov && !a) return;
+    ov.remove();
+    if (a === 'open') vaultForm(id);
+    if (a === 'rm') _totpRemove(id);
+  });
+  document.body.appendChild(ov);
+};
+async function _totpRemove(id) {
+  var it = _vaultItems.find(function (x) { return x.id === id; });
+  if (!it) return;
+  var name = _vaultShortTitle(it.title), parts;
+  try {
+    parts = String(await _vaultDecrypt(_vaultKey, _b64ToBytes(it.nonce), _b64ToBytes(it.blob))).split('|').map(function (x) { return x.trim(); });
+  } catch (e) { toast('Не удалось расшифровать'); return; }
+  while (parts.length < 2) parts.push('');
+  var rest = parts.filter(function (x, i) { return i < 2 || _vfSplit(x).k !== '2FA'; });
+  try {
+    if (!rest[1] && rest.length <= 2) {
+      // кроме ключа в записи ничего нет (так бывает после переноса из GA) — пустую запись не оставляем
+      if (!confirm('В записи «' + name + '» нет ничего, кроме 2FA. Удалить запись целиком?')) return;
+      var r = await fetch('/api/vault/item/' + id, { method: 'DELETE' });
+      var d = await r.json();
+      toast(d.ok ? 'Запись удалена' : 'Не найдено');
+    } else {
+      if (!confirm('Убрать 2FA из «' + name + '»? Пароль и остальные поля останутся.')) return;
+      var enc = await _vaultEncrypt(_vaultKey, rest.join(' | '));
+      var r2 = await fetch('/api/vault/item/' + id, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: it.title, nonce: enc.nonce, blob: enc.blob }) });
+      var d2 = await r2.json();
+      toast(d2.ok ? '2FA убран' : 'Ошибка сохранения');
+    }
+  } catch (e) { toast('Ошибка'); return; }
+  _vaultDropSearchCache();
+  await vaultReload();
+  vaultCodes();
+}
 // ── TOTPSYNC v1: из Google Authenticator — ключи дописываются в подходящие записи ──
 var _ga = null;          // { acc: {secret: acc}, batches: {id: {size, seen:{}}}, bad: 0 }
 var _TR = {а:'a',б:'b',в:'v',г:'g',д:'d',е:'e',ё:'e',ж:'zh',з:'z',и:'i',й:'y',к:'k',л:'l',м:'m',н:'n',о:'o',п:'p',р:'r',с:'s',т:'t',у:'u',ф:'f',х:'h',ц:'c',ч:'ch',ш:'sh',щ:'sh',ъ:'',ы:'y',ь:'',э:'e',ю:'yu',я:'ya'};
