@@ -3460,7 +3460,7 @@ def _spell_prompt(text: str, hint) -> str:
         "(correct=true) — meanings всё равно заполни. Если двух вариантов нет — meanings=[].\n"
         "3. Есть ошибка → correct=false; variants — правильные варианты, самый вероятный первым, у каждого "
         "короткое пояснение note (значение, если вариантов несколько). Если проверяется фраза — "
-        "в variants исправленная фраза целиком.\n"
+        "в variants РОВНО ОДИН вариант: исправленная фраза целиком (не отдельные слова, не другие формы).\n"
         "4. comment — одно-два предложения: какое правило нарушено (пре-/при-, -тся/-ться, ъ/ь, "
         "безударная гласная, н/нн и т.п.) или пусто.\n"
         "5. obscene=true, если слово (или его исправленный вариант) нецензурное.\n"
@@ -3781,6 +3781,10 @@ def _spell_post(res: dict, text: str) -> dict:
         full = _spell_fit_phrase(text, v["word"])
         fixed.append(dict(v, word=full) if full else v)
     res["variants"] = _spell_clean_variants(fixed, text)
+    nw = len(text.split())
+    if nw >= 3:                         # фраза: один вариант — исправленная фраза целиком
+        whole = [v for v in res["variants"] if len(v["word"].split()) >= nw - 1]
+        res["variants"] = whole[:1]
     pairs = _spell_pairs_for(text, [v["word"] for v in res["variants"]] if not res.get("correct") else ())
     if pairs:
         res["meanings"] = pairs
