@@ -884,6 +884,9 @@ body {
 .dev-log { width:100%; max-height:88vh; display:flex; flex-direction:column; background:var(--bg); border-radius:14px 14px 0 0;
   padding:10px 12px calc(10px + env(safe-area-inset-bottom)); box-sizing:border-box; }
 .dev-log-hd { display:flex; align-items:center; gap:8px; margin-bottom:8px; }
+.dev-live { font-size:12px; color:var(--hint); white-space:nowrap; }
+.dev-live.on { color:#4ccf70; animation:devlive 1.2s ease-in-out infinite; }
+@keyframes devlive { 50% { opacity:.35; } }
 .dev-log-hd b { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .dev-log-hd button { background:var(--secondary); border:none; color:var(--text); border-radius:8px; padding:6px 11px; font-size:15px; cursor:pointer; }
 .dev-log pre { flex:1; overflow:auto; margin:0; font-size:11px; line-height:1.45; white-space:pre-wrap; word-break:break-word;
@@ -15178,9 +15181,9 @@ window.bdayGiftAdd = function (el) {
       var nm = function (x) { return '«' + esc(x.name.replace(/^deploy_/, '')) + '»'; };
       var run = act.filter(function (x) { return x.status === 'running'; }), wait = act.filter(function (x) { return x.status === 'waiting'; });
       h += '<div class="dev-banner">'
-        + (run.length ? '⏳ ' + (run.length > 1 ? 'Идут выкатки ' : 'Идёт выкатка ') + run.map(nm).join(', ') + '.' : '')
-        + (wait.length ? (run.length ? ' ' : '') + '🕓 ' + (wait.length > 1 ? 'Ждут очереди ' : 'Ждёт очереди ') + wait.map(nm).join(', ') + '.' : '')
-        + '<br>Бот и MiniApp могут ненадолго перезапуститься. Пока не закончится, не меняй файлы на сервере вручную.</div>';
+        + (run.length ? '⏳ ' + (run.length > 1 ? 'Идут выкатки ' : 'Идёт выкатка ') + run.map(nm).join(', ') : '')
+        + (wait.length ? (run.length ? ', 🕓 в очереди ' : '🕓 В очереди ') + wait.map(nm).join(', ') : '')
+        + ' — бот и MiniApp могут перезапуститься, файлы на сервере пока не трогаю.</div>';
     }
     // выкатки
     var done = d.deploys.filter(function (x) { return x.status !== 'running' && x.status !== 'waiting'; }).length;
@@ -15243,19 +15246,35 @@ window.bdayGiftAdd = function (el) {
     h += '<div class="dev-row-btns" style="margin:4px 0 14px;"><button class="sys-btn" onclick="devLoadOps()">↻ Обновить</button></div>';
     return h;
   }
-  window.devLog = async function (name) {
+  // DEVLIVE v1: лог дописывается вживую, пока выкатка/тесты идут; к концу прокручивает, только если ты внизу
+  window.devLog = function (name) {
     var ov = document.createElement('div');
     ov.className = 'dev-log-ov';
-    ov.innerHTML = '<div class="dev-log"><div class="dev-log-hd"><b>' + esc(name) + '</b><button onclick="_devCopy(this.parentNode.nextSibling)">⎘</button>'
+    ov.innerHTML = '<div class="dev-log"><div class="dev-log-hd"><b>' + esc(name) + '</b><span class="dev-live"></span>'
+      + '<button onclick="_devCopy(this.parentNode.parentNode.querySelector(\'pre\'))">⎘</button>'
       + '<button onclick="this.closest(\'.dev-log-ov\').remove()">✕</button></div><pre>Загрузка…</pre></div>';
     ov.addEventListener('click', function (e) { if (e.target === ov) ov.remove(); });
     document.body.appendChild(ov);
-    var pre = ov.querySelector('pre');
-    try {
-      var r = await fetch('/api/dev/log?name=' + encodeURIComponent(name)); var d = await r.json();
-      pre.textContent = d.ok ? (d.cut ? '… (начало обрезано)\n' : '') + d.text : (d.error || 'Ошибка');
-      pre.scrollTop = pre.scrollHeight;
-    } catch (e) { pre.textContent = 'Не загрузилось'; }
+    var pre = ov.querySelector('pre'), live = ov.querySelector('.dev-live'), size = -1, first = true, wasLive = false;
+    async function tick() {
+      if (!document.body.contains(ov)) return;                       // окно закрыли — больше не спрашиваем
+      var atEnd = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 40;
+      try {
+        var r = await fetch('/api/dev/log?name=' + encodeURIComponent(name) + '&after=' + size); var d = await r.json();
+        if (!d.ok) { if (first) pre.textContent = d.error || 'Ошибка'; return; }
+        if (d.reset) pre.textContent = (d.cut ? '… (начало обрезано)\n' : '') + d.text;
+        else if (d.text) pre.textContent += d.text;
+        size = d.size;
+        if ((first || atEnd) && (d.reset || d.text)) pre.scrollTop = pre.scrollHeight;
+        first = false;
+        if (d.running) { wasLive = true; live.textContent = '● идёт'; live.className = 'dev-live on'; setTimeout(tick, 1500); }
+        else { live.textContent = wasLive ? '✓ закончилась' : ''; live.className = 'dev-live'; if (wasLive) devLoadOps(true); }
+      } catch (e) {
+        if (first) pre.textContent = 'Не загрузилось';
+        setTimeout(tick, 4000);                                       // связь мигнула (рестарт MiniApp) — пробуем ещё
+      }
+    }
+    tick();
   };
   // DEVHIDE v1: убрать выкатку из списка (лог удаляется); null — все завершённые
   window.devForget = async function (name, btn) {
