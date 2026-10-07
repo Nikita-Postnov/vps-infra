@@ -15183,7 +15183,7 @@ window.bdayGiftAdd = function (el) {
       h += '<div class="dev-banner">'
         + (run.length ? '⏳ ' + (run.length > 1 ? 'Идут выкатки ' : 'Идёт выкатка ') + run.map(nm).join(', ') : '')
         + (wait.length ? (run.length ? ', 🕓 в очереди ' : '🕓 В очереди ') + wait.map(nm).join(', ') : '')
-        + ' — бот и MiniApp могут перезапуститься, файлы на сервере пока не трогаю.</div>';
+        + '</div>';      // DEVBANNER v3: только что идёт — без указаний
     }
     // выкатки
     var done = d.deploys.filter(function (x) { return x.status !== 'running' && x.status !== 'waiting'; }).length;
