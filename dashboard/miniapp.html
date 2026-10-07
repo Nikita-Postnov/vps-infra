@@ -899,6 +899,10 @@ body {
 .dev-tool[open] summary { border-bottom:1px solid var(--border); }
 .dev-tool-body { padding:10px 12px 12px; }
 .dev-tool-body .dev-ta, .dev-tool-body > .dev-in { margin-bottom:2px; }
+.dev-about { font-size:13px; line-height:1.45; color:var(--hint); margin-bottom:8px; }
+.dev-about b { color:var(--text); font-weight:600; }
+.dev-about code { background:var(--overlay); padding:0 4px; border-radius:4px; font-size:12px; color:var(--text); }
+.dev-ex { background:none; border:1px dashed var(--btn); color:var(--btn); border-radius:8px; padding:5px 10px; font-size:13px; cursor:pointer; margin-bottom:10px; }
 .dev-chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:7px; }
 .dev-chips button { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12px; padding:5px 9px; border-radius:12px;
   border:1px solid var(--border); background:transparent; color:var(--text); cursor:pointer; }
@@ -1276,7 +1280,7 @@ html.fb-fake b, html.fb-fake strong { -webkit-text-stroke: .04em currentColor; p
   <button class="tab" data-tab="shop" onclick="showTab('shop')">🛒 Купить<span class="counter" id="shop-count"></span></button>
   <button class="tab" data-tab="subs" onclick="showTab('subs')">💳 Подписки<span class="counter" id="subs-count"></span></button>
   <button class="tab" data-tab="expenses" onclick="showTab('expenses')">💸 Расходы</button>
-  <button class="tab" data-tab="meters" onclick="showTab('meters')">🔢 Счётчики</button>
+  <button class="tab" data-tab="meters" onclick="showTab('meters')">🧮 Счётчики</button>
   <button class="tab" data-tab="shared" onclick="showTab('shared')">👥 Общие<span class="counter" id="shared-count"></span></button>
   <button class="tab" data-tab="watch" onclick="showTab('watch')">👁 Слежение<span class="counter" id="watch-count"></span></button>
   <button class="tab" data-tab="recall" onclick="showTab('recall')">🧠 Спроси</button>
@@ -3614,9 +3618,9 @@ function _qaRenderAnswer(topic, mode, detail, content, noScroll, cached) {
       '<span style="flex:1;min-width:0;">\ud83e\udd16 \u041e\u0442\u0432\u0435\u0442 \u2014 ' + t + '</span>' +
       '<button title="Закрыть" onclick="qaClearAnswer()" style="background:none;border:none;color:var(--hint);font-size:16px;cursor:pointer;padding:0 4px;flex-shrink:0;">\u2715</button>' +
     '</div>';
-  if (cached) {
+  {      // DEVPOLISH v1: «↻ обновить» всегда — и у свежего ответа (перегенерировать)
     html += '<div style="font-size:11px;color:var(--hint);margin:-4px 0 6px;">' +
-      '\u2601\ufe0f из кэша \u00b7 ' +
+      (cached ? '\u2601\ufe0f из кэша \u00b7 ' : '🆕 только что \u00b7 ') +
       '<span style="color:var(--link);cursor:pointer;" data-t="' + t +
       '" data-m="' + escHtml(String(mode)) + '" data-d="' + (detail ? '1' : '') +
       '" onclick="qaAsk(this.dataset.t, !!this.dataset.d, this.dataset.m, true)">' +
@@ -14048,11 +14052,11 @@ window._TAB_HELP = [
   ['calendar', '📅 Календарь', 'Напоминания и ДР по дням месяца.'],
   ['birthdays', '🎂 Дни рождения', 'Список, возраст, поздравление от ИИ, напоминания. 🎁 Идеи подарков — в карточке человека, каждая с новой строки; «✨ Подсказать идеи» — варианты от ИИ. Бот присылает идеи вместе с напоминанием о ДР и за неделю до него.'],
   ['expenses', '💸 Расходы', 'Траты по месяцам: сверху — сколько ушло и сравнение с прошлым месяцем к тому же числу, ниже — по категориям (тап — показать только их). Строка понимает «такси 450», «вчера кофе 220», «такси 450, кофе 200». Трату можно записать и через ✨. Тап по трате — изменить или удалить.'],
-  ['meters', '🔢 Счётчики', 'Вода, свет, газ: «📝 Внести показания» — все счётчики разом; расход за период, сколько это по тарифу и ↑↓ к прошлому разу. Повтор в тот же день заменяет показание. «📋 Для УК» — последние показания текстом, чтобы отправить. Бот напоминает каждый месяц в выбранный день.'],
+  ['meters', '🧮 Счётчики', 'Вода, свет, газ: «📝 Внести показания» — все счётчики разом; расход за период, сколько это по тарифу и ↑↓ к прошлому разу. Повтор в тот же день заменяет показание. «📋 Для УК» — последние показания текстом, чтобы отправить. Бот напоминает каждый месяц в выбранный день.'],
   ['search', '🔍 Поиск', 'По заметкам, задачам, чек-листам, напоминаниям. «Перейти» — к записи.'],
   ['help', '📖 Команды', 'Все команды бота по разделам, поиск, тап — скопировать. Сверху — эта справка.'],
   ['qa', '🧪 Тестирование', 'Конспекты QA от ИИ (📖 подробнее, 💼 вопросы с собесов). Инструменты: Pairwise, BVA, классы эквивалентности, злые значения, таблица решений.'],
-  ['dev', '🛠 Разработка', '🚀 Выкатки: чем кончилась каждая (✅ / ⚠️ / ↩️ откат), идёт ли сейчас, лог по тапу. 🧪 Тесты бота, MiniApp и VK — ▶ прогнать (отдельным процессом, бот не тормозит). 🌿 Репозитории: последние коммиты, что не запушено или не в git, ⟳ сверить с GitHub. 🧰 Инструменты: JSON, Regex, Base64 / URL, JWT, Unix-время, хеши, Cron, UUID — считаются на телефоне. 📚 Конспекты по Python, 1С, Git, SQL, Linux от ИИ (📖 подробнее, 💼 вопросы с собесов), 💾 в заметки с тегом Dev.', 1],
+  ['dev', '🛠 Разработка', '🚀 Выкатки: чем кончилась каждая (✅ / ⚠️ / ↩️ откат), идёт ли сейчас, лог по тапу. 🧪 Тесты бота, MiniApp и VK — ▶ прогнать (отдельным процессом, бот не тормозит). 🌿 Репозитории: последние коммиты, что не запушено или не в git, ⟳ сверить с GitHub. 🧰 Инструменты: JSON, Regex, Base64 / URL, JWT, Unix-время, хеши, Cron, UUID — у каждого описание и «📋 Показать на примере», считаются на телефоне. 📚 Конспекты по Python, 1С, Git, SQL, Linux от ИИ (📖 подробнее, 💼 вопросы с собесов, ↻ обновить), 💾 в заметки с тегом Dev.', 1],
   ['system', '🖥️ Система', 'Сервисы, ресурсы, метрики за 24 ч. AI-Ops: автопочинка, аудит, последняя проверка, журнал (🧹 очистить). Пользователи, кэш, эта справка.', 1],
   ['vault', '🔐 Пароли', 'Сейф. Мастер-пароль не уходит с устройства. На телефоне — вход по отпечатку/лицу: включить внутри, под кнопками. 🔢 — коды 2FA: ключ в записи ✏️ → «Ключ 2FA» (📷 QR или вручную), 👁 показывает живой код; из Google Authenticator: 🔢 → «⤓ Из Google Authenticator» → QR экспорта из галереи (можно несколько) — ключи сами допишутся в подходящие записи; ⋯ у кода — открыть запись или убрать 2FA.', 1],
   ['gpt', '💬 GPT', 'Чат с ИИ, история сохраняется.'],
@@ -14883,7 +14887,7 @@ window.expDel = async function () {
   } catch (e) { toast('Нет связи'); }
 };
 
-// ─────── METERS v1: 🔢 показания счётчиков ───────
+// ─────── METERS v1: 🧮 показания счётчиков ───────
 var _mtrData = null, _mtrOpen = null, _mtrEditId = null;
 window.loadMeters = loadMeters;
 async function loadMeters() {
@@ -15200,7 +15204,7 @@ window.bdayGiftAdd = function (el) {
     h += '</div>';
     // тесты
     var TN = { telegram_bot: '🤖 Бот (Telegram)', dashboard: '🖥 MiniApp', vk_bot: '🟦 VK-бот' };
-    h += '<div class="sys-sec"><div class="sys-hd">🧪 Тесты <span class="dev-hint">отдельным процессом, бот не тормозит</span></div>';
+    h += '<div class="sys-sec"><div class="sys-hd">🧪 Тесты</div>';
     d.tests.forEach(function (t) {
       var res = t.running ? '<span class="dev-run">⏳ идут…</span>'
         : t.summary ? '<span class="' + (t.rc === 0 ? 'dev-ok' : 'dev-bad') + '">' + (t.rc === 0 ? '✅ ' : '❌ ') + esc(t.summary) + '</span>'
@@ -15295,6 +15299,32 @@ window.bdayGiftAdd = function (el) {
     ['cron', '⏰ Cron', 'Что значит строка и ближайшие запуски'],
     ['uuid', '🎲 UUID и токены', 'UUID v4, случайный hex']
   ];
+  // DEVPOLISH v1: что это и зачем — внутри каждого инструмента, плюс пример одной кнопкой
+  var ABOUT = {
+    json: '<b>JSON</b> — текстовый формат данных: так отвечают API и хранятся настройки. Вставь JSON — сделаю его читаемым с отступами, сожму в одну строку или покажу, где ошибка (строка, символ и что не так).',
+    re: '<b>Регулярное выражение</b> — шаблон для поиска в тексте: даты, телефоны, email, номера заказов. Вверху шаблон, справа флаги, ниже текст — совпадения подсветятся, а то, что в скобках, покажется отдельно ($1, $2 или по имени).<br>Флаги: <code>g</code> — все совпадения, <code>i</code> — без учёта регистра, <code>m</code> — ^ и $ на каждой строке.',
+    enc: '<b>Base64</b> — запись любых данных латиницей и цифрами: вложения в письмах, картинки в <code>data:</code>, части токенов. <b>URL-кодирование</b> — как кириллица, пробелы и спецсимволы выглядят в адресе (<code>%D0%9F…</code>).<br>«→ Base64» и «→ URL» кодируют, «Base64 →» и «URL →» раскодируют.',
+    jwt: '<b>JWT</b> — токен входа в API: три части через точку — заголовок, данные (кто, роли, когда выдан и до какого истекает) и подпись. Вставь токен — покажу, что внутри и сколько ему осталось жить. Подпись не проверяется — для этого нужен секрет сервера.',
+    ts: '<b>Unix-время</b> — число секунд с 1 января 1970 года (UTC); так время хранят базы, логи и API. 13 цифр — это миллисекунды (так считает JavaScript). Вставь число — покажу дату по Москве и UTC; или выбери дату ниже — получишь число.',
+    hash: '<b>Хеш</b> — короткий «отпечаток» текста: тот же текст всегда даёт тот же хеш, а по хешу текст не восстановить. Нужен, чтобы сверить файлы и строки (контрольные суммы), найти дубли. MD5 и SHA-1 устарели для паролей и подписей — там берут SHA-256 и выше.',
+    cron: '<b>Cron</b> — расписание запуска задач на сервере: 5 полей через пробел — <code>минута час день_месяца месяц день_недели</code>.<br><code>*</code> — любое, <code>*/15</code> — каждые 15, <code>1-5</code> — диапазон (пн–пт), <code>9,18</code> — список; воскресенье — 0 или 7. Покажу словами, когда сработает, и 5 ближайших запусков.',
+    uuid: '<b>UUID</b> — уникальный идентификатор из 36 символов: его можно создать где угодно, не проверяя, что такой уже есть, — для id записей, файлов, запросов. <b>Случайный hex</b> — для токенов, ключей и секретов (32 байта = 256 бит).'
+  };
+  window.devExample = function (k) {
+    var set = function (id, v) { var e = $(id); if (e) e.value = v; };
+    if (k === 'json') { set('dj-in', '{"user":{"id":7,"name":"Никита","roles":["admin","qa"]},"active":true,"limits":null}'); devJson(2); }
+    else if (k === 're') { set('dr-p', '(?<год>\\d{4})-(\\d{2})-(\\d{2})'); set('dr-f', 'g'); set('dr-t', 'Релиз 2026-10-07, хотфикс 2026-10-09; «в 2026-м» — не дата.'); devRe(); }
+    else if (k === 'enc') { set('de-in', 'Привет, мир! https://ya.ru/?q=тест'); devEnc('b64e'); }
+    else if (k === 'jwt') {
+      var now = Math.floor(Date.now() / 1000), part = function (o) { return _devB64.e(JSON.stringify(o)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_'); };
+      set('dw-in', part({ alg: 'HS256', typ: 'JWT' }) + '.' + part({ sub: '507121583', name: 'Никита', role: 'admin', iat: now - 600, exp: now + 3000 }) + '.пример-подписи');
+      devJwt();
+    }
+    else if (k === 'ts') { set('dt-in', '1700000000'); devTs(); }
+    else if (k === 'hash') { set('dh-in', 'пароль123'); devHash(); }
+    else if (k === 'cron') { set('dc-in', '*/15 9-18 * * 1-5'); devCron(); }
+    else if (k === 'uuid') { devUuid(3); }
+  };
   function inp(id, ph, extra) { return '<input id="' + id + '" class="dev-in" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="' + esc(ph) + '"' + (extra || '') + '>'; }
   function ta(id, ph, rows) { return '<textarea id="' + id + '" class="dev-in dev-ta" rows="' + (rows || 4) + '" autocapitalize="off" spellcheck="false" placeholder="' + esc(ph) + '"></textarea>'; }
   function btn(t, fn) { return '<button class="sys-btn" onclick="' + fn + '">' + t + '</button>'; }
@@ -15316,7 +15346,10 @@ window.bdayGiftAdd = function (el) {
     };
     var h = '<div class="dev-hint" style="margin:2px 2px 8px">Всё считается на телефоне — на сервер ничего не уходит. Тап по результату — скопировать.</div>';
     TOOLS.forEach(function (t) {
-      h += '<details class="dev-tool" data-t="' + t[0] + '"><summary><b>' + esc(t[1]) + '</b><span class="dev-hint">' + esc(t[2]) + '</span></summary><div class="dev-tool-body">' + B[t[0]] + '</div></details>';
+      h += '<details class="dev-tool" data-t="' + t[0] + '"><summary><b>' + esc(t[1]) + '</b><span class="dev-hint">' + esc(t[2]) + '</span></summary><div class="dev-tool-body">'
+        + '<div class="dev-about">' + ABOUT[t[0]] + '</div>'
+        + '<button class="dev-ex" onclick="devExample(\'' + t[0] + '\')">📋 Показать на примере</button>'
+        + B[t[0]] + '</div></details>';
     });
     el.innerHTML = h;
     el.dataset.built = '1';
@@ -15653,11 +15686,13 @@ window.bdayGiftAdd = function (el) {
     var art = $('dl-art'); if (!art) return;
     var t = esc(topic), m = esc(mode);
     var h = '<div class="qa-answer-box"><div class="qa-answer-hd" style="display:flex;align-items:center;gap:8px;"><span style="flex:1;min-width:0;">'
-      + (mode === 'devint' ? '💼 ' : '🤖 ') + t + (detail ? ' · подробно' : '') + '</span>'
+      + (mode === 'devint' ? '💼 Вопросы — ' : '🤖 Ответ — ') + t + (detail ? ' · подробно' : '') + '</span>'
       + '<button title="Закрыть" onclick="devClear()" style="background:none;border:none;color:var(--hint);font-size:16px;cursor:pointer;padding:0 4px;">✕</button></div>';
-    if (cached) h += '<div style="font-size:11px;color:var(--hint);margin:-4px 0 6px;">☁️ из кэша · <span style="color:var(--link);cursor:pointer;" data-t="' + t + '" data-m="' + m
+    h += '<div style="font-size:11px;color:var(--hint);margin:-4px 0 6px;">' + (cached ? '☁️ из кэша · ' : '🆕 только что · ') + '<span style="color:var(--link);cursor:pointer;" data-t="' + t + '" data-m="' + m
       + '" data-d="' + (detail ? '1' : '') + '" onclick="devAsk(this.dataset.t, !!this.dataset.d, this.dataset.m, true)">↻ обновить</span></div>';
-    h += '<div class="qa-content">' + _qaMarkdown(content) + '</div>'
+    var body = String(content || '').replace(/^\s*#{1,3}\s*(.+)\n/, function (all, hd) {   // модель повторяет тему заголовком
+      return hd.trim().toLowerCase() === String(topic).trim().toLowerCase() ? '' : all; });
+    h += '<div class="qa-content">' + _qaMarkdown(body) + '</div>'
       + '<button class="qa-more" onclick="devSaveNote()">💾 В заметки</button>';
     if (!detail) h += '<button class="qa-more" data-t="' + t + '" data-m="' + m + '" onclick="devAsk(this.dataset.t, true, this.dataset.m)">📖 Подробнее</button>';
     if (mode !== 'devint') h += '<button class="qa-more" data-t="' + t + '" onclick="devAsk(this.dataset.t, false, \'devint\')">💼 Вопросы с собеседований</button>';
@@ -15692,7 +15727,7 @@ window.bdayGiftAdd = function (el) {
         + (n.created_at ? '<span class="qa-note-date">' + esc(n.created_at) + '</span>' : '')
         + '<div class="qa-note-actions"><button class="qa-note-btn qa-note-copy" onclick="event.stopPropagation();copyQANote(this)">Копировать</button>'
         + '<button class="qa-note-btn qa-note-del" onclick="event.stopPropagation();devNoteDel(' + (+n.id) + ')">Удалить</button></div></div>';
-    }).join('') : '<div class="qa-notes-empty">Пока нет заметок с тегом Dev — «💾 В заметки» под конспектом или ＋</div>';
+    }).join('') : '';
   };
   window.devNoteAdd = async function () {
     var t = prompt('Заметка по разработке:'); if (!t || !t.trim()) return;
