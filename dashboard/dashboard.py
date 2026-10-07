@@ -68,7 +68,7 @@ async def _admin_gate(request, call_next):
     path = request.url.path
     # Открытые пути (игра NP Runner и т.п. — им initData взять неоткуда):
     _OPEN_PREFIXES = ("/api/achievements", "/api/leaderboard", "/api/health",
-                      "/api/nprunner/")
+                      "/api/nprunner/", "/api/demo/shop")      # WATCHDEMO v1: тестовый товар
     needs_auth = (
         path.startswith("/api/") or path.startswith("/restart/")
     ) and not path.startswith(_OPEN_PREFIXES)
@@ -3638,6 +3638,45 @@ def _watch_pub(W, w: dict) -> dict:
             "changed": W.ago(w.get("last_change")) if w.get("last_change") else "",
             "interval_label": W.interval_label(w["interval_min"]),
             "threshold_label": W._fmt_num(w["threshold"]) if w.get("threshold") is not None else ""}
+
+
+# ── WATCHDEMO v1: тестовый товар для проверки «👁 Слежения» ──────────────────────────
+# GET /api/demo/shop?item=… — открытая страница (сторож скачивает её без initData) с ценой в JSON-LD,
+# как у настоящего магазина. Цена меняется при каждом открытии по кругу — так видно все ветки
+# условия «ниже 5000»: выше порога — тишина, упала ниже — 📉, ещё ниже — 📉, подросла, но ниже — тишина.
+# Никаких данных пользователя, только счётчик открытий в памяти.
+_DEMO_PRICES = (5400, 5200, 4900, 4700, 4800, 4500, 5300)
+_DEMO_STEP: dict = {}
+
+
+@app.get("/api/demo/shop", response_class=HTMLResponse)
+async def api_demo_shop(item: str = "1"):
+    import html as _dh
+    import json as _dj
+    import re as _dre
+    key = _dre.sub(r"[^\w-]", "", str(item or "1"))[:24] or "1"
+    if key not in _DEMO_STEP and len(_DEMO_STEP) >= 200:
+        _DEMO_STEP.clear()
+    i = _DEMO_STEP.get(key, 0)
+    _DEMO_STEP[key] = i + 1
+    n = len(_DEMO_PRICES)
+    price = _DEMO_PRICES[i % n]
+    fmt = lambda v: f"{v:,}".replace(",", " ")
+    seq = " → ".join(("<b>" + fmt(v) + "</b>") if j == i % n else fmt(v) for j, v in enumerate(_DEMO_PRICES))
+    name = f"Тестовый товар №{key}"
+    ld = {"@context": "https://schema.org", "@type": "Product", "name": name,
+          "offers": {"@type": "Offer", "price": price, "priceCurrency": "RUB",
+                     "availability": "https://schema.org/InStock"}}
+    page = f"""<!doctype html><html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{_dh.escape(name)}</title>
+<script type="application/ld+json">{_dj.dumps(ld, ensure_ascii=False)}</script>
+<style>body{{font-family:system-ui,sans-serif;max-width:520px;margin:40px auto;padding:0 16px;color:#222}}
+.p{{font-size:40px;font-weight:700;margin:12px 0}}.s{{color:#777;font-size:14px;line-height:1.6}}</style></head>
+<body><h1>{_dh.escape(name)}</h1><div class="p">{fmt(price)} ₽</div>
+<div class="s">Тестовая страница для «👁 Слежения». Цена меняется при каждом открытии, по кругу:<br>{seq} ₽<br>
+Открытие №{i + 1}.</div></body></html>"""
+    return HTMLResponse(page, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/watch")
