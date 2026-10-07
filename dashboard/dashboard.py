@@ -1805,19 +1805,30 @@ async def api_dev_status():
 
 
 @app.get("/api/dev/log")
-async def api_dev_log(name: str = ""):
-    if not (_DEV_NAME_RX.fullmatch(name) or _re_dev.fullmatch(r"dev_tests_(telegram_bot|dashboard|vk_bot)", name)):
+async def api_dev_log(name: str = "", after: int = -1):
+    """Лог выкатки/тестов. DEVLIVE v1: after=N — только то, что дописалось после N байт (живой лог);
+    running — идёт ли ещё (пока да, MiniApp дочитывает)."""
+    m = _re_dev.fullmatch(r"dev_tests_(telegram_bot|dashboard|vk_bot)", name)
+    if not (_DEV_NAME_RX.fullmatch(name) or m):
         return {"ok": False, "error": "bad name"}
     p = os.path.join(_DEV_LOG_DIR, name + ".log")
     try:
         with open(p, "rb") as f:
             f.seek(0, 2)
             size = f.tell()
-            f.seek(max(0, size - 120_000))
-            text = f.read().decode("utf-8", "replace")
+            reset = after < 0 or after > size              # первый раз или лог начат заново
+            start = max(0, size - 120_000) if reset else max(after, size - 200_000)
+            f.seek(start)
+            raw = f.read(size - start)
     except FileNotFoundError:
         return {"ok": False, "error": "лога нет"}
-    return {"ok": True, "name": name, "text": text, "cut": size > 120_000}
+    text = raw.decode("utf-8", "replace")
+    if m:
+        running = (await asyncio.to_thread(_dev_tests_state, m.group(1)))["running"]
+    else:
+        running = (await asyncio.to_thread(_dev_deploy_state, name)) is not None
+    return {"ok": True, "name": name, "text": text, "size": size, "reset": reset,
+            "cut": reset and start > 0, "running": running}
 
 
 @app.post("/api/dev/forget")
