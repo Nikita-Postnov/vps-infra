@@ -47,6 +47,12 @@ LOAD_HIGH=$(awk -v l="$LOAD1" 'BEGIN{print (l+0 > 4.0) ? 1 : 0}')
 
 # ── Сервисы ──
 for SVC in united_bot vk_bot; do
+    if [ "$SVC" = "united_bot" ]; then
+        if ! systemctl is-active cross_monitor > /dev/null 2>&1; then
+            send_alert "tg_monitor" "⚠️ cross_monitor не активен. Защитный монитор Telegram-бота не работает; проверь cross_monitor и united_bot."
+        fi
+        continue
+    fi
     if ! systemctl is-active "$SVC" > /dev/null 2>&1; then
         send_alert "svc_$SVC" "🔴 Сервис $SVC упал! Пробую рестарт..."
         systemctl restart "$SVC" 2>/dev/null
@@ -96,3 +102,4 @@ if [ -f "$METRICS_FILE" ]; then
         tail -1500 "$METRICS_FILE" > "${METRICS_FILE}.tmp" 2>/dev/null && mv "${METRICS_FILE}.tmp" "$METRICS_FILE"
     fi
 fi
+
