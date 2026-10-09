@@ -1,5 +1,5 @@
 import sys, types, tempfile, os, pathlib
-import pf_stub as P
+import proxy_failover as P
 
 PRIMARY = "196.16.5.5"
 BACKUP  = "196.16.3.96"
@@ -18,7 +18,7 @@ socks5 {BACKUP} 9691 u p
 """
 
 def _setup(conf_text, primary_ip=PRIMARY, streak=None):
-    d = tempfile.mkdtemp()
+    d = P.CONF.parent
     conf = pathlib.Path(d) / "proxychains4.conf"
     conf.write_text(conf_text)
     P.CONF = conf
@@ -32,7 +32,7 @@ def _setup(conf_text, primary_ip=PRIMARY, streak=None):
     P.STREAK_FILE = str(sf)
     return conf, sf
 
-def t_on_primary_alive_noop():
+def test_on_primary_alive_noop():
     conf, sf = _setup(CONF_PRIMARY, streak=2)
     rc = P.main(_alive=lambda l: True)
     assert rc == 0
@@ -41,7 +41,7 @@ def t_on_primary_alive_noop():
     a, b = P.parse_lines(conf.read_text())
     assert a.split()[1] == PRIMARY  # остался основной
 
-def t_on_backup_primary_dead_no_return():
+def test_on_backup_primary_dead_no_return():
     conf, sf = _setup(CONF_ON_BACKUP, streak=5)
     # активен резерв, основной ещё МЁРТВ
     rc = P.main(_alive=lambda l: BACKUP in l)  # жив только резерв
@@ -50,7 +50,7 @@ def t_on_backup_primary_dead_no_return():
     a, _ = P.parse_lines(conf.read_text())
     assert a.split()[1] == BACKUP  # остались на резерве
 
-def t_on_backup_primary_alive_streak_grows():
+def test_on_backup_primary_alive_streak_grows():
     conf, sf = _setup(CONF_ON_BACKUP, streak=1)
     # активен резерв, основной ОЖИЛ, но streak <3
     rc = P.main(_alive=lambda l: True)
@@ -59,7 +59,7 @@ def t_on_backup_primary_alive_streak_grows():
     a, _ = P.parse_lines(conf.read_text())
     assert a.split()[1] == BACKUP  # пока на резерве (гистерезис)
 
-def t_on_backup_primary_alive_streak_reached_returns():
+def test_on_backup_primary_alive_streak_reached_returns():
     conf, sf = _setup(CONF_ON_BACKUP, streak=2)
     calls = {"restart": 0}
     def runner(cmd, **k):
@@ -71,7 +71,7 @@ def t_on_backup_primary_alive_streak_reached_returns():
     assert a.split()[1] == PRIMARY  # ВЕРНУЛИСЬ на основной
     assert calls["restart"] == 1
 
-def t_no_anchor_behaves_legacy():
+def test_no_anchor_behaves_legacy():
     conf, sf = _setup(CONF_ON_BACKUP, primary_ip=None, streak=5)
     # нет якоря → не возвращаемся, streak сброшен, остаёмся как есть
     rc = P.main(_alive=lambda l: True)
@@ -79,7 +79,7 @@ def t_no_anchor_behaves_legacy():
     a, _ = P.parse_lines(conf.read_text())
     assert a.split()[1] == BACKUP  # без якоря автовозврата нет
 
-def t_failover_forward_still_works():
+def test_failover_forward_still_works():
     # активный мёртв, резерв жив → свап вперёд (существующая логика цела)
     conf, sf = _setup(CONF_PRIMARY, streak=0)
     calls = {"restart": 0}
@@ -91,11 +91,7 @@ def t_failover_forward_still_works():
     assert a.split()[1] == BACKUP  # свапнулись на резерв
     assert calls["restart"] == 1
 
-TESTS=[v for k,v in sorted(globals().items()) if k.startswith("t_")]
-if __name__=="__main__":
-    p=f=0
-    for fn in TESTS:
-        try: fn(); print(f"  PASS  {fn.__name__}"); p+=1
-        except AssertionError as e: print(f"  FAIL  {fn.__name__}: {e}"); f+=1
-        except Exception as e: print(f"  ERR   {fn.__name__}: {type(e).__name__}: {e}"); f+=1
-    print(f"\n{p} passed, {f} failed"); sys.exit(1 if f else 0)
+
+if __name__ == "__main__":
+    import pytest
+    sys.exit(pytest.main([__file__, "-q"]))
