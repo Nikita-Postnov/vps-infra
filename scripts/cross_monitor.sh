@@ -1,4 +1,6 @@
 #!/bin/bash
+exec 9> /run/cross_monitor.lock || exit 1
+flock -n 9 || exit 0
 # cross_monitor v2: healthcheck-файлы + getMe пинг через прокси
 TG_TOKEN=$(cat /root/telegram_bot/Data/bot_token.txt)
 CHAT_ID=507121583
@@ -16,6 +18,20 @@ PROXY="socks5h://${PROXY_USER}:${PROXY_PASS}@${PROXY_HOST}:${PROXY_PORT}"
 
 TG_API_FAILS=0
 TG_API_FAIL_THRESHOLD=3
+TG_FILE_FAILS=0
+TG_FILE_FAIL_THRESHOLD=2
+TG_SERVICE_FAILS=0
+TG_SERVICE_FAIL_THRESHOLD=3
+TG_START_GRACE=600
+TG_RESTART_COOLDOWN=1800
+TG_MAX_RESTARTS=2
+TG_ALERT_COOLDOWN=21600
+TG_STATE_FILE=/run/cross_monitor_tg.state
+TG_INCIDENT=0
+TG_LAST_ALERT=0
+TG_LAST_RESTART=0
+TG_RESTARTS=0
+TG_GOOD_RUNS=0
 
 # ── Отозванный токен: алерт уходит в VK, т.к. в TG он не дойдёт ──
 TOKEN_DEAD_ALERTED=0
@@ -308,6 +324,147 @@ send_vk_message_sync('🔑 ТОКЕН БОТА ОТОЗВАН (401). Telegram н
     [[ "$resp" == *'"ok":true'* ]]
 }
 
+tg_load_state() {
+    local incident last_alert last_restart restarts extra
+    if read -r incident last_alert last_restart restarts extra 2>/dev/null < "$TG_STATE_FILE" \
+        && [[ "$incident" =~ ^[01]$ && "$last_alert" =~ ^[0-9]{1,12}$ \
+              && "$last_restart" =~ ^[0-9]{1,12}$ && "$restarts" =~ ^[0-9]{1,5}$ \
+              && -z "$extra" ]]; then
+        TG_INCIDENT=$incident
+        TG_LAST_ALERT=$((10#$last_alert))
+        TG_LAST_RESTART=$((10#$last_restart))
+        TG_RESTARTS=$((10#$restarts))
+    fi
+    return 0
+}
+
+tg_save_state() {
+    local temporary
+    temporary=$(mktemp "${TG_STATE_FILE}.XXXXXX") || return 1
+    if printf '%s %s %s %s\n' "$TG_INCIDENT" "$TG_LAST_ALERT" "$TG_LAST_RESTART" "$TG_RESTARTS" \
+        > "$temporary" && mv -f "$temporary" "$TG_STATE_FILE"; then
+        return 0
+    fi
+    rm -f "$temporary"
+    return 1
+}
+
+tg_starting() {
+    local now_ts="$1" started elapsed unused
+    if [ "$TG_LAST_RESTART" -gt 0 ] && [ "$now_ts" -ge "$TG_LAST_RESTART" ] \
+        && [ $((now_ts - TG_LAST_RESTART)) -lt "$TG_START_GRACE" ]; then
+        return 0
+    fi
+    systemctl is-active --quiet united_bot || return 1
+    started=$(systemctl show united_bot --property=ExecMainStartTimestampMonotonic --value 2>/dev/null)
+    read -r elapsed unused < /proc/uptime
+    elapsed=${elapsed%%.*}
+    [[ "$started" =~ ^[0-9]{1,16}$ && "$elapsed" =~ ^[0-9]{1,12}$ ]] || return 1
+    [ "$started" -gt 0 ] || return 1
+    elapsed=$((10#$elapsed - 10#$started / 1000000))
+    [ "$elapsed" -ge 0 ] && [ "$elapsed" -lt "$TG_START_GRACE" ]
+}
+
+check_tg_health() {
+    local now_ts heartbeat="" age=0 file_bad=1 service_ok=1 health_code reason="" restart_needed=0 action=""
+    now_ts=$(date +%s)
+    if tg_starting "$now_ts"; then
+        TG_API_FAILS=0
+        TG_FILE_FAILS=0
+        TG_SERVICE_FAILS=0
+        HEALTH_FAILS=0
+        TG_GOOD_RUNS=0
+        return 0
+    fi
+    systemctl is-active --quiet united_bot || service_ok=0
+    if [ "$service_ok" -eq 1 ]; then
+        TG_SERVICE_FAILS=0
+    else
+        TG_SERVICE_FAILS=$((TG_SERVICE_FAILS + 1))
+    fi
+    if { IFS= read -r heartbeat 2>/dev/null < "$TG_HC" || [ -n "$heartbeat" ]; } \
+        && [[ "$heartbeat" =~ ^[0-9]{1,12}$ ]]; then
+        age=$((now_ts - 10#$heartbeat))
+        [ "$age" -ge 0 ] && [ "$age" -le "$MAX_AGE" ] && file_bad=0
+    fi
+    if [ "$file_bad" -eq 0 ]; then
+        TG_FILE_FAILS=0
+    else
+        TG_FILE_FAILS=$((TG_FILE_FAILS + 1))
+    fi
+    if check_tg_api; then
+        TG_API_FAILS=0
+    else
+        TG_API_FAILS=$((TG_API_FAILS + 1))
+    fi
+    health_code=$(curl --noproxy '*' -sS -m 5 -o /dev/null -w '%{http_code}' "$HEALTH_URL" 2>/dev/null)
+    if [ "$health_code" = "200" ]; then
+        HEALTH_FAILS=0
+    else
+        HEALTH_FAILS=$((HEALTH_FAILS + 1))
+    fi
+    if [ "$service_ok" -eq 1 ] && [ "$file_bad" -eq 0 ] \
+        && [ "$health_code" = "200" ] && [ "$TG_API_FAILS" -eq 0 ]; then
+        TG_GOOD_RUNS=$((TG_GOOD_RUNS + 1))
+        if [ "$TG_INCIDENT" -eq 1 ] && [ "$TG_GOOD_RUNS" -ge 2 ]; then
+            send_alert "✅ TG бот восстановился: сервис, /healthz, heartbeat и Telegram API отвечают."
+            TG_INCIDENT=0
+            TG_RESTARTS=0
+            TG_LAST_ALERT=0
+            tg_save_state || printf '%s\n' 'cross_monitor: cannot save TG recovery state' >&2
+        fi
+        return 0
+    fi
+    TG_GOOD_RUNS=0
+    if [ "$HEALTH_FAILS" -ge "$HEALTH_FAIL_THRESHOLD" ]; then
+        reason="/healthz не отвечает (${health_code:-000}), $HEALTH_FAILS проверки подряд"
+        restart_needed=1
+    fi
+    if [ "$TG_SERVICE_FAILS" -ge "$TG_SERVICE_FAIL_THRESHOLD" ]; then
+        reason="${reason:+$reason; }сервис united_bot не активен"
+        restart_needed=1
+    fi
+    if [ "$TG_FILE_FAILS" -ge "$TG_FILE_FAIL_THRESHOLD" ]; then
+        reason="${reason:+$reason; }heartbeat отсутствует или устарел (${age}s)"
+        restart_needed=1
+    fi
+    if [ "$TG_API_FAILS" -ge "$TG_API_FAIL_THRESHOLD" ]; then
+        reason="${reason:+$reason; }Telegram API недоступен, $TG_API_FAILS проверки подряд"
+    fi
+    [ -z "$reason" ] && return 0
+    TG_INCIDENT=1
+    if [ "$restart_needed" -eq 1 ] && [ "$TG_RESTARTS" -lt "$TG_MAX_RESTARTS" ] \
+        && { [ "$TG_LAST_RESTART" -eq 0 ] || [ $((now_ts - TG_LAST_RESTART)) -ge "$TG_RESTART_COOLDOWN" ]; }; then
+        TG_LAST_RESTART=$now_ts
+        TG_RESTARTS=$((TG_RESTARTS + 1))
+        if ! tg_save_state; then
+            action="Авто-рестарт отменён: не удалось сохранить состояние монитора."
+        elif systemctl restart united_bot; then
+            action="Выполнен один рестарт united_bot ($TG_RESTARTS/$TG_MAX_RESTARTS за этот инцидент)."
+        else
+            action="Рестарт united_bot не удался ($TG_RESTARTS/$TG_MAX_RESTARTS попыток за этот инцидент)."
+        fi
+    fi
+    if [ "$TG_LAST_ALERT" -eq 0 ] || [ $((now_ts - TG_LAST_ALERT)) -ge "$TG_ALERT_COOLDOWN" ] || [ -n "$action" ]; then
+        TG_LAST_ALERT=$now_ts
+        if [ -z "$action" ]; then
+            if [ "$restart_needed" -eq 0 ]; then
+                action="Сетевой сбой не лечится перезапуском работающего бота."
+            elif [ "$TG_RESTARTS" -ge "$TG_MAX_RESTARTS" ]; then
+                action="Лимит авто-рестартов исчерпан; нужна диагностика."
+            else
+                action="Повторный рестарт пока запрещён защитным интервалом."
+            fi
+        fi
+        send_alert "⚠️ TG бот: $reason
+$action
+Повторы одного инцидента — не чаще раза в 6 часов; восстановление сообщу отдельно."
+    fi
+    tg_save_state || printf '%s\n' 'cross_monitor: cannot save TG incident state' >&2
+}
+
+tg_load_state
+
 while true; do
     sleep 120
 
@@ -320,45 +477,7 @@ while true; do
         fi
     fi
 
-    # TG: двойная проверка — файл И живой polling через getMe
-    TG_FILE_BAD=0
-    TG_AGE=0
-    if [ -f "$TG_HC" ]; then
-        TG_AGE=$(( $(date +%s) - $(cat "$TG_HC") ))
-        if [ "$TG_AGE" -gt "$MAX_AGE" ]; then
-            TG_FILE_BAD=1
-        fi
-    fi
-
-    if check_tg_api; then
-        TG_API_FAILS=0
-    else
-        TG_API_FAILS=$((TG_API_FAILS + 1))
-    fi
-
-    # Active healthcheck: /healthz реально читает БД (ловит мёртвый scheduler)
-    HEALTH_CODE=$(curl -sS -m 5 -o /dev/null -w "%{http_code}" "$HEALTH_URL" 2>/dev/null)
-    if [ "$HEALTH_CODE" = "200" ]; then
-        HEALTH_FAILS=0
-    else
-        HEALTH_FAILS=$((HEALTH_FAILS + 1))
-        if [ "$HEALTH_FAILS" -ge "$HEALTH_FAIL_THRESHOLD" ]; then
-            send_alert "TG bot /healthz failed ${HEALTH_FAILS}x (code=${HEALTH_CODE}). Restarting united_bot..."
-            systemctl restart united_bot
-            HEALTH_FAILS=0
-            sleep 30
-        fi
-    fi
-
-    if [ "$TG_FILE_BAD" -eq 1 ] || [ "$TG_API_FAILS" -ge "$TG_API_FAIL_THRESHOLD" ]; then
-        REASON=""
-        [ "$TG_FILE_BAD" -eq 1 ] && REASON="healthcheck stale (${TG_AGE}s)"
-        [ "$TG_API_FAILS" -ge "$TG_API_FAIL_THRESHOLD" ] && REASON="${REASON:+$REASON; }getMe failed ${TG_API_FAILS}x"
-        send_alert "⚠️ TG бот: ${REASON}. Рестарт..."
-        systemctl restart united_bot
-        TG_API_FAILS=0
-        sleep 30
-    fi
+    check_tg_health
     # ── CPU: алерт при устойчивой нагрузке (с диагностикой) ──
     CPU=$(awk '{u=$2+$4; t=$2+$4+$5; if(NR==1){pu=u;pt=t} else {print int((u-pu)*100/(t-pt))}}' \
         <(head -1 /proc/stat; sleep 1; head -1 /proc/stat) 2>/dev/null)
@@ -413,3 +532,4 @@ $DETAIL"
         fi
     fi
 done
+
