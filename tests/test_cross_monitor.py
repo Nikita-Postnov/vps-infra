@@ -227,15 +227,17 @@ send_alert() { printf 'ALERT %s %s\n' "$1" "$2"; }
 
 
 def _memory_simulate(bash, tmp_path, body):
-    function = re.search(r"^check_memory_limits\(\) \{[\s\S]*?^\}$", SOURCE, re.MULTILINE).group(0)
+    function = "\n".join(re.findall(
+        r"^(?:memory_load_state|memory_save_state|check_memory_limits)\(\) \{[\s\S]*?^\}$", SOURCE, re.MULTILINE))
     function = function.replace("/root/cross_monitor.log", '"$TEST_DIR/monitor.log"')
     defaults = "\n".join(name + "=" + value for name, value in re.findall(
-        r"^((?:MEM_PCT_THRESHOLD|MEM_ALERT_COOLDOWN))=([0-9]+)$", SOURCE, re.MULTILINE))
+        r"^((?:MEM_[A-Z_]+))=([0-9]+)$", SOURCE, re.MULTILINE))
     script = defaults + "\n" + function + "\n" + r'''
 TEST_DIR=TEST_DIRECTORY
 ALERT_LOG="$TEST_DIR/alerts"
 MEM_WATCH_SERVICES="united_bot"
-declare -A MEM_LAST_ALERT
+MEM_STATE_FILE="$TEST_DIR/memory.state"
+declare -A MEM_ALERT_LEVEL MEM_LOW_RUNS
 NOW=1000000
 MEMORY_HIGH=1073741824
 MEMORY_CURRENT=994615296
@@ -252,6 +254,7 @@ systemctl() {
     esac
 }
 curl() { printf 'Network is forbidden\n' >&2; return 99; }
+memory_load_state
 '''.replace("TEST_DIRECTORY", shlex.quote(tmp_path.as_posix())) + "\n" + body
     result = _execute(bash, script)
     assert result.stderr == ""
@@ -291,13 +294,162 @@ def test_memory_warning_skips_unavailable_or_unlimited_values(bash, tmp_path, hi
     assert alerts == []
 
 
-def test_memory_warning_keeps_existing_hourly_cooldown(bash, tmp_path):
+def test_memory_warning_does_not_repeat_for_unchanged_usage(bash, tmp_path):
     alerts = _memory_simulate(bash, tmp_path,
                               "check_memory_limits; NOW=$((NOW+3599)); check_memory_limits; NOW=$((NOW+1)); check_memory_limits")
-    assert len(alerts) == 2
+    assert len(alerts) == 1
 
 
-def test_memory_warning_cooldowns_are_separate_per_service(bash, tmp_path):
+def test_memory_warning_incidents_are_separate_per_service(bash, tmp_path):
     alerts = _memory_simulate(bash, tmp_path, 'MEM_WATCH_SERVICES="united_bot vk_bot"; check_memory_limits; check_memory_limits')
     assert len(alerts) == 2
     assert "united_bot" in alerts[0] and "vk_bot" in alerts[1]
+
+
+def test_memory_warning_state_is_loaded_at_monitor_start(bash):
+    assert "\ntg_load_state\nmemory_load_state\n\nwhile true; do" in SOURCE
+    assert "MEM_STATE_FILE=/run/cross_monitor_memory.state" in SOURCE
+
+
+def test_memory_warning_survives_monitor_restart(bash, tmp_path):
+    alerts = _memory_simulate(bash, tmp_path, """
+check_memory_limits
+unset MEM_ALERT_LEVEL MEM_LOW_RUNS
+declare -A MEM_ALERT_LEVEL MEM_LOW_RUNS
+memory_load_state
+NOW=$((NOW+7200))
+check_memory_limits
+"""
+    )
+    assert len(alerts) == 1
+    assert (tmp_path / "memory.state").read_text().strip() == "united_bot 1 0"
+    assert not list(tmp_path.glob("memory.state.*"))
+
+
+def test_memory_warning_does_not_repeat_for_days_or_clock_changes(bash, tmp_path):
+    alerts = _memory_simulate(bash, tmp_path,
+                              "check_memory_limits; NOW=$((NOW+864000)); check_memory_limits; NOW=1; check_memory_limits")
+    assert len(alerts) == 1
+
+
+def test_memory_warning_escalates_once_when_high_is_reached(bash, tmp_path):
+    alerts = _memory_simulate(bash, tmp_path, """
+check_memory_limits
+MEMORY_CURRENT=$MEMORY_HIGH
+check_memory_limits
+check_memory_limits
+MEMORY_CURRENT=$((MEMORY_HIGH * 120 / 100))
+check_memory_limits
+"""
+    )
+    assert len(alerts) == 2
+    assert "достигла порога MemoryHigh" in alerts[1] and "MemoryHigh (100%)" in alerts[1]
+    assert (tmp_path / "memory.state").read_text().strip() == "united_bot 2 0"
+
+
+def test_memory_warning_does_not_repeat_when_usage_fluctuates_above_recovery(bash, tmp_path):
+    alerts = _memory_simulate(bash, tmp_path, """
+MEMORY_CURRENT=$MEMORY_HIGH
+check_memory_limits
+MEMORY_CURRENT=$((MEMORY_HIGH * 89 / 100))
+check_memory_limits
+MEMORY_CURRENT=$MEMORY_HIGH
+check_memory_limits
+"""
+    )
+    assert len(alerts) == 1
+
+
+@pytest.mark.parametrize(("percent", "expected"), [(84, 2), (85, 1), (89, 1)])
+def test_memory_warning_rearms_only_after_confirmed_recovery(bash, tmp_path, percent, expected):
+    alerts = _memory_simulate(bash, tmp_path, f"""
+MEMORY_HIGH=104857600
+MEMORY_CURRENT=$((MEMORY_HIGH * 92 / 100))
+check_memory_limits
+MEMORY_CURRENT=$((MEMORY_HIGH * {percent} / 100))
+check_memory_limits
+check_memory_limits
+MEMORY_CURRENT=$((MEMORY_HIGH * 92 / 100))
+check_memory_limits
+"""
+    )
+    assert len(alerts) == expected
+
+
+def test_memory_warning_one_low_sample_does_not_start_new_episode(bash, tmp_path):
+    alerts = _memory_simulate(bash, tmp_path, """
+check_memory_limits
+MEMORY_CURRENT=$((MEMORY_HIGH * 84 / 100))
+check_memory_limits
+MEMORY_CURRENT=$((MEMORY_HIGH * 92 / 100))
+check_memory_limits
+MEMORY_CURRENT=$((MEMORY_HIGH * 84 / 100))
+check_memory_limits
+MEMORY_CURRENT=$((MEMORY_HIGH * 92 / 100))
+check_memory_limits
+"""
+    )
+    assert len(alerts) == 1
+
+
+def test_memory_warning_recovery_count_survives_monitor_restart(bash, tmp_path):
+    alerts = _memory_simulate(bash, tmp_path, """
+check_memory_limits
+MEMORY_CURRENT=$((MEMORY_HIGH * 84 / 100))
+check_memory_limits
+unset MEM_ALERT_LEVEL MEM_LOW_RUNS
+declare -A MEM_ALERT_LEVEL MEM_LOW_RUNS
+memory_load_state
+check_memory_limits
+MEMORY_CURRENT=$((MEMORY_HIGH * 92 / 100))
+check_memory_limits
+"""
+    )
+    assert len(alerts) == 2
+
+
+def test_memory_warning_missing_metrics_do_not_clear_an_incident(bash, tmp_path):
+    alerts = _memory_simulate(bash, tmp_path, """
+check_memory_limits
+MEMORY_CURRENT=0
+check_memory_limits
+check_memory_limits
+MEMORY_CURRENT=994615296
+check_memory_limits
+"""
+    )
+    assert len(alerts) == 1
+
+
+@pytest.mark.parametrize(("state", "expected"), [
+    ("united_bot 1 0\n", 0), ("united_bot 2 0", 0),
+    ("united_bot 8 0\n", 1), ("united_bot 1 2\n", 1),
+    ("united_bot 1 0 extra\n", 1), ("unknown_service 1 0\n", 1),
+    ("united_bot $(touch \"$TEST_DIR/owned\") 0\n", 1), ("broken data\n", 1),
+])
+def test_memory_warning_loads_only_valid_known_service_state(bash, tmp_path, state, expected):
+    (tmp_path / "memory.state").write_text(state, encoding="utf-8", newline="\n")
+    alerts = _memory_simulate(bash, tmp_path, "check_memory_limits")
+    assert len(alerts) == expected
+    assert not (tmp_path / "owned").exists()
+
+
+def test_memory_warning_existing_notice_does_not_hide_later_escalation(bash, tmp_path):
+    (tmp_path / "memory.state").write_text("united_bot 1 0\n", encoding="utf-8", newline="\n")
+    alerts = _memory_simulate(bash, tmp_path,
+                              "check_memory_limits; MEMORY_CURRENT=$MEMORY_HIGH; check_memory_limits; check_memory_limits")
+    assert len(alerts) == 1 and "достигла порога MemoryHigh" in alerts[0]
+
+
+def test_memory_warning_write_failure_still_deduplicates_in_current_process(bash, tmp_path):
+    alerts = _memory_simulate(bash, tmp_path, """
+mv() { return 1; }
+check_memory_limits
+check_memory_limits
+NOW=$((NOW+86400))
+check_memory_limits
+"""
+    )
+    assert len(alerts) == 1
+    assert "cannot save memory incident state" in (tmp_path / "monitor.log").read_text()
+    assert not (tmp_path / "memory.state").exists() and not list(tmp_path.glob("memory.state.*"))

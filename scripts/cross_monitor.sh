@@ -83,11 +83,13 @@ DASH_FAIL_THRESHOLD=3
 CLOCK_ALERT_COOLDOWN=21600
 CLOCK_LAST_ALERT=0
 
-# ── Приближение к MemoryHigh: алерт при >=90%, повтор не чаще раза в час ──
 MEM_PCT_THRESHOLD=90
-MEM_ALERT_COOLDOWN=3600
+MEM_CLEAR_THRESHOLD=85
+MEM_HIGH_THRESHOLD=100
+MEM_CLEAR_CYCLES=2
+MEM_STATE_FILE=/run/cross_monitor_memory.state
 MEM_WATCH_SERVICES="united_bot vk_bot dashboard cross_monitor prometheus grafana-server node_exporter bot_exporter"
-declare -A MEM_LAST_ALERT
+declare -A MEM_ALERT_LEVEL MEM_LOW_RUNS
 
 
 send_alert() {
@@ -206,10 +208,38 @@ timesyncd: $(systemctl is-active systemd-timesyncd 2>/dev/null)
     echo "$(date '+%F %T') clock not synchronized (autofix failed)" >> /root/cross_monitor.log
 }
 
-# Проверяет, не подошёл ли сервис к своему MemoryHigh.
+memory_load_state() {
+    local svc level low_runs extra
+    [ -f "$MEM_STATE_FILE" ] || return 0
+    while read -r svc level low_runs extra || [ -n "$svc" ]; do
+        [ -n "$svc" ] || continue
+        case " $MEM_WATCH_SERVICES " in
+            *" $svc "*) ;;
+            *) continue ;;
+        esac
+        [[ "$level" =~ ^[012]$ && "$low_runs" =~ ^[01]$ && -z "$extra" ]] || continue
+        MEM_ALERT_LEVEL[$svc]=$level
+        MEM_LOW_RUNS[$svc]=$low_runs
+    done < "$MEM_STATE_FILE" 2>/dev/null
+    return 0
+}
+
+memory_save_state() {
+    local temporary svc
+    temporary=$(mktemp "${MEM_STATE_FILE}.XXXXXX") || return 1
+    if {
+        for svc in $MEM_WATCH_SERVICES; do
+            printf '%s %s %s\n' "$svc" "${MEM_ALERT_LEVEL[$svc]:-0}" "${MEM_LOW_RUNS[$svc]:-0}"
+        done
+    } > "$temporary" && mv -f "$temporary" "$MEM_STATE_FILE"; then
+        return 0
+    fi
+    rm -f "$temporary"
+    return 1
+}
+
 check_memory_limits() {
-    local now_ts svc high cur pct last
-    now_ts=$(date +%s)
+    local svc high cur pct previous level low_runs headline
     for svc in $MEM_WATCH_SERVICES; do
         high=$(systemctl show "$svc.service" -p MemoryHigh --value 2>/dev/null)
         cur=$(systemctl show "$svc.service" -p MemoryCurrent --value 2>/dev/null)
@@ -221,11 +251,36 @@ check_memory_limits() {
         esac
         [ "$high" -gt 0 ] 2>/dev/null || continue
         pct=$(( cur * 100 / high ))
+        previous="${MEM_ALERT_LEVEL[$svc]:-0}"
+        low_runs="${MEM_LOW_RUNS[$svc]:-0}"
+        if [ "$previous" -gt 0 ] && [ "$pct" -lt "$MEM_CLEAR_THRESHOLD" ]; then
+            low_runs=$((low_runs + 1))
+            if [ "$low_runs" -ge "$MEM_CLEAR_CYCLES" ]; then
+                MEM_ALERT_LEVEL[$svc]=0
+                MEM_LOW_RUNS[$svc]=0
+                echo "$(date '+%F %T') mem-recovered svc=$svc pct=$pct" >> /root/cross_monitor.log
+            else
+                MEM_LOW_RUNS[$svc]=$low_runs
+            fi
+            memory_save_state || echo "$(date '+%F %T') cannot save memory incident state" >> /root/cross_monitor.log
+            continue
+        fi
+        if [ "$low_runs" -gt 0 ]; then
+            MEM_LOW_RUNS[$svc]=0
+            memory_save_state || echo "$(date '+%F %T') cannot save memory incident state" >> /root/cross_monitor.log
+        fi
         [ "$pct" -lt "$MEM_PCT_THRESHOLD" ] && continue
-        last="${MEM_LAST_ALERT[$svc]:-0}"
-        [ $(( now_ts - last )) -lt "$MEM_ALERT_COOLDOWN" ] && continue
-        MEM_LAST_ALERT[$svc]=$now_ts
-        send_alert "🧠 $svc: память близка к порогу MemoryHigh
+        level=1
+        headline="память близка к порогу MemoryHigh"
+        if [ "$pct" -ge "$MEM_HIGH_THRESHOLD" ]; then
+            level=2
+            headline="память достигла порога MemoryHigh"
+        fi
+        [ "$level" -le "$previous" ] && continue
+        MEM_ALERT_LEVEL[$svc]=$level
+        MEM_LOW_RUNS[$svc]=0
+        memory_save_state || echo "$(date '+%F %T') cannot save memory incident state" >> /root/cross_monitor.log
+        send_alert "🧠 $svc: $headline
 $(( cur / 1048576 )) МиБ из $(( high / 1048576 )) МиБ MemoryHigh ($pct%)
 
 Включая файловый кэш. Само предупреждение не доказывает утечку или зависание.
@@ -462,6 +517,7 @@ $action
 }
 
 tg_load_state
+memory_load_state
 
 while true; do
     sleep 120
