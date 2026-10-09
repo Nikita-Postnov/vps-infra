@@ -225,15 +225,13 @@ check_memory_limits() {
         last="${MEM_LAST_ALERT[$svc]:-0}"
         [ $(( now_ts - last )) -lt "$MEM_ALERT_COOLDOWN" ] && continue
         MEM_LAST_ALERT[$svc]=$now_ts
-        send_alert "🧠 $svc подошёл к лимиту памяти
-$(( cur / 1048576 ))M из $(( high / 1048576 ))M MemoryHigh ($pct%)
+        send_alert "🧠 $svc: память близка к порогу MemoryHigh
+$(( cur / 1048576 )) МиБ из $(( high / 1048576 )) МиБ MemoryHigh ($pct%)
 
-При превышении ядро начнёт тормозить процесс (состояние D).
-Поднять лимит:
-sed -i 's/MemoryHigh=.*/MemoryHigh=300M/' /etc/systemd/system/$svc.service.d/limits.conf
-systemctl daemon-reload && systemctl restart $svc
-
-Часто помогает простой рестарт — память могла уйти в кэш."
+Включая файловый кэш. Само предупреждение не доказывает утечку или зависание.
+При превышении MemoryHigh процесс может замедляться.
+Для диагностики: свободная память VPS, memory.events и memory.pressure.
+Проверка не меняет лимиты и не перезапускает сервис."
         echo "$(date '+%F %T') mem-high svc=$svc pct=$pct cur=$cur high=$high" >> /root/cross_monitor.log
     done
 }
