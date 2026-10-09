@@ -224,3 +224,80 @@ send_alert() { printf 'ALERT %s %s\n' "$1" "$2"; }
     assert "restart united_bot" not in result.stdout
     assert "VK restart" in result.stdout
     assert ("tg_monitor" in result.stdout) == (not cross_active)
+
+
+def _memory_simulate(bash, tmp_path, body):
+    function = re.search(r"^check_memory_limits\(\) \{[\s\S]*?^\}$", SOURCE, re.MULTILINE).group(0)
+    function = function.replace("/root/cross_monitor.log", '"$TEST_DIR/monitor.log"')
+    defaults = "\n".join(name + "=" + value for name, value in re.findall(
+        r"^((?:MEM_PCT_THRESHOLD|MEM_ALERT_COOLDOWN))=([0-9]+)$", SOURCE, re.MULTILINE))
+    script = defaults + "\n" + function + "\n" + r'''
+TEST_DIR=TEST_DIRECTORY
+ALERT_LOG="$TEST_DIR/alerts"
+MEM_WATCH_SERVICES="united_bot"
+declare -A MEM_LAST_ALERT
+NOW=1000000
+MEMORY_HIGH=1073741824
+MEMORY_CURRENT=994615296
+date() { printf '%s\n' "$NOW"; }
+send_alert() { printf '%s\n---\n' "$1" >> "$ALERT_LOG"; }
+systemctl() {
+    printf '%s\n' "$*" >> "$TEST_DIR/systemctl"
+    case "$*" in
+        'show united_bot.service -p MemoryHigh --value'|'show vk_bot.service -p MemoryHigh --value')
+            printf '%s\n' "$MEMORY_HIGH" ;;
+        'show united_bot.service -p MemoryCurrent --value'|'show vk_bot.service -p MemoryCurrent --value')
+            printf '%s\n' "$MEMORY_CURRENT" ;;
+        *) printf 'Unexpected systemctl call: %s\n' "$*" >&2; return 99 ;;
+    esac
+}
+curl() { printf 'Network is forbidden\n' >&2; return 99; }
+'''.replace("TEST_DIRECTORY", shlex.quote(tmp_path.as_posix())) + "\n" + body
+    result = _execute(bash, script)
+    assert result.stderr == ""
+    assert all(command.startswith("show ") for command in (tmp_path / "systemctl").read_text().splitlines())
+    alerts_file = tmp_path / "alerts"
+    alerts = [text.strip() for text in alerts_file.read_text(encoding="utf-8").split("\n---\n")
+              if text.strip()] if alerts_file.exists() else []
+    return alerts
+
+
+def test_memory_warning_reports_snapshot_without_unsafe_advice(bash, tmp_path):
+    alerts = _memory_simulate(bash, tmp_path, "check_memory_limits")
+    assert len(alerts) == 1
+    assert "united_bot" in alerts[0] and "MemoryHigh (92%)" in alerts[0]
+    assert "948 МиБ из 1024 МиБ" in alerts[0]
+    assert "файловый кэш" in alerts[0] and "не доказывает утечку или зависание" in alerts[0]
+    assert "memory.events" in alerts[0] and "memory.pressure" in alerts[0]
+    assert "Проверка не меняет лимиты и не перезапускает сервис" in alerts[0]
+    for forbidden in ("300M", "sed -i", "daemon-reload", "systemctl restart", "состояние D", "помогает простой рестарт"):
+        assert forbidden not in alerts[0]
+
+
+@pytest.mark.parametrize("percent", [89, 90, 92, 100])
+def test_memory_warning_keeps_existing_threshold(bash, tmp_path, percent):
+    alerts = _memory_simulate(bash, tmp_path,
+                              f"MEMORY_HIGH=104857600; MEMORY_CURRENT=$((MEMORY_HIGH * {percent} / 100)); check_memory_limits")
+    assert len(alerts) == (1 if percent >= 90 else 0)
+
+
+@pytest.mark.parametrize(("high", "current"), [
+    ("infinity", "994615296"), ("[not set]", "994615296"), ("", "994615296"),
+    ("0", "994615296"), ("1073741824", "[not set]"), ("1073741824", ""), ("1073741824", "0"),
+])
+def test_memory_warning_skips_unavailable_or_unlimited_values(bash, tmp_path, high, current):
+    alerts = _memory_simulate(bash, tmp_path,
+                              f"MEMORY_HIGH={shlex.quote(high)}; MEMORY_CURRENT={shlex.quote(current)}; check_memory_limits")
+    assert alerts == []
+
+
+def test_memory_warning_keeps_existing_hourly_cooldown(bash, tmp_path):
+    alerts = _memory_simulate(bash, tmp_path,
+                              "check_memory_limits; NOW=$((NOW+3599)); check_memory_limits; NOW=$((NOW+1)); check_memory_limits")
+    assert len(alerts) == 2
+
+
+def test_memory_warning_cooldowns_are_separate_per_service(bash, tmp_path):
+    alerts = _memory_simulate(bash, tmp_path, 'MEM_WATCH_SERVICES="united_bot vk_bot"; check_memory_limits; check_memory_limits')
+    assert len(alerts) == 2
+    assert "united_bot" in alerts[0] and "vk_bot" in alerts[1]
