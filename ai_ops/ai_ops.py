@@ -10,15 +10,19 @@ function calling) разбирает логи и может действоват
        --status (показать состояние и выйти).
 Пауза: touch /root/ai_ops/PAUSE
 """
+import fcntl
 import html
 import json
+import os
 import re
 import subprocess
 import sys
 import time
 from pathlib import Path
 
-BASE = Path("/root/ai_ops")
+import network_checks
+
+BASE = Path(os.environ.get("NPCORE_AIOPS_DIR", "/root/ai_ops"))
 CFG = json.loads((BASE / "config.json").read_text(encoding="utf-8"))
 STATE_F = BASE / "state.json"
 LOG_F = BASE / "ai_ops.log"
@@ -107,27 +111,14 @@ def save_state(st):
     if READONLY:
         return
     try:
-        STATE_F.write_text(json.dumps(st, ensure_ascii=False, indent=1), encoding="utf-8")
+        tmp = STATE_F.with_suffix(".tmp")
+        tmp.write_text(json.dumps(st, ensure_ascii=False, indent=1), encoding="utf-8")
+        tmp.replace(STATE_F)
     except Exception as e:
         log("save_state fail: %s" % e)
 
 
 # ───────────────────────── детектор ─────────────────────────
-def http_code(url, extra=""):
-    _, out = sh("curl -s -o /dev/null -m 12 -w '%{http_code}' --socks5 " + SOCKS + " " + extra + " " + url, timeout=20)
-    out = out.strip()
-    return out[-3:] if out else "000"
-
-
-def check_vpn():
-    _, out = sh("curl -s -m 8 --socks5 " + SOCKS + " https://ipinfo.io/json", timeout=15)
-    try:
-        j = json.loads(out)
-        return j.get("country"), j.get("ip")
-    except Exception:
-        return None, None
-
-
 _TS = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d),\d+ \| (ERROR|CRITICAL) \| (.*)$")
 
 
@@ -156,20 +147,19 @@ def detect():
         facts["svc:" + s] = st
         if st != "active":
             probs.append({"code": "svc:" + s, "text": "сервис %s: %s" % (s, st)})
-    country, ip = check_vpn()
-    facts["vpn"] = "%s / %s" % (country, ip)
-    if not country:
-        probs.append({"code": "vpn:down", "text": "VPN-выход не отвечает (ipinfo через SOCKS)"})
+    net = network_checks.probe(read_file(GROQ_KEY_F), route=network_checks.proxy_args(fallback=SOCKS))
+    facts["vpn"] = ("%s / %s" % (net['country'], net['ip']) if net['ip'] else
+                    "выход работает; геолокация недоступна" if net['reachable'] else "нет ответа")
+    facts["local_adguard"] = net['local_adguard']
+    facts["telegram"], facts["groq"] = net['telegram'], net['groq']
+    if not net['reachable']:
+        probs.append({"code": "vpn:down", "text": "Нет ответа через активный прокси"})
     else:
-        tg = http_code("https://api.telegram.org")
-        facts["telegram"] = tg
-        if tg == "000":
-            probs.append({"code": "tg:down", "text": "Telegram недоступен через VPN"})
-        key = read_file(GROQ_KEY_F)
-        gq = http_code("https://api.groq.com/openai/v1/models", "-H 'Authorization: Bearer " + key + "'")
-        facts["groq"] = gq
-        if gq != "200":
-            probs.append({"code": "groq:" + gq, "text": "Groq отвечает HTTP " + gq})
+        if net['telegram'] == '000':
+            probs.append({"code": "tg:down", "text": "Telegram недоступен через активный прокси"})
+        if net['groq'] != '200':
+            probs.append({"code": "groq:" + net['groq'], "text": "Groq: " + (
+                "ключ не задан" if net['groq'] == 'no-key' else "HTTP " + net['groq'])})
     errs = recent_errors(300)
     facts["errors_5min"] = len(errs)
     if len(errs) >= ERR_THRESHOLD:
@@ -246,6 +236,8 @@ def act_restart(svc, state, actions):
 
 
 def act_vpn_repick(state, actions):
+    if not network_checks.proxy_args(fallback=SOCKS)[1]:
+        return "отказ: активный маршрут не использует локальный AdGuard"
     ok, why = _allowed(state, "vpn_repick")
     if not ok:
         return "отказ: " + why
@@ -336,10 +328,11 @@ def groq_chat(messages, tools=None, tool_choice="auto"):
         body["tool_choice"] = tool_choice
     key = read_file(GROQ_KEY_F)
     p = subprocess.run(
-        ["curl", "-s", "-m", "90", "--socks5", SOCKS,
+        ["curl", "-s", "-m", "90", "--noproxy", ""] + network_checks.proxy_args(fallback=SOCKS)[0] + [
          "-H", "Authorization: Bearer " + key, "-H", "Content-Type: application/json",
          "--data-binary", "@-", "https://api.groq.com/openai/v1/chat/completions"],
-        input=json.dumps(body), capture_output=True, text=True, timeout=100)
+        input=json.dumps(body), capture_output=True, text=True, timeout=100,
+        env={k: v for k, v in os.environ.items() if k != "LD_PRELOAD"})
     try:
         j = json.loads(p.stdout)
     except Exception:
@@ -478,15 +471,17 @@ def build_context(persisted, actions, probs_now, facts):
 
 
 # ───────────────────────── первая помощь ─────────────────────────
-def first_aid(persisted, state, actions):
+def first_aid(persisted, state, actions, facts=None):
     codes = {p["code"] for p in persisted}
-    if "vpn:down" in codes or "svc:adguardvpn" in codes:
+    local = (facts or {}).get("local_adguard", False)
+    if "svc:adguardvpn" in codes or ("vpn:down" in codes and local):
         act_restart("adguardvpn", state, actions)
         return
     for c in sorted(codes):
         if c.startswith("svc:") and c[4:] in RESTARTABLE:
             act_restart(c[4:], state, actions)
-    if any(c.startswith("groq:") for c in codes):
+    # 401/429/5xx are key/rate/provider failures, not a reason to tear down VPN.
+    if local and "groq:403" in codes:
         act_vpn_repick(state, actions)
 
 
@@ -496,7 +491,7 @@ def tg_send(text):
     if not token or not CHAT:
         log("tg_send: нет токена/чата")
         return False
-    args = ["curl", "-s", "-m", "20", "--socks5", SOCKS,
+    args = ["curl", "-s", "-m", "20", "--noproxy", ""] + network_checks.proxy_args(fallback=SOCKS)[0] + [
             "https://api.telegram.org/bot" + token + "/sendMessage",
             "--data-urlencode", "chat_id=%s" % CHAT,
             "--data-urlencode", "text=" + text,
@@ -505,7 +500,8 @@ def tg_send(text):
     if TOPIC:
         args += ["--data-urlencode", "message_thread_id=%s" % TOPIC]
     try:
-        p = subprocess.run(args, capture_output=True, text=True, timeout=30)
+        p = subprocess.run(args, capture_output=True, text=True, timeout=30,
+                           env={k: v for k, v in os.environ.items() if k != "LD_PRELOAD"})
     except Exception as e:
         log("tg_send exc: %s" % e)
         return False
@@ -548,7 +544,7 @@ def _save_report(sig, persisted, actions, final_probs, report, manual):
         log("save_report fail: %s" % e)
 
 
-def main():
+def _main():
     global DRY, READONLY
     argv = sys.argv[1:]
     DRY = "--dry" in argv
@@ -569,14 +565,22 @@ def main():
     prev = set(state.get("pending", []))
     state["pending"] = codes
 
+    inc = state.get("incident") or {}
+    # Migrate legacy signatures; remember each component through the whole outage.
+    seen = set(inc.get("seen", inc.get("sig", "").split("|"))) - {"", "manual"}
     if not probs and not force:
-        if state.get("incident"):
-            tg_send("✅ <b>AI-Ops: всё восстановлено</b>\n" + html.escape(fmt_facts(facts)))
-            _save_report("recovered", [], [], [], "Все проблемы устранены.", False)
-            state["incident"] = None
+        if inc:
+            inc["healthy_runs"] = inc.get("healthy_runs", 0) + 1
+            state["incident"] = inc
+            if inc["healthy_runs"] >= 2:
+                tg_send("✅ <b>AI-Ops: всё восстановлено</b>\n" + html.escape(fmt_facts(facts)))
+                _save_report("recovered", [], [], [], "Все проблемы устранены (две проверки подряд).", False)
+                state["incident"] = None
         save_state(state)
         log("ok")
         return
+    if inc:
+        inc["healthy_runs"] = 0
 
     persisted = probs if force else [p for p in probs if p["code"] in prev]
     if not persisted and not force:
@@ -585,20 +589,21 @@ def main():
         return
 
     sig = "|".join(sorted(p["code"] for p in persisted)) or "manual"
-    inc = state.get("incident") or {}
-    if not force and inc.get("sig") == sig and time.time() - inc.get("ts", 0) < COOLDOWN:
+    new_codes = {p["code"] for p in persisted} - seen
+    # Changing error counts or a temporarily disappearing symptom never resets cooldown.
+    if not force and inc and not new_codes and time.time() - inc.get("ts", 0) < COOLDOWN:
         save_state(state)
         log("cooldown: " + sig)
         return
 
     log("incident: " + sig)
     actions = []
-    first_aid(persisted, state, actions)
+    first_aid(persisted, state, actions, facts)
     if actions and not DRY:
         time.sleep(15)
         probs, facts = detect()
 
-    if facts.get("groq") == "200":
+    if facts.get("groq") == "200" and (force or new_codes or actions):
         try:
             report = agent(build_context(persisted, actions, probs, facts), state, actions)
         except Exception as ex:
@@ -609,12 +614,35 @@ def main():
 
     if actions and not DRY:
         probs, facts = detect()
-    tg_send(compose(persisted, actions, probs, report, force))
-    _save_report(sig, persisted, actions, probs, report, force)
+    notified = set(inc.get("notified", seen))
+    confirmed = {p["code"] for p in persisted}
+    retry = confirmed - notified and time.time() - inc.get("notify_attempt", 0) >= COOLDOWN
+    notify = force or new_codes or retry
+    if notify:
+        delivered = tg_send(compose(persisted, actions, probs, report, force))
+        if delivered:
+            notified.update(confirmed)
+    if force or new_codes or actions:
+        _save_report(sig, persisted, actions, probs, report, force)
     state["pending"] = sorted(p["code"] for p in probs)
-    state["incident"] = {"sig": sig, "ts": time.time()} if probs else None
+    state["incident"] = {"sig": sig, "ts": time.time(), "seen": sorted(seen | confirmed),
+                         "notified": sorted(notified),
+                         "notify_attempt": time.time() if notify else inc.get("notify_attempt", 0),
+                         "healthy_runs": 0 if probs else 1}
     save_state(state)
     log("done: actions=%d, left=%d" % (len(actions), len(probs)))
+
+
+def main():
+    # Timer and manual audit must not repair/send the same incident concurrently.
+    BASE.mkdir(parents=True, exist_ok=True)
+    with (BASE / 'run.lock').open('a') as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            log('already running')
+            return
+        _main()
 
 
 if __name__ == "__main__":
