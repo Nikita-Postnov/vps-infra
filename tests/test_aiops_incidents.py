@@ -19,13 +19,16 @@ def ops(tmp_path, monkeypatch):
     spec.loader.exec_module(module)
     monkeypatch.setattr(sys, 'argv', ['ai_ops.py'])
     sent, reports, repairs = [], [], []
+    module.original_save_report = module._save_report
     monkeypatch.setattr(module, 'tg_send', lambda text: sent.append(text) or True)
+    monkeypatch.setattr(module, 'read_file', lambda *_: '')
     monkeypatch.setattr(module, '_save_report', lambda *args: reports.append(args))
     module.original_first_aid = module.first_aid
     monkeypatch.setattr(module, 'first_aid', lambda *args: repairs.append(args[0]))
     monkeypatch.setattr(module.time, 'sleep', lambda *_: None)
     clock = [10000]
     monkeypatch.setattr(module.time, 'time', lambda: clock[0])
+    monkeypatch.setattr(module.runtime_checks, 'command', lambda *a, **kw: (124, ''))
 
     def run(*codes, advance=180):
         clock[0] += advance
@@ -104,6 +107,7 @@ def test_missing_geolocation_is_not_vpn_failure(ops, monkeypatch):
     module, *_ = ops
     monkeypatch.setattr(module, 'sh', lambda *a, **k: (0, 'active'))
     monkeypatch.setattr(module, 'recent_errors', lambda *_: [])
+    monkeypatch.setattr(module.runtime_checks, 'http_health', lambda *_: (True, 'HTTP 200'))
     monkeypatch.setattr(module.network_checks, 'probe', lambda *a, **k: {
         'country': None, 'ip': None, 'reachable': True, 'local_adguard': False, 'telegram': '302', 'groq': '403'})
     problems, facts = module.detect()

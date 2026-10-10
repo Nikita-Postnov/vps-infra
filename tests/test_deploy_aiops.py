@@ -24,13 +24,14 @@ def run(tmp_path, active=False, manual=False):
     return result, target, calls.read_text()
 
 
-def test_installs_two_modules_and_keeps_live_data(tmp_path):
+def test_installs_runtime_checks_and_keeps_live_data(tmp_path):
     result, target, calls = run(tmp_path)
     assert result.returncode == 0, result.stderr
     for name in ('config.json', 'state.json', 'reports.jsonl'):
         assert (target / name).read_text() == 'original ' + name
     assert 'def main()' in (target / 'ai_ops.py').read_text()
     assert 'def probe(' in (target / 'network_checks.py').read_text()
+    assert 'def http_health(' in (target / 'runtime_checks.py').read_text()
     assert next(target.glob('code-backup.*/ai_ops.py')).read_text() == 'original ai_ops.py'
     assert 'stop ai_ops.timer' in calls and 'start ai_ops.timer' in calls
     assert not list(target.glob('.deploy.*'))

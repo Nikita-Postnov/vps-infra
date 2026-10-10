@@ -21,13 +21,14 @@ mkdir -p -- "$target_dir"
 exec 9>"$target_dir/run.lock"
 flock -n 9 || { echo 'AI-Ops сейчас занят; обновление не выполнено.' >&2; exit 1; }
 staging_dir=$(mktemp -d "$target_dir/.deploy.XXXXXX")
-install -m 644 "$source_dir/ai_ops.py" "$source_dir/network_checks.py" "$staging_dir/"
-python3 -m py_compile "$staging_dir/ai_ops.py" "$staging_dir/network_checks.py"
+install -m 644 "$source_dir/ai_ops.py" "$source_dir/network_checks.py" "$source_dir/runtime_checks.py" "$staging_dir/"
+python3 -m py_compile "$staging_dir/ai_ops.py" "$staging_dir/network_checks.py" "$staging_dir/runtime_checks.py"
 backup_dir=$(mktemp -d "$target_dir/code-backup.XXXXXX")
-for name in ai_ops.py network_checks.py; do
+for name in ai_ops.py network_checks.py runtime_checks.py; do
   if [ -f "$target_dir/$name" ]; then cp -p -- "$target_dir/$name" "$backup_dir/$name"; fi
 done
-# The timer is stopped and the shared lock is held through both replacements.
+# The timer is stopped and the shared lock is held through all replacements.
 mv -f -- "$staging_dir/network_checks.py" "$target_dir/network_checks.py"
+mv -f -- "$staging_dir/runtime_checks.py" "$target_dir/runtime_checks.py"
 mv -f -- "$staging_dir/ai_ops.py" "$target_dir/ai_ops.py"
 echo "AI-Ops обновлён. Предыдущий код: $backup_dir"
