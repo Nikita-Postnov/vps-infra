@@ -22,6 +22,7 @@
 Результаты: /tmp/vk_e2e/  (sheet.png — все экраны всех режимов, report.json)
 """
 import base64
+import fcntl
 import hashlib
 import hmac
 import json
@@ -36,6 +37,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from e2e_reporting import RequestLog, api_tuple
+
 os.environ.pop("LD_PRELOAD", None)  # proxychains не нужен: всё локально
 
 BASE = os.environ.get("E2E_BASE", "http://127.0.0.1:8081")
@@ -46,6 +49,14 @@ VKSEC_FILE = os.environ.get("E2E_VKSEC_FILE", "/root/telegram_bot/Data/vk_app_se
 OUT = os.environ.get("E2E_OUT", "/tmp/vk_e2e")
 PUBLIC = os.environ.get("E2E_PUBLIC", "")  # иначе автоопределение из tailscale
 OWNER_TG, OWNER_VK, APP_ID = 507121583, 508804553, 54698496
+
+# Code deployment and concurrent manual/timer checks share this lock.
+_run_lock = open(os.environ.get('E2E_LOCK', os.path.join(os.path.dirname(__file__), 'e2e-run.lock')), 'a')
+try:
+    fcntl.flock(_run_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except BlockingIOError:
+    print('E2E уже выполняется или обновляется. Повтори после завершения.')
+    sys.exit(2)
 
 try:
     from playwright.sync_api import sync_playwright
@@ -63,7 +74,8 @@ for f in os.listdir(OUT):
 
 opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 FAILS, WARNS = [], []
-REPORT = {"ts": time.strftime("%Y-%m-%d %H:%M:%S"), "net": {}, "modes": {}}
+REPORT = {"ts": time.strftime("%Y-%m-%d %H:%M:%S"), "net": {}, "modes": {},
+          "run_id": os.environ.get("E2E_RUN_ID", "")}
 
 
 def ok(msg, info=""):
@@ -343,7 +355,8 @@ def run_mode(p_browser, m):
     key = m["key"]
     print(f"\n2.{MODES.index(m) + 1} Режим: {m['title']}")
     st = dict(api=[], writes_blocked=[], ext_failed=[], app_failed=[], console=[], pageerr=[],
-              dialogs=[], plan=[], popups=[], downloads=[], hdr=None, inflight={}, t0=time.time())
+              dialogs=[], plan=[], popups=[], downloads=[], hdr=None, inflight={}, t0=time.time(),
+              phase="Загрузка", requests=RequestLog())
     R = dict(title=m["title"], tabs=[], ok=True)
     ctx = p_browser.new_context(color_scheme="dark", locale="ru-RU",
                                 timezone_id="Europe/Moscow", **m["ctx"])
@@ -370,6 +383,8 @@ def run_mode(p_browser, m):
     def on_req(rq):
         if is_app(rq.url):
             st["inflight"][id(rq)] = time.time()
+            if urllib.parse.urlparse(rq.url).path.startswith("/api/"):
+                st["requests"].start(id(rq), rq.method, rq.url, st["phase"], time.time())
             if "/api/" in rq.url and st["hdr"] is None:
                 h = rq.headers.get("x-telegram-init-data")
                 if h:
@@ -382,17 +397,28 @@ def run_mode(p_browser, m):
             if is_app(rq.url):
                 if "e2e_blocked" not in err and "ERR_ABORTED" not in err:
                     st["app_failed"].append(f"{urllib.parse.urlparse(rq.url).path} {err}")
+                    st["requests"].finish(id(rq), 0, time.time())
+                else:
+                    st["requests"].discard(id(rq))
             else:
                 st["ext_failed"].append(f"{urllib.parse.urlparse(rq.url).netloc} {err}")
             return
         if is_app(rq.url) and "/api/" in rq.url:
+            payload = None
             try:
                 resp = rq.response()
                 code = resp.status if resp else 0
+                if (code >= 400 and urllib.parse.urlparse(rq.url).path.startswith('/api/memes/online/')
+                        and 'application/json' in resp.headers.get('content-type', '')):
+                    try:
+                        payload = resp.json()
+                    except Exception:
+                        pass
             except Exception:
                 code = 0
             st["api"].append((rq.method, urllib.parse.urlparse(rq.url).path, code,
                               int((time.time() - t) * 1000) if t else -1))
+            st["requests"].finish(id(rq), code, time.time(), payload)
 
     ctx.on("request", on_req)
     ctx.on("requestfinished", lambda rq: on_done(rq))
@@ -501,9 +527,10 @@ def run_mode(p_browser, m):
         if check("VKWebAppInit" in names, "VKWebAppInit ушёл в мост VK (иначе белый сплэш)",
                  f"через {bridge[names.index('VKWebAppInit')][2]} мс" if "VKWebAppInit" in names else "не ушёл"):
             pass
-    bad_api = [a for a in st["api"] if a[2] >= 400 or a[2] == 0]
-    check(not bad_api, "все /api при загрузке ответили успешно",
-          f"{len(st['api'])} запросов" if not bad_api else "; ".join(f"{a[1]}→{a[2]}" for a in bad_api[:5]))
+    # API failures are collected after all phases: a slow response can arrive later.
+    bad_api = st["requests"].failures().get("Загрузка", [])
+    if not bad_api:
+        ok("все /api при загрузке ответили успешно", f"{len(st['api'])} запросов")
     errs0 = env["errs"] + st["pageerr"]
     check(not errs0, "нет JS-ошибок при загрузке", "; ".join(errs0[:3])[:240])
     if st["app_failed"]:
@@ -515,7 +542,8 @@ def run_mode(p_browser, m):
     if m.get("tabs", True):
         print(f"   вкладок: {len(tabs)}")
         for i, label in enumerate(tabs):
-            a0, e0 = len(st["api"]), len(env["errs"]) + len(st["pageerr"])
+            e0 = len(env["errs"]) + len(st["pageerr"])
+            st["phase"] = label
             st["console"].clear()
             clicked = fr.evaluate(JS_CLICK_TAB, i)
             quiet = wait_idle(10)
@@ -523,8 +551,9 @@ def run_mode(p_browser, m):
             s_ = fr.evaluate(JS_STATE)
             errs_now = fr.evaluate("() => window.__errs || []") + st["pageerr"]
             new_errs = errs_now[e0:]
-            api = st["api"][a0:]
-            bad = [f"{x[1]}→{x[2]}" for x in api if x[2] >= 400 or x[2] == 0]
+            records = st["requests"].for_phase(label)
+            api = [api_tuple(record) for record in records]
+            bad = st["requests"].failures().get(label, [])
             shot = f"{OUT}/{key}_{i:02d}.png"
             try:
                 page.screenshot(path=shot)
@@ -539,7 +568,7 @@ def run_mode(p_browser, m):
             if not clicked:
                 probs.append("не кликнулась")
             if bad:
-                probs.append("API: " + ", ".join(bad[:3]))
+                print("   API: " + ", ".join(bad[:3]))
             if new_errs:
                 probs.append("JS: " + new_errs[0][:100])
             if s_["stuck"]:
@@ -548,7 +577,7 @@ def run_mode(p_browser, m):
                 probs.append("на экране: " + s_["errTxt"][0])
             if s_["broken"]:
                 probs.append(f"битых картинок {len(s_['broken'])}")
-            mark = "❌" if probs else "✅"
+            mark = "❌" if probs or bad else "✅"
             if probs:
                 FAILS.append(f"{key}/{label}: {'; '.join(probs)}")
                 R["ok"] = False
@@ -558,6 +587,7 @@ def run_mode(p_browser, m):
                   f"{f' (медиана {int(statistics.median(ms))} мс)' if ms else '':<20}"
                   f"{('  ' + lst) if lst else ''}{('  ⟶ ' + '; '.join(probs)) if probs else ''}")
 
+    st["phase"] = "Проверка шима и файлов"
     # ── API шима (только VK) ──
     if m["kind"] == "vk" and not m.get("public"):
         st["plan"] = ["dismiss", "accept", "accept", "accept"]
@@ -628,7 +658,17 @@ def run_mode(p_browser, m):
               + ", ".join(sorted(set(st["ext_failed"]))[:4]))
     R["writes_blocked"] = st["writes_blocked"]
     R["ext_failed"] = st["ext_failed"]
-    R["api_ms"] = [x[3] for x in st["api"] if x[3] >= 0]
+    wait_idle(10)
+    st["requests"].expire_pending(time.time())
+    for tab in R["tabs"]:
+        records = st["requests"].for_phase(tab["label"])
+        tab["api"] = [list(api_tuple(record)) for record in records]
+        tab["bad_api"] = st["requests"].failures().get(tab["label"], [])
+    R["api_details"] = st["requests"].records
+    R["api_ms"] = [record["ms"] for record in st["requests"].records]
+    for phase, errors in st["requests"].failures().items():
+        fail(f"{key}/{phase}: API: " + "; ".join(errors[:5]))
+        R["ok"] = False
     ctx.close()
     return R
 

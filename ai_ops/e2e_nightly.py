@@ -10,6 +10,7 @@
 """
 import json
 import os
+import secrets
 import subprocess
 import sys
 import time
@@ -33,15 +34,20 @@ def log(*a):
 def run_once():
     if not os.path.exists(PY):
         return 2, {"fails": [f"нет браузерного окружения {PY} (playwright)"]}, ""
+    run_id = secrets.token_hex(16)
     try:
-        r = subprocess.run([PY, E2E], capture_output=True, text=True, timeout=1200, env=ENV)
+        r = subprocess.run([PY, E2E], capture_output=True, text=True, timeout=1200,
+                           env={**ENV, "E2E_RUN_ID": run_id})
         rc, tail = r.returncode, (r.stdout + r.stderr)[-1500:]
     except subprocess.TimeoutExpired:
         return 3, {"fails": ["E2E не уложился в 20 минут"]}, ""
     try:
         rep = json.load(open(os.path.join(OUT, "report.json"), encoding="utf-8"))
+        if rep.get("run_id") != run_id:
+            raise ValueError('report belongs to another attempt')
     except Exception:
         rep = {"fails": [f"отчёт не создан (код {rc}): {tail[-200:]}"]}
+        rc = rc or 4  # A successful exit without this attempt's report is not green.
     return rc, rep, tail
 
 
@@ -106,7 +112,7 @@ def main():
     if not ok:
         text = "🚨 Ночная проверка Mini App не прошла (2 попытки):\n• " + "\n• ".join(fails[:8])
         sheet = os.path.join(OUT, "sheet.png")
-        if os.path.exists(sheet):
+        if rep.get('run_id') and os.path.exists(sheet):
             tg("sendPhoto", {"chat_id": CHAT, "message_thread_id": TOPIC, "caption": text[:1000]}, {"photo": sheet})
         else:
             tg("sendMessage", {"chat_id": CHAT, "message_thread_id": TOPIC, "text": text[:4000]})
