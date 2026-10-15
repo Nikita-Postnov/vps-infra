@@ -11,7 +11,7 @@ ROLLBACK_INPUT="${2:-}"
 ROLLBACK_SHA=""
 
 case "$SERVICE" in
-  united_bot) WORKDIR="$DEPLOY_ROOT/telegram_bot"; HEALTH_URL="http://127.0.0.1:9102/healthz" ;;
+  united_bot) WORKDIR="$DEPLOY_ROOT/telegram_bot"; HEALTH_URL="http://127.0.0.1:9102/healthz"; WAIT=120 ;;
   vk_bot)     WORKDIR="$DEPLOY_ROOT/vk_bot";        HEALTH_URL="" ;;
   dashboard)  WORKDIR="$DEPLOY_ROOT/dashboard"; HEALTH_URL="http://127.0.0.1:8081/api/health" ;;
   *) echo "ERR: unknown service $SERVICE (expect united_bot|vk_bot|dashboard)"; exit 2 ;;
@@ -64,7 +64,7 @@ while [ "$elapsed" -lt "$WAIT" ]; do
   state=$(systemctl is-active "${SERVICE}.service")
   if [ "$state" = "active" ]; then
     if [ -n "$HEALTH_URL" ]; then
-      code=$(curl -sS -m 5 -o /dev/null -w "%{http_code}" "$HEALTH_URL" 2>/dev/null)
+      code=$(curl --noproxy "*" -sS -m 5 -o /dev/null -w "%{http_code}" "$HEALTH_URL" 2>/dev/null)
       if [ "$code" = "200" ]; then ok=1; break; fi
     else
       sleep "$POLL"; elapsed=$((elapsed + POLL))
@@ -108,7 +108,7 @@ fi
 after=$(systemctl is-active "${SERVICE}.service")
 after_health="n/a"
 if [ -n "$HEALTH_URL" ]; then
-  after_health=$(curl -sS -m 5 -o /dev/null -w "%{http_code}" "$HEALTH_URL" 2>/dev/null)
+  after_health=$(curl --noproxy "*" -sS -m 5 -o /dev/null -w "%{http_code}" "$HEALTH_URL" 2>/dev/null)
 fi
 
 MSG="ALERT safe-deploy: ${SERVICE} failed health check. ${ROLLBACK_DESC}. State: ${after}; HTTP: ${after_health}"
