@@ -122,3 +122,108 @@ def test_ai_cannot_repick_unused_local_vpn(ops, monkeypatch):
     actions = []
     result = module.act_vpn_repick({}, actions)
     assert 'отказ' in result and actions == []
+
+
+def test_groq_payload_is_bounded_and_keeps_system_policy(ops, monkeypatch):
+    module, *_ = ops
+    import json
+    from types import SimpleNamespace
+    captured = []
+
+    def fake_run(args, **kwargs):
+        captured.append(json.loads(kwargs['input']))
+        return SimpleNamespace(stdout=json.dumps({'choices': [
+            {'message': {'role': 'assistant', 'content': 'OK'}}]}))
+
+    monkeypatch.setattr(module.subprocess, 'run', fake_run)
+    original_system = module.SYSTEM
+    large_context = 'ИНЦИДЕНТ GROQ 403 ' + 'лог события ' * 1200 + 'ПОСЛЕДНЯЯ ПРОВЕРКА 200'
+    result = module.groq_chat([
+        {'role': 'system', 'content': original_system},
+        {'role': 'user', 'content': large_context}], module.TOOLS)
+
+    assert result['content'] == 'OK'
+    body = captured[0]
+    assert body['max_tokens'] == 800
+    assert body['tools'] == module.TOOLS
+    assert module._groq_message_size(body['messages']) <= 4600
+    assert body['messages'][0]['content'] == original_system
+    assert 'ИНЦИДЕНТ GROQ 403' in body['messages'][1]['content']
+    assert 'ПОСЛЕДНЯЯ ПРОВЕРКА 200' in body['messages'][1]['content']
+
+
+def test_groq_history_compaction_keeps_valid_tool_pairs(ops):
+    module, *_ = ops
+    messages = [{'role': 'system', 'content': module.SYSTEM},
+                {'role': 'user', 'content': 'Инцидент: Groq 403'}]
+    for index in range(4):
+        call_id = 'call' + str(index)
+        messages.extend([
+            {'role': 'assistant', 'content': '', 'tool_calls': [
+                {'id': call_id, 'type': 'function', 'function': {
+                    'name': 'read_log', 'arguments': '{"source":"bot"}'}}]},
+            {'role': 'tool', 'tool_call_id': call_id, 'content': 'строка журнала ' * 250}])
+    bounded = module._bounded_groq_messages(messages, budget=3100)
+    assert module._groq_message_size(bounded) <= 3100
+    assert bounded[0] == messages[0]
+    calls = [tc['id'] for m in bounded for tc in m.get('tool_calls', [])]
+    replies = [m['tool_call_id'] for m in bounded if m['role'] == 'tool']
+    assert calls == replies
+    assert calls and calls[-1] == 'call3'
+    assert len(calls) < 4
+
+
+def test_groq_tpm_oversize_retries_once_with_smaller_context(ops, monkeypatch):
+    module, *_ = ops
+    sizes = []
+
+    def fake_raw(messages, tools, choice):
+        sizes.append(module._groq_message_size(messages))
+        if len(sizes) == 1:
+            raise RuntimeError('Groq: Request too large for model on tokens per minute (TPM): Limit 8000, Requested 8569')
+        return {'content': 'OK'}
+
+    monkeypatch.setattr(module, '_groq_chat_raw', fake_raw)
+    messages = [{'role': 'system', 'content': module.SYSTEM},
+                {'role': 'user', 'content': 'инцидент ' + 'логи ' * 6000}]
+    assert module.groq_chat(messages, module.TOOLS)['content'] == 'OK'
+    assert len(sizes) == 2 and sizes[1] < sizes[0] <= 4600
+    assert sizes[1] <= 3000
+
+
+def test_groq_tpm_oversize_does_not_loop_indefinitely(ops, monkeypatch):
+    module, *_ = ops
+    calls = []
+
+    def fake_raw(*args):
+        calls.append(1)
+        raise RuntimeError('Groq: Request too large for model on tokens per minute (TPM), rate limit reached')
+
+    monkeypatch.setattr(module, '_groq_chat_raw', fake_raw)
+    with pytest.raises(RuntimeError, match='Request too large'):
+        module.groq_chat([{'role': 'system', 'content': module.SYSTEM},
+                          {'role': 'user', 'content': 'incident ' * 1000}], module.TOOLS)
+    assert len(calls) == 2
+
+
+def test_groq_short_rate_limit_retry_still_works(ops, monkeypatch):
+    module, *_ = ops
+    calls = []
+
+    def fake_raw(*args):
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError('Groq: rate limit, try again in 2.8s')
+        return {'content': 'OK'}
+
+    monkeypatch.setattr(module, '_groq_chat_raw', fake_raw)
+    assert module.groq_chat([{'role': 'system', 'content': module.SYSTEM},
+                             {'role': 'user', 'content': 'Инцидент'}])['content'] == 'OK'
+    assert len(calls) == 2
+
+
+def test_groq_oversize_recognition_is_not_a_vpn_problem(ops):
+    module, *_ = ops
+    assert module._groq_tpm_oversize('Request too large for model on tokens per minute (TPM)')
+    assert not module._groq_tpm_oversize('Groq: HTTP 403')
+    assert not module._groq_tpm_oversize('Rate limit reached, try again in 3s')
