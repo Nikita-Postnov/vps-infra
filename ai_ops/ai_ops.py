@@ -394,8 +394,57 @@ SYSTEM = (
 )
 
 
+def _groq_clip(text, limit):
+    """Keep the incident summary and recent diagnostics within the request budget."""
+    if len(text) <= limit:
+        return text
+    marker = "\n[часть данных сокращена для лимита Groq]\n"
+    keep = limit - len(marker)
+    if keep <= 0:
+        return text[:limit]
+    left = keep // 2
+    return text[:left] + marker + text[-(keep - left):]
+
+
+def _groq_message_size(messages):
+    return len(json.dumps(messages, ensure_ascii=False))
+
+
+def _bounded_groq_messages(messages, budget=4600):
+    """Bound message history without truncating policy or breaking tool-call pairs."""
+    bounded = [dict(message) for message in messages]
+    for i, message in enumerate(bounded):
+        content = message.get("content")
+        if message.get("role") == "system" or not isinstance(content, str):
+            continue
+        limit = 2600 if i == 1 and message.get("role") == "user" else (
+            700 if message.get("role") == "tool" else 400)
+        message["content"] = _groq_clip(content, limit)
+
+    while _groq_message_size(bounded) > budget:
+        rounds = [i for i, message in enumerate(bounded) if i >= 2
+                  and message.get("role") == "assistant" and message.get("tool_calls")]
+        if len(rounds) > 1:
+            del bounded[rounds[0]:rounds[1]]
+            continue
+        candidates = [(len(message["content"]), i) for i, message in enumerate(bounded)
+                      if i and isinstance(message.get("content"), str)
+                      and len(message["content"]) > 120]
+        if not candidates:
+            break
+        size, index = max(candidates)
+        bounded[index]["content"] = _groq_clip(
+            bounded[index]["content"], max(120, size - max(150, size // 3)))
+    return bounded
+
+
+def _groq_tpm_oversize(error):
+    value = str(error).lower()
+    return "request too large" in value and ("tpm" in value or "tokens per minute" in value)
+
+
 def groq_chat(messages, tools=None, tool_choice="auto"):
-    body = {"model": MODEL, "messages": messages, "temperature": 0.2, "max_tokens": 1500}
+    body = {"model": MODEL, "messages": messages, "temperature": 0.2, "max_tokens": 800}
     if tools:
         body["tools"] = tools
         body["tool_choice"] = tool_choice
@@ -415,9 +464,8 @@ def groq_chat(messages, tools=None, tool_choice="auto"):
     return j["choices"][0]["message"]
 
 
-# GROQ-RETRY v1: Groq на бесплатном тарифе — 8000 токенов/мин на ВЕСЬ аккаунт (бот тоже
-# тратит). При «Rate limit … try again in 2.8s» раньше разбор инцидента просто терялся.
-# Теперь ждём столько, сколько просит Groq (+1 с, максимум 30 с), и повторяем до 2 раз.
+# Groq TPM is shared with the bot. Retry a too-large request once with a
+# smaller context; ordinary rate limits retain their bounded wait/retry logic.
 _groq_chat_raw = groq_chat
 
 
@@ -433,25 +481,26 @@ def _groq_rl_wait(txt):
 
 
 def groq_chat(messages, tools=None, tool_choice="auto"):
-    import time as _t
-    res = None
-    for attempt in range(3):
+    budget = 4600
+    shortened = False
+    rate_retries = 0
+    while True:
         try:
-            res = _groq_chat_raw(messages, tools, tool_choice)
-        except Exception as e:
-            w = _groq_rl_wait(str(e)) if attempt < 2 else None
-            if w is None:
+            return _groq_chat_raw(_bounded_groq_messages(messages, budget), tools, tool_choice)
+        except Exception as exc:
+            if _groq_tpm_oversize(exc):
+                if shortened:
+                    raise
+                budget = 3000
+                shortened = True
+                log("Groq TPM: повтор с сокращённым контекстом")
+                continue
+            wait = _groq_rl_wait(str(exc)) if rate_retries < 2 else None
+            if wait is None:
                 raise
-            log(f"groq rate limit -> жду {w:.1f} с и повторяю ({attempt + 1}/2)")
-            _t.sleep(w)
-            continue
-        w = _groq_rl_wait(str(res)[:800]) if (attempt < 2 and isinstance(res, dict) and res.get("error")) else None
-        if w is None:
-            return res
-        log(f"groq rate limit -> жду {w:.1f} с и повторяю ({attempt + 1}/2)")
-        _t.sleep(w)
-    return res
-
+            rate_retries += 1
+            log(f"groq rate limit -> жду {wait:.1f} с и повторяю ({rate_retries}/2)")
+            time.sleep(wait)
 
 def run_tool(name, args, state, actions, counter):
     if not isinstance(args, dict):
@@ -504,7 +553,7 @@ def agent(context, state, actions):
             log("tool %s(%s) -> %s" % (fn.get("name"), json.dumps(a, ensure_ascii=False), mask(res)[:120].replace("\n", " ")))
             msgs.append({"role": "tool", "tool_call_id": tc.get("id", ""), "content": mask(res)[:6000]})
     m = groq_chat(msgs + [{"role": "user", "content": "Лимит шагов исчерпан. Дай итоговый отчёт в заданном формате без вызова инструментов."}],
-                  TOOLS, tool_choice="none")
+                  tool_choice="none")
     return (m.get("content") or "").strip()
 
 
@@ -692,7 +741,11 @@ def _main():
         try:
             report = agent(build_context(persisted, actions, probs, facts), state, actions)
         except Exception as ex:
-            report = "(ИИ-анализ не удался: %s)" % mask(ex)
+            if _groq_tpm_oversize(ex):
+                report = ("(ИИ-анализ пропущен: превышен лимит токенов Groq даже после "
+                          "сокращения запроса; результаты проверок и автодействий указаны выше.)")
+            else:
+                report = "(ИИ-анализ не удался: %s)" % mask(str(ex)[:180])
             log("agent fail: %s" % mask(ex))
     elif facts.get('groq') != '200':
         report = "(Groq недоступен — выполнена только автоматическая первая помощь, без ИИ-анализа)"
