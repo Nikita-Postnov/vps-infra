@@ -74,6 +74,14 @@ while [ "$elapsed" -lt "$WAIT" ]; do
 done
 
 if [ "$ok" = "1" ]; then
+  #НП: Фиксируем успешно развёрнутый коммит атомарно.
+  record_dir="/var/lib/npcore/deployments"
+  mkdir -p "$record_dir"
+  record_tmp=$(mktemp "$record_dir/.${SERVICE}.sha.XXXXXX")
+  printf '%s\n' "$(git -C "$WORKDIR" rev-parse HEAD)" > "$record_tmp"
+  chmod 644 "$record_tmp"
+  mv -f "$record_tmp" "$record_dir/${SERVICE}.sha"
+
   echo "OK: $SERVICE is up after ${elapsed}s"
   exit 0
 fi
