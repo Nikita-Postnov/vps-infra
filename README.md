@@ -234,8 +234,26 @@ python3 -m pytest -q tests/test_aiops_incidents.py tests/test_aiops_recovery.py 
 
 ```sh
 bash scripts/deploy-e2e.sh
-python3 /root/ai_ops/e2e_nightly.py
 ```
+
+Если таймер активен, установщик после замены кода **сам ставит новую ночную E2E-проверку в очередь systemd**. Отдельно запускать `e2e_nightly.py` одновременно не нужно. Файл `/root/ai_ops/e2e_status.json`, на который опирается внешний сторож, **меняется только после настоящего завершения новой проверки**, а не при обновлении кода.
+
+Если код уже обновлён, но сторож продолжает сообщать о прежней ошибке, выполните вне активного прогона:
+
+```sh
+systemctl start e2e_nightly.service
+python3 - <<'PY'
+import json, datetime
+p = "/root/ai_ops/e2e_status.json"
+d = json.load(open(p, encoding="utf-8"))
+print("Результат:", "OK" if d.get("ok") else "FAIL")
+print("Время:", datetime.datetime.fromtimestamp(d.get("ts", 0), datetime.timezone.utc).isoformat())
+print("Попыток:", d.get("attempts"))
+print("Детали:", d.get("detail", ""))
+PY
+```
+
+При намеренно выключенном таймере автопроверка после деплоя не запускается; её можно явно включить через `NPCORE_E2E_VERIFY_AFTER_DEPLOY=1 bash scripts/deploy-e2e.sh` или отключить `NPCORE_E2E_VERIFY_AFTER_DEPLOY=0`. Если запуск новой проверки отклонён, развёртывание возвращает ошибку и сообщает, что сохранённый статус остался прежним.
 
 Установщик останавливает только таймер на время замены кода, отказывается работать во время текущей проверки, сохраняет предыдущие файлы в `e2e-code-backup.*` и возвращает таймер в прежнее состояние. Ключи и текущие отчёты сохраняются. `deploy-aiops.sh` остаётся установщиком AI-Ops; для браузерной проверки нужен `deploy-e2e.sh`.
 
