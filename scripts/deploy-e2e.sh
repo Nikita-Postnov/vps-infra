@@ -32,3 +32,18 @@ mv -f -- "$staging_dir/e2e_reporting.py" "$target_dir/e2e_reporting.py"
 mv -f -- "$staging_dir/vk_e2e.py" "$target_dir/vk_e2e.py"
 mv -f -- "$staging_dir/e2e_nightly.py" "$target_dir/e2e_nightly.py"
 echo "E2E обновлён. Предыдущий код: $backup_dir"
+#НП: Сохранённый e2e_status.json относится к прежнему коду и не должен
+#НП: оставаться единственным источником данных внешнего сторожа до завтра.
+#НП: После окончания записи освобождаем lock перед запуском новой проверки.
+flock -u 9
+recheck="${NPCORE_E2E_VERIFY_AFTER_DEPLOY:-$timer_was_active}"
+if [ "$recheck" = 1 ]; then
+  if ! systemctl start --no-block e2e_nightly.service; then
+    echo "E2E обновлён, но повторная проверка НЕ запущена: e2e_status.json пока прежний" >&2
+    exit 1
+  fi
+  echo "Новая E2E-проверка запущена через systemd. e2e_status.json изменится после полного прогона."
+  echo "Проверка результата: systemctl status e2e_nightly.service --no-pager; cat /root/ai_ops/e2e_status.json"
+else
+  echo "Автопроверка отключена; e2e_status.json пока хранит предыдущий результат."
+fi
