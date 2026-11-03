@@ -365,6 +365,26 @@ def run_mode(p_browser, m):
     def on_route(route):
         rq = route.request
         u = urllib.parse.urlparse(rq.url)
+        if u.path == "/api/memes/online/feed" and rq.method == "POST":
+            #НП: Поиск мемов через POST записывает историю показов; E2E не должен менять её.
+            #НП: Подменяем только этот запрос корректной выдачей без загрузки медиа извне.
+            st["writes_blocked"].append(f"{rq.method} {u.path}")
+            return route.fulfill(
+                status=200, content_type="application/json",
+                headers={"Cache-Control": "no-store"},
+                body=json.dumps({
+                    "ok": True,
+                    "items": [{
+                        "id": "e2e-meme-00000001",
+                        "kind": "image",
+                        "title": "E2E: проверочный мем",
+                        "url": "https://example.invalid/e2e-meme",
+                        "source": "https://example.invalid/e2e-meme",
+                    }],
+                    "page": 1,
+                    "exhausted": True,
+                }, ensure_ascii=False),
+            )
         if "/restart/" in u.path or (rq.method not in ("GET", "HEAD", "OPTIONS") and u.path.startswith("/api/")):
             st["writes_blocked"].append(f"{rq.method} {u.path}")
             return route.fulfill(status=200, content_type="application/json",
@@ -577,6 +597,9 @@ def run_mode(p_browser, m):
                 probs.append("на экране: " + s_["errTxt"][0])
             if s_["broken"]:
                 probs.append(f"битых картинок {len(s_['broken'])}")
+            if "Мемы" in label and not fr.evaluate(
+                    "() => !!document.querySelector('#memes-gallery .meme-card')"):
+                probs.append("тестовая карточка мемов не отобразилась")
             mark = "❌" if probs or bad else "✅"
             if probs:
                 FAILS.append(f"{key}/{label}: {'; '.join(probs)}")
