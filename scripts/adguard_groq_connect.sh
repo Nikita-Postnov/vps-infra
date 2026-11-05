@@ -129,7 +129,11 @@ ensure(){
   for i in $(seq 1 "$tries"); do
     "$CLI" connect -l "$bl" >/dev/null 2>&1; sleep 3
     c=$(groq_code)
-    if [ "$c" = "200" ]; then lat=$(groq_lat); ip=$(exit_ip); [ -n "$ip" ] && echo "$ip" > "$OKIP"; echo "restored $bl (попытка $i) lat=${lat}s ip=$ip"; exit 0; fi
+    tg=$(tg_code)
+    if [ "$tg" != "000" ]; then
+      echo "Telegram восстановился через VPN (HTTP=$tg, Groq=$c), переподключения прекращены"
+      return 0
+    fi
   done
   tg=$(tg_code)
   if [ "$tg" != "000" ]; then
