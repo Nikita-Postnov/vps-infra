@@ -263,10 +263,20 @@ def finish_action(record, state, rc, verified, detail):
     save_state(state)
 
 
+def _adguard_telegram_healthy():
+    code = network_checks.curl(
+        "https://api.telegram.org/", code=True, timeout=8,
+        route=["--proxy", "socks5h://127.0.0.1:1081"],
+    )
+    return code not in ("000", "")
+
+
 def act_restart(svc, state, actions):
     if svc not in RESTARTABLE or not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.@-]*', svc):
         return "запрещено: %s не в белом списке" % svc
     base_service = runtime_checks.unit_name(svc)
+    if base_service == 'adguardvpn' and _adguard_telegram_healthy():
+        return 'отказ: Telegram отвечает через AdGuard; перезапуск общего VPN запрещён'
     network_fault = base_service == 'adguardvpn' and 'vpn:down' in CONFIRMED
     if not {'svc:' + svc, 'health:' + svc} & CONFIRMED and not network_fault:
         return 'отказ: сбой сервиса не подтверждён двумя проверками'
@@ -317,6 +327,8 @@ def act_vpn_repick(state, actions):
     before = network_checks.probe(read_file(GROQ_KEY_F), route=network_checks.proxy_args(fallback=SOCKS))
     if before['groq'] != '403' or not before['local_adguard']:
         return 'отказ: причина для смены выхода больше не подтверждается'
+    if _adguard_telegram_healthy():
+        return 'отказ: Telegram работает через AdGuard; нельзя разрывать канал ради Groq'
     if DRY:
         actions.append("[dry] vpn_repick")
         return "dry-run: vpn_repick не выполнен"
