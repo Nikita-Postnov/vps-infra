@@ -122,8 +122,74 @@ ensure(){
   pick
 }
 
+
+ensure_safe(){
+  local tg now last loc rc
+
+  exec 9>"${ADG_LOCK_FILE:-/run/lock/npcore_adguard.lock}" || return 1
+
+  if ! flock -n 9; then
+    echo "Восстановление VPN уже выполняется"
+    return 0
+  fi
+
+  tg=$(tg_code)
+
+  case "$tg" in
+    [1-5][0-9][0-9])
+      echo "Telegram работает (HTTP=$tg): VPN не переключаю"
+      return 0
+      ;;
+  esac
+
+  sleep 5
+  tg=$(tg_code)
+
+  case "$tg" in
+    [1-5][0-9][0-9])
+      echo "Telegram восстановился: VPN не переключаю"
+      return 0
+      ;;
+  esac
+
+  now=$(date +%s)
+  last=$(cat "${ADG_RECONNECT_TS:-/root/.adguard_last_reconnect}" 2>/dev/null || echo 0)
+
+  case "$last" in
+    ''|*[!0-9]*) last=0 ;;
+  esac
+
+  if [ "$last" -le "$now" ] && [ "$((now-last))" -lt 600 ]; then
+    echo "Переподключение запрещено: действует интервал 10 минут"
+    return 1
+  fi
+
+  printf '%s\n' "$now" > "${ADG_RECONNECT_TS:-/root/.adguard_last_reconnect}" || return 1
+
+  loc=$(cat "$STATE" 2>/dev/null || true)
+  [ -n "$loc" ] || loc="${CANDIDATES[0]}"
+
+  echo "Telegram недоступен после двух проверок: одна попытка восстановления"
+
+  "$CLI" connect -l "$loc" >/dev/null 2>&1
+  rc=$?
+
+  sleep 3
+  tg=$(tg_code)
+
+  case "$tg" in
+    200|302)
+      echo "Telegram восстановлен: HTTP=$tg"
+      return 0
+      ;;
+  esac
+
+  echo "Восстановление не подтверждено: HTTP=$tg, rc=$rc"
+  return 1
+}
+
 case "${1:-ensure}" in
   pick) pick ;;
-  *) ensure ;;
+  *) ensure_safe; exit $? ;;
 esac
 exit 0
