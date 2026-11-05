@@ -71,7 +71,17 @@ tg_code(){ curl -s -o /dev/null -m 10 -w "%{http_code}" --socks5-hostname "$SOCK
 STRIKES=${ADG_STRIKES:-/root/.adguard_groq_strikes}
 ensure(){
   local c lat bl="" reason tg n need i kind tries
+  tg=$(tg_code)
+  if [ "$tg" != "000" ]; then
+    rm -f "$STRIKES"
+    echo "Telegram доступен через VPN (HTTP=$tg): не переключаю общий канал из-за Groq"
+    return 0
+  fi
   c=$(groq_code)
+  if [ "$c" = "200" ]; then
+    echo "Telegram не отвечает, Groq отвечает: переподключение общего VPN запрещено без подтверждения общей аварии"
+    return 1
+  fi
   if [ "$c" != "200" ]; then
     for i in 1 2; do sleep 5; c=$(groq_code); [ "$c" = "200" ] && break; done
   fi
@@ -96,19 +106,26 @@ ensure(){
   fi
   tg=$(tg_code)
   if [ "$tg" != "000" ]; then
-    n=$(( $(cat "$STRIKES" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$STRIKES"
-    if [ "$n" -lt "$need" ]; then
-      echo "$reason, но туннель жив (telegram=$tg) -> не трогаю ($n/$need)"; exit 0
-    fi
-    echo "$reason $n раз подряд -> relocate"
-  else
-    echo "$reason и Telegram не отвечает (туннель мёртв) -> relocate"; kind=dead
+    rm -f "$STRIKES"
+    echo "Telegram восстановился (HTTP=$tg) — VPN не переподключаю"
+    return 0
   fi
+  echo "$reason, Telegram не отвечает: проверяю ограничение частоты переподключений"
+  local cooldown_file now last
+  cooldown_file=${ADG_RECONNECT_TS:-/root/.adguard_last_reconnect}
+  now=$(date +%s)
+  last=$(cat "$cooldown_file" 2>/dev/null || echo 0)
+  case "$last" in ""|*[!0-9]*) last=0 ;; esac
+  if [ "$((now - last))" -lt 600 ]; then
+    echo "Канал уже переподключался менее 10 минут назад — новое переключение пропущено"
+    return 1
+  fi
+  printf "%s\n" "$now" > "$cooldown_file" 2>/dev/null || true
   rm -f "$STRIKES"
   [ -f "$STATE" ] && bl=$(cat "$STATE" 2>/dev/null)
   [ -z "$bl" ] && bl="${CANDIDATES[0]}"
   # 403/пинг — лотерея IP, есть смысл попробовать несколько раз; иначе — одна попытка
-  tries=1; [ "$kind" = "403" ] || [ "$kind" = "lat" ] && tries=5
+  tries=1
   for i in $(seq 1 "$tries"); do
     "$CLI" connect -l "$bl" >/dev/null 2>&1; sleep 3
     c=$(groq_code)
@@ -118,8 +135,8 @@ ensure(){
   if [ "$tg" != "000" ]; then
     echo "Groq всё ещё $c, но Telegram работает (telegram=$tg) -> туннель больше не дёргаю"; exit 0
   fi
-  echo "туннель не поднялся -> pick"
-  pick
+  echo "Telegram через VPN не восстановился; массовый подбор IP автоматически не запускаю"
+  return 1
 }
 
 case "${1:-ensure}" in
