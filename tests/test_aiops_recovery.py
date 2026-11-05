@@ -162,6 +162,7 @@ def test_vpn_never_changes_for_unconfirmed_or_changed_cause(ops, monkeypatch, gr
 def test_vpn_result_is_verified_and_attempt_persisted(ops, monkeypatch, after_code, rc, verified):
     module, _ = prepare(ops, monkeypatch)
     module.CONFIRMED = {'groq:403'}
+    monkeypatch.setattr(module.network_checks, "curl", lambda *args, **kwargs: "000")
     monkeypatch.setattr(module.network_checks, 'proxy_args', lambda **kw: ([], True))
     responses = iter([{'groq': '403', 'local_adguard': True},
                       {'groq': after_code, 'telegram': '302', 'reachable': True}])
@@ -196,6 +197,7 @@ def test_private_keys_and_json_tokens_are_masked_in_context_and_reports(ops):
 def test_local_vpn_outage_requires_current_failure_and_verifies_network(ops, monkeypatch, route_local, reachable, commands_expected):
     module, commands = prepare(ops, monkeypatch, 'adguardvpn', status='active')
     module.CONFIRMED = {'vpn:down'}
+    monkeypatch.setattr(module.network_checks, "curl", lambda *args, **kwargs: "000")
     monkeypatch.setattr(module.network_checks, 'proxy_args', lambda **kw: ([], route_local))
     answers = iter([{'reachable': reachable}, {'reachable': True}])
     monkeypatch.setattr(module.network_checks, 'probe', lambda *a, **kw: next(answers))
@@ -232,3 +234,22 @@ def test_existing_outage_does_not_claim_groq_is_down_when_analysis_is_skipped(op
     module._main()
     assert len(sent) == 2
     assert 'Повторная проверка' in sent[-1] and 'Groq недоступен' not in sent[-1]
+
+
+def test_aiops_will_not_rotate_healthy_telegram_for_groq_403(ops, monkeypatch):
+    module, commands = prepare(ops, monkeypatch, "adguardvpn", status="active")
+    module.CONFIRMED = {"groq:403"}
+    monkeypatch.setattr(module.network_checks, "proxy_args", lambda **kw: ([], True))
+    monkeypatch.setattr(module.network_checks, "probe", lambda *a, **kw: {
+        "groq": "403", "local_adguard": True, "telegram": "302",
+    })
+    monkeypatch.setattr(module.network_checks, "curl", lambda *a, **kw: "302")
+    result = module.act_vpn_repick({}, [])
+    assert "Telegram работает" in result and commands == []
+
+
+def test_aiops_will_not_restart_healthy_adguard(ops, monkeypatch):
+    module, commands = prepare(ops, monkeypatch, "adguardvpn", status="active")
+    monkeypatch.setattr(module.network_checks, "curl", lambda *a, **kw: "302")
+    result = module.act_restart("adguardvpn", {}, [])
+    assert "Telegram отвечает" in result and commands == []
