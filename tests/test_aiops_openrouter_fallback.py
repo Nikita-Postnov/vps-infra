@@ -19,10 +19,10 @@ def test_groq_403_switches_single_request_to_openrouter(ops, monkeypatch):
         if "api.groq.com" in cmd[-1]:
             return SimpleNamespace(returncode=0, stdout=(
                 '{"error":{"message":"Access denied. Please check your network settings."}}'
-                "\\n__NPCORE_HTTP_STATUS__:403"))
+                "\n__NPCORE_HTTP_STATUS__:403"))
         return SimpleNamespace(returncode=0, stdout=(
             '{"choices":[{"message":{"role":"assistant","content":"Готово"}}]}'
-            "\\n__NPCORE_HTTP_STATUS__:200"))
+            "\n__NPCORE_HTTP_STATUS__:200"))
 
     monkeypatch.setattr(module.subprocess, "run", fake_run)
     result = module.groq_chat([{"role": "user", "content": "проверка"}], module.TOOLS)
@@ -44,7 +44,7 @@ def test_groq_401_does_not_fall_back(ops, monkeypatch):
         calls.append(cmd[-1])
         return SimpleNamespace(returncode=0, stdout=(
             '{"error":{"message":"Invalid API key"}}'
-            "\\n__NPCORE_HTTP_STATUS__:401"))
+            "\n__NPCORE_HTTP_STATUS__:401"))
 
     monkeypatch.setattr(module.subprocess, "run", fake_run)
     with pytest.raises(RuntimeError, match="HTTP 401"):
@@ -62,7 +62,7 @@ def test_active_fallback_does_not_call_groq(ops, monkeypatch):
         urls.append(cmd[-1])
         return SimpleNamespace(returncode=0, stdout=(
             '{"choices":[{"message":{"role":"assistant","content":"OK"}}]}'
-            "\\n__NPCORE_HTTP_STATUS__:200"))
+            "\n__NPCORE_HTTP_STATUS__:200"))
 
     monkeypatch.setattr(module.subprocess, "run", fake_run)
     assert module.groq_chat([{"role": "user", "content": "test"}])["content"] == "OK"
