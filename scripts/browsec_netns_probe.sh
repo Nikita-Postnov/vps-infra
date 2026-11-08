@@ -15,8 +15,7 @@ id npcore-browsec >/dev/null
 
 base_route=$(ip -4 route show default)
 work=$(mktemp -d /tmp/npcore-browsec-netprobe.XXXXXXXX)
-chown npcore-browsec:npcore-browsec "$work"
-chmod 700 "$work"
+chmod 711 "$work"
 ns_runner=''
 slirp_runner=''
 
@@ -44,6 +43,7 @@ cleanup() {
 trap cleanup EXIT
 
 printf 'nameserver 10.0.2.3\n' > "$work/resolv.conf"
+: > "$work/ns.pid"
 cat > "$work/child.sh" <<'CHILD'
 #!/usr/bin/env bash
 set -Eeuo pipefail
@@ -83,8 +83,8 @@ env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/var/lib/npcore-browsec \
     --output /dev/null --write-out 'HTTPS example.com: %{http_code}\n' \
     https://example.com/
 CHILD
-chown npcore-browsec:npcore-browsec "$work/resolv.conf" "$work/child.sh"
-chmod 600 "$work/resolv.conf"
+chown npcore-browsec:npcore-browsec "$work/resolv.conf" "$work/child.sh" "$work/ns.pid"
+chmod 600 "$work/resolv.conf" "$work/ns.pid"
 chmod 700 "$work/child.sh"
 
 echo '=== МАРШРУТ ХОСТА ДО ПРОВЕРКИ ==='
