@@ -134,7 +134,7 @@ def test_groq_payload_is_bounded_and_keeps_system_policy(ops, monkeypatch):
         captured.append(json.loads(kwargs['input']))
         return SimpleNamespace(returncode=0, stdout=json.dumps({'choices': [
             {'message': {'role': 'assistant', 'content': 'OK'}}]})
-            + '\\n__NPCORE_HTTP_STATUS__:200')
+            + '\n__NPCORE_HTTP_STATUS__:200')
 
     monkeypatch.setattr(module.subprocess, 'run', fake_run)
     monkeypatch.setattr(module, 'read_file', lambda *_: 'test-groq-key')
