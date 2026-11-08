@@ -136,6 +136,7 @@ def test_groq_payload_is_bounded_and_keeps_system_policy(ops, monkeypatch):
             {'message': {'role': 'assistant', 'content': 'OK'}}]}))
 
     monkeypatch.setattr(module.subprocess, 'run', fake_run)
+    monkeypatch.setattr(module, 'read_file', lambda *_: 'test-groq-key')
     original_system = module.SYSTEM
     large_context = 'ИНЦИДЕНТ GROQ 403 ' + 'лог события ' * 1200 + 'ПОСЛЕДНЯЯ ПРОВЕРКА 200'
     result = module.groq_chat([
