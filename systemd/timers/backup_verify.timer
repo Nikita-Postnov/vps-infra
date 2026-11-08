@@ -1,8 +1,9 @@
 [Unit]
-Description=Daily backup verification
+Description=Daily backup verification (Sunday after 05:00 offsite backup)
 
 [Timer]
-OnCalendar=*-*-* 04:50:00 Europe/Moscow
+OnCalendar=Mon..Sat *-*-* 04:50:00 Europe/Moscow
+OnCalendar=Sun *-*-* 05:30:00 Europe/Moscow
 Persistent=true
 
 [Install]
