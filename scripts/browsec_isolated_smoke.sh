@@ -6,7 +6,7 @@ unset LD_PRELOAD
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
 [ "$(id -u)" -eq 0 ] || { echo 'Запускать от root' >&2; exit 1; }
-for c in runuser unshare slirp4netns ip curl mount Xvfb xauth dbus-run-session timeout; do
+for c in runuser unshare slirp4netns ip curl mount Xvfb xauth dbus-run-session timeout ps; do
     command -v "$c" >/dev/null || { echo "Не найдена утилита: $c" >&2; exit 2; }
 done
 id npcore-browsec >/dev/null
@@ -115,11 +115,12 @@ nice -n 15 dbus-run-session -- /opt/Browsec/browsec-desktop \
     >/dev/null 2>&1 &
 gui_pid=$!
 sleep 20
-if kill -0 "$gui_pid" 2>/dev/null; then
-    echo 'Процесс Browsec на момент проверки существует'
-else
-    echo 'Процесс Browsec завершился до окончания проверки'
+gui_state=$(ps -o stat= -p "$gui_pid" 2>/dev/null | tr -d ' ' || true)
+if [ -z "$gui_state" ] || [[ "$gui_state" == Z* ]]; then
+    echo 'Browsec завершился до окончания проверки; это диагностическая ошибка' >&2
+    exit 1
 fi
+echo 'Процесс Browsec выполняется в изолированном окружении'
 echo "Groq после старта Browsec (без ключа): $(groq_code)"
 echo '=== МАРШРУТЫ ПЕСОЧНИЦЫ ПОСЛЕ ПРОВЕРКИ ==='
 ip -4 route show
@@ -158,12 +159,24 @@ runuser -u npcore-browsec -- slirp4netns --configure --disable-host-loopback \
 slirp_runner=$!
 touch "$work/start"
 
-if timeout --signal=TERM --kill-after=5s 75s \
-    bash -c 'while kill -0 "$1" 2>/dev/null; do sleep 1; done' bash "$ns_runner"; then
-    :
-else
+finished=0
+for ((i=0;i<75;i++)); do
+    runner_state=$(ps -o stat= -p "$ns_runner" 2>/dev/null | tr -d ' ' || true)
+    if [ -z "$runner_state" ] || [[ "$runner_state" == Z* ]]; then
+        finished=1
+        break
+    fi
+    sleep 1
+done
+if [ "$finished" -ne 1 ]; then
     echo 'Таймаут пробного запуска' >&2
     tail -n 15 "$work/probe.log" || true
+    exit 1
+fi
+if ! wait "$ns_runner"; then
+    echo 'Процесс песочницы завершился с ошибкой' >&2
+    cat "$work/probe.log" || true
+    tail -n 15 "$work/slirp.log" || true
     exit 1
 fi
 
