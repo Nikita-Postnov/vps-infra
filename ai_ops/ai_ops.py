@@ -33,6 +33,8 @@ SOCKS = CFG.get("socks", "127.0.0.1:1081")
 CHAT = CFG.get("chat_id")
 TOPIC = CFG.get("topic")
 MODEL = CFG.get("model", "openai/gpt-oss-120b")
+OPENROUTER_MODEL = CFG.get("openrouter_model", MODEL)
+ACTIVE_AI_PROVIDER = "groq"
 SERVICES = CFG.get("services", ["united_bot", "vk_bot", "dashboard", "tg_userbot", "adguardvpn", "nginx"])
 RESTARTABLE = set(CFG.get("restartable", SERVICES))
 ERR_THRESHOLD = int(CFG.get("err_threshold", 5))
@@ -46,6 +48,7 @@ MAX_CHECK_ACTIONS = int(CFG.get('max_actions_per_check', 3))
 RESTART_GRACE = int(CFG.get("restart_grace_sec", 180))
 
 GROQ_KEY_F = "/root/telegram_bot/Data/groq_key.txt"
+OPENROUTER_KEY_F = "/root/telegram_bot/Data/openrouter_key.txt"
 BOT_TOKEN_F = "/root/telegram_bot/Data/bot_token.txt"
 RUN_LOG = "/root/telegram_bot/run.log"
 
@@ -94,6 +97,7 @@ _MASKS = [
     (re.compile(r'(?i)("(?:private_key|api_key|access_token|refresh_token|password|secret|token)"\s*:\s*)"(?:\\.|[^"\\])*"'), r'\1"<HIDDEN>"'),
     (re.compile(r"\d{6,12}:[A-Za-z0-9_-]{20,}"), "<BOT_TOKEN>"),
     (re.compile(r"gsk_[A-Za-z0-9]{10,}"), "<GROQ_KEY>"),
+    (re.compile(r"sk-or-v1-[A-Za-z0-9_-]{10,}"), "<OPENROUTER_KEY>"),
     (re.compile(r"(?i)bearer\s+\S+"), "Bearer <KEY>"),
     (re.compile(r"\b[0-9a-f]{32}\b"), "<HEX32>"),
     (re.compile(r"(?i)(password|passwd|secret|token|api_hash)(\s*[=:]\s*)\S+"), r"\1\2<HIDDEN>"),
@@ -317,6 +321,8 @@ def act_vpn_repick(state, actions):
     before = network_checks.probe(read_file(GROQ_KEY_F), route=network_checks.proxy_args(fallback=SOCKS))
     if before['groq'] != '403' or not before['local_adguard']:
         return 'отказ: причина для смены выхода больше не подтверждается'
+    if before.get('telegram') in ('200', '302'):
+        return 'отказ: Telegram работает; Groq HTTP 403 не основание менять VPN'
     if DRY:
         actions.append("[dry] vpn_repick")
         return "dry-run: vpn_repick не выполнен"
@@ -381,6 +387,8 @@ SYSTEM = (
     "1) Сначала разберись (read_log, selfcheck), потом действуй.\n"
     "2) Действуй только инструментами и минимально: не более 3 действий за инцидент.\n"
     "3) Если причина внешняя (провайдер, Telegram/Groq лежат у себя) — не перезапускай, просто опиши.\n"
+    "Если Telegram доступен, HTTP 403 от Groq не даёт оснований переподключать VPN.\n"
+    "При недоступности Groq резервный ИИ-анализ идёт через OpenRouter; не меняй настройки VPN ради Groq.\n"
     "4) После действия проверь selfcheck.\n"
     "5) Лимиты применяются автоматически; при отказе не повторяй.\n"
     "6) Итог — краткий отчёт на русском для Telegram, обычным текстом без Markdown и таблиц, строго в формате:\n"
@@ -443,26 +451,69 @@ def _groq_tpm_oversize(error):
     return "request too large" in value and ("tpm" in value or "tokens per minute" in value)
 
 
+def _chat_provider(provider, body):
+    if provider == "openrouter":
+        key = read_file(OPENROUTER_KEY_F)
+        url = "https://openrouter.ai/api/v1/chat/completions"
+        body = dict(body, model=OPENROUTER_MODEL)
+    else:
+        key = read_file(GROQ_KEY_F)
+        url = "https://api.groq.com/openai/v1/chat/completions"
+    if not key:
+        raise RuntimeError(provider + ": API-ключ отсутствует")
+
+    p = subprocess.run(
+        ["curl", "-sS", "-m", "90", "--noproxy", ""] +
+        network_checks.proxy_args(fallback=SOCKS)[0] + [
+            "-H", "Authorization: Bearer " + key,
+            "-H", "Content-Type: application/json",
+            "--write-out", "\n__NPCORE_HTTP_STATUS__:%{http_code}",
+            "--data-binary", "@-", url
+        ],
+        input=json.dumps(body), capture_output=True, text=True, timeout=100,
+        env={k: v for k, v in os.environ.items() if k != "LD_PRELOAD"}
+    )
+    marker = "\n__NPCORE_HTTP_STATUS__:"
+    if marker in p.stdout:
+        content, status = p.stdout.rsplit(marker, 1)
+        status = status.strip()
+    else:
+        content = p.stdout
+        status = "000" if getattr(p, "returncode", 0) else "200"
+    if getattr(p, "returncode", 0):
+        raise RuntimeError(provider + ": HTTP " + status + " (curl rc=" + str(p.returncode) + ")")
+    try:
+        response = json.loads(content)
+    except (ValueError, TypeError):
+        raise RuntimeError(provider + ": HTTP " + status + ", ответ не JSON")
+    if not isinstance(response, dict):
+        raise RuntimeError(provider + ": HTTP " + status + ", некорректный ответ")
+    if status != "200" or response.get("error"):
+        detail = mask(str(response.get("error", "")))[:300]
+        raise RuntimeError(provider + ": HTTP " + status + " " + detail)
+    try:
+        return response["choices"][0]["message"]
+    except (KeyError, IndexError, TypeError):
+        raise RuntimeError(provider + ": ответ без choices/message")
+
+
 def groq_chat(messages, tools=None, tool_choice="auto"):
     body = {"model": MODEL, "messages": messages, "temperature": 0.2, "max_tokens": 800}
     if tools:
         body["tools"] = tools
         body["tool_choice"] = tool_choice
-    key = read_file(GROQ_KEY_F)
-    p = subprocess.run(
-        ["curl", "-s", "-m", "90", "--noproxy", ""] + network_checks.proxy_args(fallback=SOCKS)[0] + [
-         "-H", "Authorization: Bearer " + key, "-H", "Content-Type: application/json",
-         "--data-binary", "@-", "https://api.groq.com/openai/v1/chat/completions"],
-        input=json.dumps(body), capture_output=True, text=True, timeout=100,
-        env={k: v for k, v in os.environ.items() if k != "LD_PRELOAD"})
+    if ACTIVE_AI_PROVIDER == "openrouter":
+        return _chat_provider("openrouter", body)
     try:
-        j = json.loads(p.stdout)
-    except Exception:
-        raise RuntimeError("Groq: не JSON: " + mask(p.stdout[:200]))
-    if "error" in j:
-        raise RuntimeError("Groq: " + mask(str(j["error"])[:300]))
-    return j["choices"][0]["message"]
-
+        return _chat_provider("groq", body)
+    except RuntimeError as error:
+        message = str(error)
+        failed_at_network = any("HTTP " + status in message
+                                for status in ("403", "000", "502", "503", "504"))
+        if not failed_at_network or not read_file(OPENROUTER_KEY_F):
+            raise
+        log("Groq недоступен, резервный запрос к OpenRouter")
+        return _chat_provider("openrouter", body)
 
 # Groq TPM is shared with the bot. Retry a too-large request once with a
 # smaller context; ordinary rate limits retain their bounded wait/retry logic.
@@ -576,6 +627,7 @@ def build_context(persisted, actions, probs_now, facts):
     parts.append("\nСостояние сейчас:")
     parts.append("Проблемы: " + ("; ".join(p["text"] for p in probs_now) or "нет"))
     parts.append(fmt_facts(facts))
+    parts.append("Провайдер ИИ-анализа: " + ACTIVE_AI_PROVIDER)
     parts.append("\nУникальные ошибки run.log за 15 мин (новые сверху):")
     parts += ["- " + e for e in uniq] if uniq else ["- нет"]
     def _journal_block(title, cmd, limit=3000):
@@ -612,8 +664,8 @@ def first_aid(persisted, state, actions, facts=None):
     for c in sorted(codes):
         if c.startswith(("svc:", "health:")) and c.split(':', 1)[1] in RESTARTABLE:
             act_restart(c.split(':', 1)[1], state, actions)
-    # 401/429/5xx are key/rate/provider failures, not a reason to tear down VPN.
-    if local and "groq:403" in codes:
+    # Groq HTTP 403 alone must never disrupt a healthy Telegram tunnel.
+    if local and "groq:403" in codes and (facts or {}).get("telegram") not in ("200", "302"):
         act_vpn_repick(state, actions)
 
 
@@ -677,7 +729,7 @@ def _save_report(sig, persisted, actions, final_probs, report, manual):
 
 
 def _main():
-    global DRY, READONLY, CONFIRMED, ATTEMPTED
+    global DRY, READONLY, CONFIRMED, ATTEMPTED, ACTIVE_AI_PROVIDER
     argv = sys.argv[1:]
     force = "--force" in argv
     DRY = "--dry" in argv or force
@@ -737,7 +789,9 @@ def _main():
         time.sleep(15)
         probs, facts = detect()
 
-    if facts.get("groq") == "200" and (force or new_codes or actions):
+    ACTIVE_AI_PROVIDER = ("openrouter" if facts.get("groq") != "200"
+                          and read_file(OPENROUTER_KEY_F) else "groq")
+    if (facts.get("groq") == "200" or ACTIVE_AI_PROVIDER == "openrouter") and (force or new_codes or actions):
         try:
             report = agent(build_context(persisted, actions, probs, facts), state, actions)
         except Exception as ex:
@@ -748,7 +802,7 @@ def _main():
                 report = "(ИИ-анализ не удался: %s)" % mask(str(ex)[:180])
             log("agent fail: %s" % mask(ex))
     elif facts.get('groq') != '200':
-        report = "(Groq недоступен — выполнена только автоматическая первая помощь, без ИИ-анализа)"
+        report = "(Groq и резервный OpenRouter недоступны — выполнена только первая помощь, без ИИ-анализа)"
     else:
         report = 'Повторная проверка существующего инцидента. Новых действий и повторного ИИ-запроса нет.'
 
