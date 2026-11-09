@@ -1,6 +1,6 @@
 0 18 * * 5 /root/weekly_report.sh >> /var/log/weekly_report.log 2>&1
 0 2 * * 0 nice -n 19 ionice -c3 /root/backup_bots.sh >> /var/log/backup_bots.log 2>&1
-0 3 * * * /root/telegram_bot/backup.sh >> /root/telegram_bot/Data/backups/backup.log 2>&1
+* * * * * /usr/bin/python3 /root/dashboard/archive_backup_scheduler.py >> /root/telegram_bot/Data/backups/archive_schedule.log 2>&1
 0 4 * * * /usr/sbin/logrotate /etc/logrotate.d/telegram_bot
 30 3 * * * /root/cleanup.sh
 */10 * * * * cd /root/telegram_bot && ./venv/bin/python3 -c "from smart_search_addon import rebuild_search_index; rebuild_search_index()" >/dev/null 2>&1
