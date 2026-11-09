@@ -119,7 +119,7 @@ recorded dashboard "$D1"
 systemctl is-active --quiet cron
 crontab -l | grep -Fq '/root/dashboard/archive_backup_scheduler.py'
 checkpoint=$(mktemp "$MARK/.dashboard-before-pair-20261109.XXXXXX")
-printf '%s\\n' "$D0" > "$checkpoint"
+printf '%s\n' "$D0" > "$checkpoint"
 mv -f "$checkpoint" "$MARK/dashboard-before-pair-20261109.sha"
 started=0
 echo '=== УСПЕХ: ОБА СЕРВИСА ОБНОВЛЕНЫ, CRON СОХРАНЁН ==='
