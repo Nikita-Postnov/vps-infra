@@ -73,6 +73,10 @@ for repo in "$D" "$B"; do
     git -C "$repo" diff --cached --quiet
 done
 [[ -f "$SAFE" ]] && [[ -f "$B/Data/reminders.db" ]]
+[[ $(git hash-object "$SAFE") == ae4fc58912497f044ebe2fc989e2c05b28a4ac0a ]] || {
+    echo "ОШИБКА: установлен другой safe-deploy.sh, запуск запрещён" >&2
+    exit 1
+}
 systemctl is-active --quiet cron
 health dashboard 'http://127.0.0.1:8081/api/health'
 health united_bot 'http://127.0.0.1:9102/healthz'
@@ -114,5 +118,8 @@ health dashboard 'http://127.0.0.1:8081/api/health'
 recorded dashboard "$D1"
 systemctl is-active --quiet cron
 crontab -l | grep -Fq '/root/dashboard/archive_backup_scheduler.py'
+checkpoint=$(mktemp "$MARK/.dashboard-before-pair-20261109.XXXXXX")
+printf '%s\\n' "$D0" > "$checkpoint"
+mv -f "$checkpoint" "$MARK/dashboard-before-pair-20261109.sha"
 started=0
 echo '=== УСПЕХ: ОБА СЕРВИСА ОБНОВЛЕНЫ, CRON СОХРАНЁН ==='
