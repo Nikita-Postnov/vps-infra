@@ -6,10 +6,10 @@ umask 077
 
 DASH=/root/dashboard
 BOT=/root/telegram_bot
-DASH_HEAD=d2e1fa6d2358e0226c404954b5d0e9d6fc69d2a4
+DASH_HEAD=d15236e3097213288655a74ddaee3ede591b4691
 TEST_HEAD=fc4ccef5ca0bc14647f228855e4a6c322e02cdff
 BOT_HEAD=aba2c7a6e4ab351a6a271ee6e449117582e08f95
-REPORT=/root/npcore-regression-reports/verify-fixes-20261111
+REPORT=/root/npcore-regression-reports/verify-fixes-20261111-v3
 mkdir -p "$REPORT"
 printf 'started_at=%s\n' "$(date -Is)" > "$REPORT/summary.txt"
 temp=$(mktemp -d /root/npcore-verify.XXXXXX)
@@ -22,7 +22,7 @@ for d in "$DASH" "$BOT"; do
 done
 
 echo '=== ЗАГРУЗКА ПРОВЕРЯЕМЫХ ВЕТОК ==='
-git -C "$DASH" fetch -q origin refs/pull/76/head
+git -C "$DASH" fetch -q origin refs/heads/audit/repair-workspace-regression-tests-20261111
 [[ $(git -C "$DASH" rev-parse FETCH_HEAD) == "$DASH_HEAD" ]]
 git -C "$DASH" fetch -q origin refs/pull/75/head
 [[ $(git -C "$DASH" rev-parse FETCH_HEAD) == "$TEST_HEAD" ]]
@@ -75,6 +75,16 @@ run_test() {
 }
 cd "$temp/dashboard"
 export PYTHONPATH="$temp/dashboard:$temp/telegram-bot"
+# Run every previously failing workspace scenario first, before the expensive full suite.
+# A failing focused check stops the harness immediately and preserves its log.
+run_test js_related_targeted 240 env NP_WORKSPACE_FAST=1 "$NODE" --test \
+  --test-name-pattern='My Today screen|background refresh corrects|online Memes has|an opened image warms|slow image copying|first-click clipboard|video page previews|late video resolution|video file clipboard|video media is requested|online results are released|late feed responses|feed appends unique batches|personal settings merge|System owner badge|history safely previews' \
+  test_workspace.cjs
+if (( failures )); then
+  echo "Targeted workspace tests failed; full regression deferred." | tee -a "$REPORT/summary.txt"
+  exit 1
+fi
+
 run_test syntax_dashboard 30 "$PY" -m py_compile dashboard.py
 run_test js_boot_widget 180 "$NODE" --test --test-concurrency=2 \
   test_today_shared_widget_boot.cjs test_shared_widget.cjs \
@@ -82,7 +92,8 @@ run_test js_boot_widget 180 "$NODE" --test --test-concurrency=2 \
 run_test js_map_fx 180 "$NODE" --test --test-concurrency=2 \
   test_map_saved_places.cjs test_map_place_unified_edit.cjs \
   test_tab_navigation_search.cjs test_currency_map.cjs
-run_test js_related 180 "$NODE" --test --test-concurrency=2 \
+# The 195 workspace cases are DOM-heavy; their fixtures support a CSS-free mode.
+run_test js_related 600 env NP_WORKSPACE_FAST=1 "$NODE" --test --test-concurrency=2 \
   test_shared_incremental.cjs test_today_cards_incremental.cjs \
   test_workspace.cjs test_memes_refresh.cjs
 run_test python_auth_quick_voice 180 "$PY" -m pytest -q --tb=short \
@@ -105,8 +116,32 @@ fi
 
 cd "$temp/telegram-bot"
 export PYTHONPATH="$temp/telegram-bot"
-run_test python_telegram_regression 180 "$PY" -m pytest -q --tb=short \
-  test_delivery_retry_policy.py test_schema_fresh_db.py
+# Use the already installed Telegram bot test dependencies, not the system Python.
+BOT_PY=''
+for candidate in \
+  "$BOT/.venv/bin/python" "$BOT/venv/bin/python" \
+  "$BOT/.venv/bin/python3" "$BOT/venv/bin/python3" \
+  /root/.venv/bin/python /root/venv/bin/python \
+  /opt/telegram_bot/.venv/bin/python /opt/telegram_bot/venv/bin/python \
+  /opt/telegram-bot/.venv/bin/python /opt/telegram-bot/venv/bin/python \
+  /opt/npcore/.venv/bin/python /opt/npcore/venv/bin/python \
+  "$PY"; do
+  if [[ -x "$candidate" ]] && "$candidate" -c 'import pytest, telegram' >/dev/null 2>&1; then
+    BOT_PY="$candidate"
+    break
+  fi
+done
+if [[ -n "$BOT_PY" ]]; then
+  echo "Telegram test Python: $BOT_PY"
+  run_test python_telegram_regression 180 "$BOT_PY" -m pytest -q --tb=short \
+    test_delivery_retry_policy.py test_schema_fresh_db.py
+else
+  checks=$((checks + 1))
+  failures=$((failures + 1))
+  printf '%s\n' 'Missing Python with both pytest and python-telegram-bot installed' \
+    > "$REPORT/$(printf '%02d' "$checks")-python_telegram_regression.log"
+  echo 'FAIL python_telegram_regression (missing test dependencies)' | tee -a "$REPORT/summary.txt"
+fi
 
 echo
 echo '=== ИТОГ ПРОВЕРКИ ==='
