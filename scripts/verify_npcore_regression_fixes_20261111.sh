@@ -9,7 +9,7 @@ BOT=/root/telegram_bot
 DASH_HEAD=9247227a092bf1f54ac500ffc4992c5cae60be48
 TEST_HEAD=fc4ccef5ca0bc14647f228855e4a6c322e02cdff
 BOT_HEAD=aba2c7a6e4ab351a6a271ee6e449117582e08f95
-REPORT=/root/npcore-regression-reports/verify-fixes-20261111
+REPORT=/root/npcore-regression-reports/verify-fixes-20261111-v2
 mkdir -p "$REPORT"
 printf 'started_at=%s\n' "$(date -Is)" > "$REPORT/summary.txt"
 temp=$(mktemp -d /root/npcore-verify.XXXXXX)
