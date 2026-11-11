@@ -227,6 +227,50 @@ def infrastructure(target):
            (", ".join(failed[:5]) if failed else "0"), time.monotonic()-started)
 
 
+def storage_checks():
+    """Check recent bot heartbeat and SQLite integrity without changing data."""
+    import sqlite3
+    heartbeat = Path("/root/telegram_bot/Data/healthcheck.txt")
+    if heartbeat.is_file():
+        age = int(time.time() - heartbeat.stat().st_mtime)
+        result("LIVE", "Telegram heartbeat", "PASS" if age < 300 else "WARN",
+               f"последнее обновление {age} с назад")
+    else:
+        result("LIVE", "Telegram heartbeat", "WARN", "файл отсутствует")
+    try:
+        disk = shutil.disk_usage("/")
+        free = disk.free / disk.total * 100
+        result("LIVE", "свободное место диска", "PASS" if free >= 10 else "WARN",
+               f"{free:.1f}% свободно")
+    except Exception:
+        result("LIVE", "свободное место диска", "WARN", "не удалось измерить")
+    roots = [Path("/root/dashboard/Data"), Path("/root/telegram_bot/Data")]
+    files = sorted((p for root in roots if root.is_dir()
+                    for p in root.rglob("*") if p.suffix.lower() in
+                    (".sqlite3", ".sqlite", ".db") and p.is_file()))
+    tested = 0
+    for path in files[:40]:
+        if path.stat().st_size > 200 * 1024 * 1024:
+            continue
+        try:
+            connection = sqlite3.connect("file:" + str(path) + "?mode=ro",
+                                         uri=True, timeout=2)
+            try:
+                connection.execute("PRAGMA query_only=ON")
+                check = connection.execute("PRAGMA quick_check(1)").fetchone()
+                if not check or check[0] != "ok":
+                    result("LIVE", "SQLite integrity", "FAIL",
+                           f"ошибка базы {path.name}")
+                tested += 1
+            finally:
+                connection.close()
+        except Exception:
+            result("LIVE", "SQLite integrity", "WARN",
+                   f"база недоступна для проверки {path.name}")
+    result("LIVE", "SQLite read-only quick_check", "PASS",
+           f"проверено {tested} баз из {len(files)} обнаруженных")
+
+
 def browser_e2e():
     script = Path("/root/ai_ops/vk_e2e.py")
     python = Path("/root/e2e/bin/python")
@@ -258,6 +302,7 @@ try:
     print("NPCore full regression | только проверка | " + STAMP, flush=True)
     print("Отчёт: " + str(BASE), flush=True)
     system_check()
+    storage_checks()
     for key, path in SOURCES.items():
         print("=== " + key + " ===", flush=True)
         target = snapshot(key, path)
