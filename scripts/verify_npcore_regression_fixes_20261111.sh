@@ -6,10 +6,10 @@ umask 077
 
 DASH=/root/dashboard
 BOT=/root/telegram_bot
-DASH_HEAD=9247227a092bf1f54ac500ffc4992c5cae60be48
+DASH_HEAD=d15236e3097213288655a74ddaee3ede591b4691
 TEST_HEAD=fc4ccef5ca0bc14647f228855e4a6c322e02cdff
 BOT_HEAD=aba2c7a6e4ab351a6a271ee6e449117582e08f95
-REPORT=/root/npcore-regression-reports/verify-fixes-20261111-v2
+REPORT=/root/npcore-regression-reports/verify-fixes-20261111-v3
 mkdir -p "$REPORT"
 printf 'started_at=%s\n' "$(date -Is)" > "$REPORT/summary.txt"
 temp=$(mktemp -d /root/npcore-verify.XXXXXX)
@@ -22,7 +22,7 @@ for d in "$DASH" "$BOT"; do
 done
 
 echo '=== ЗАГРУЗКА ПРОВЕРЯЕМЫХ ВЕТОК ==='
-git -C "$DASH" fetch -q origin refs/heads/audit/fix-fx-regression-fixture-20261111
+git -C "$DASH" fetch -q origin refs/heads/audit/repair-workspace-regression-tests-20261111
 [[ $(git -C "$DASH" rev-parse FETCH_HEAD) == "$DASH_HEAD" ]]
 git -C "$DASH" fetch -q origin refs/pull/75/head
 [[ $(git -C "$DASH" rev-parse FETCH_HEAD) == "$TEST_HEAD" ]]
@@ -75,6 +75,16 @@ run_test() {
 }
 cd "$temp/dashboard"
 export PYTHONPATH="$temp/dashboard:$temp/telegram-bot"
+# Run every previously failing workspace scenario first, before the expensive full suite.
+# A failing focused check stops the harness immediately and preserves its log.
+run_test js_related_targeted 240 env NP_WORKSPACE_FAST=1 "$NODE" --test \
+  --test-name-pattern='My Today screen|background refresh corrects|online Memes has|an opened image warms|slow image copying|first-click clipboard|video page previews|late video resolution|video file clipboard|video media is requested|online results are released|late feed responses|feed appends unique batches|personal settings merge|System owner badge|history safely previews' \
+  test_workspace.cjs
+if (( failures )); then
+  echo "Targeted workspace tests failed; full regression deferred." | tee -a "$REPORT/summary.txt"
+  exit 1
+fi
+
 run_test syntax_dashboard 30 "$PY" -m py_compile dashboard.py
 run_test js_boot_widget 180 "$NODE" --test --test-concurrency=2 \
   test_today_shared_widget_boot.cjs test_shared_widget.cjs \
