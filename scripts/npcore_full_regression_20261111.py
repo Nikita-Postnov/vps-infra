@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import re
+import signal
 import shutil
 import subprocess
 import sys
@@ -66,25 +67,34 @@ def run(section, name, cmd, cwd=None, seconds=600, env=None):
     started = time.monotonic()
     logname = re.sub(r"[^a-zA-Z0-9_-]", "_", section + "-" + name)
     logfile = BASE / (logname + ".log")
+    process = None
     try:
         with logfile.open("wb") as output:
-            process = subprocess.run(cmd, cwd=cwd, env=env or ENV,
-                                     stdout=output, stderr=subprocess.STDOUT,
-                                     timeout=seconds, check=False, stdin=subprocess.DEVNULL)
-        status = "PASS" if process.returncode == 0 else "FAIL"
+            process = subprocess.Popen(
+                cmd, cwd=cwd, env=env or ENV, stdin=subprocess.DEVNULL,
+                stdout=output, stderr=subprocess.STDOUT, start_new_session=True,
+            )
+            try:
+                exitcode = process.wait(timeout=seconds)
+            except subprocess.TimeoutExpired:
+                os.killpg(process.pid, signal.SIGKILL)
+                process.wait(timeout=10)
+                result(section, name, "FAIL", f"превышен лимит {seconds} с",
+                       time.monotonic() - started)
+                return "FAIL"
+        status = "PASS" if exitcode == 0 else "FAIL"
         raw = logfile.read_text(encoding="utf-8", errors="replace")
-        lines = raw.splitlines()
-        counts = [line.strip() for line in lines
+        counts = [line.strip() for line in raw.splitlines()
                   if re.search(r"\b\d+ passed\b|\b\d+ failed\b|^# (?:pass|fail|tests)\s+\d+|^Ran \d+ tests", line)]
-        detail = f"код {process.returncode}"
+        detail = f"код {exitcode}"
         if counts:
             detail += "; " + ", ".join(counts[-3:])[:220]
         result(section, name, status, detail, time.monotonic()-started)
-    except subprocess.TimeoutExpired:
-        result(section, name, "FAIL", f"превышен лимит {seconds} с", time.monotonic()-started)
+        return status
     except Exception as exc:
         result(section, name, "FAIL", f"не удалось запустить ({type(exc).__name__})",
                time.monotonic()-started)
+        return "FAIL"
 
 
 def system_check():
@@ -177,6 +187,14 @@ def syntax_checks(key, target):
 
 
 def regression(key, target):
+    # Python integration tests also spawn Node and require jsdom.
+    # Create the same dependency layout as the gated production deploy
+    # before starting pytest, not only before the separate JS suite.
+    if key == "dashboard":
+        modules = target / "node_modules"
+        host_modules = SOURCES[key] / "node_modules"
+        if (host_modules / "jsdom").is_dir() and not modules.exists():
+            modules.symlink_to(host_modules, target_is_directory=True)
     pytests = list(target.rglob("test_*.py"))
     if pytests:
         venv = SOURCES[key] / "venv"
@@ -192,10 +210,34 @@ def regression(key, target):
             result(key, "полный MiniApp Node test suite", "SKIP", "Node.js отсутствует")
         else:
             files = sorted(str(p.name) for p in target.glob("test_*.cjs"))
-            if files:
-                run(key, "полный MiniApp Node test suite",
-                    [NODE, "--test", *files], cwd=target, seconds=480,
-                    env={**ENV, "NODE_PATH": str(SOURCES[key] / "node_modules")})
+            host_modules = SOURCES[key] / "node_modules"
+            if files and (host_modules / "jsdom").is_dir():
+                # Node resolves imports from the test file location. A symlink
+                # matches the known-good gated deployment test setup.
+                modules = target / "node_modules"
+                if not modules.exists():
+                    modules.symlink_to(host_modules, target_is_directory=True)
+                batch_size = 6
+                failed_batches = []
+                for i in range(0, len(files), batch_size):
+                    batch = files[i:i + batch_size]
+                    part = i // batch_size + 1
+                    status = run(key, f"MiniApp JavaScript группа {part:03d}",
+                                 [NODE, "--test", "--test-concurrency=2", *batch],
+                                 cwd=target, seconds=150,
+                                 env={**ENV, "NODE_PATH": str(host_modules)})
+                    if status != "PASS":
+                        failed_batches.append({"group": part, "files": batch})
+                INFO["miniapp_node"] = {
+                    "files": len(files), "groups": (len(files) + batch_size - 1) // batch_size,
+                    "failed_groups": failed_batches,
+                }
+                result(key, "полный MiniApp Node test suite",
+                       "FAIL" if failed_batches else "PASS",
+                       f"файлов {len(files)}, ошибочных групп {len(failed_batches)}")
+            elif files:
+                result(key, "полный MiniApp Node test suite", "SKIP",
+                       "нет установленного jsdom в /root/dashboard/node_modules")
             else:
                 result(key, "полный MiniApp Node test suite", "SKIP", "нет test_*.cjs")
         asset = target / "build_miniapp_assets.py"
@@ -304,11 +346,18 @@ try:
     print("Отчёт: " + str(BASE), flush=True)
     system_check()
     storage_checks()
+    snapshots = {}
     for key, path in SOURCES.items():
-        print("=== " + key + " ===", flush=True)
-        target = snapshot(key, path)
+        snapshots[key] = snapshot(key, path)
+    bot_source = snapshots.get("telegram-bot")
+    if bot_source is not None:
+        # Shared widget integration expects ../telegram_bot/db.py next
+        # to Dashboard. Point only at another isolated Git snapshot.
+        (ROOT / "telegram_bot").symlink_to(bot_source, target_is_directory=True)
+    for key, target in snapshots.items():
         if target is None:
             continue
+        print("=== " + key + " ===", flush=True)
         syntax_checks(key, target)
         regression(key, target)
         if key == "vps-infra":

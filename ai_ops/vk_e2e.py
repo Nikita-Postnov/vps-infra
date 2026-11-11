@@ -73,7 +73,7 @@ for f in os.listdir(OUT):
         os.unlink(os.path.join(OUT, f))
 
 opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-FAILS, WARNS = [], []
+FAILS, WARNS, FAIL_DETAILS = [], [], []
 REPORT = {"ts": time.strftime("%Y-%m-%d %H:%M:%S"), "net": {}, "modes": {},
           "run_id": os.environ.get("E2E_RUN_ID", "")}
 
@@ -89,6 +89,15 @@ def warn(msg, info=""):
 
 def fail(msg, info=""):
     FAILS.append(msg)
+    if info:
+        # Details are already printed in the private E2E log; include
+        # their sanitized, bounded form in the JSON report too.
+        safe = re.sub(
+            r"(?i)(token|secret|tgauth|initdata|password)=([^\s&]+)",
+            lambda match: match.group(1) + "=[HIDDEN]",
+            str(info),
+        )[:240]
+        FAIL_DETAILS.append({"message": str(msg)[:120], "detail": safe})
     print("  ❌ " + msg + (f"  [{info}]" if info else ""))
 
 
@@ -552,7 +561,8 @@ def run_mode(p_browser, m):
     if not bad_api:
         ok("все /api при загрузке ответили успешно", f"{len(st['api'])} запросов")
     errs0 = env["errs"] + st["pageerr"]
-    check(not errs0, "нет JS-ошибок при загрузке", "; ".join(errs0[:3])[:240])
+    if not check(not errs0, "нет JS-ошибок при загрузке", "; ".join(errs0[:3])[:240]):
+        R["ok"] = False
     if st["app_failed"]:
         fail("сетевые сбои запросов к серверу приложения", "; ".join(st["app_failed"][:3]))
 
@@ -771,6 +781,7 @@ with sync_playwright() as p:
 
 # ════════════════════════════════════════════════════════════════════════════
 REPORT["fails"], REPORT["warns"] = FAILS, WARNS
+REPORT["fail_details"] = FAIL_DETAILS
 json.dump(REPORT, open(f"{OUT}/report.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1, default=str)
 print("\n" + "═" * 60)
 loc = [REPORT["modes"][k].get("t_idle") for k in ("tg", "vk_android") if k in REPORT["modes"]]
