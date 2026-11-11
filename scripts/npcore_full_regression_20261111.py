@@ -26,6 +26,7 @@ SOURCES = {
     "telegram-bot": Path("/root/telegram_bot"),
     "vk-bot": Path("/root/vk_bot"),
     "np-runner": Path("/root/np-runner"),
+    "bot-watchdog": Path("/root/bot-watchdog"),
     "vps-infra": Path("/root/vps-infra"),
 }
 STATS = []
