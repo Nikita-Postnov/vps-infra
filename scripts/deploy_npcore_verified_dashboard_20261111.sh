@@ -13,8 +13,11 @@ OLD=6d5c4f191c7542aaa9a8d1c4a95f81f39dbc6c40
 TARGET=82bf3315e388ee4ab34a0790ad6399a738d01678
 BOT_OLD=95c3f2755340ac737fda1553712135c06abf8e44
 BACKUP_ROOT=/root/npcore-backups
+KNOWN_STALE_MARKER=200333ccf55f3366e21f24602d836beee27a37bc
 changed=0
 BACKUP_DIR=''
+marker_before=''
+marker_existed=0
 
 say() { printf '\n=== %s ===\n' "$*"; }
 health() {
@@ -29,12 +32,20 @@ rollback() {
     systemctl restart dashboard || return 1
   fi
   [[ $(git -C "$D" rev-parse HEAD) == "$OLD" ]] || return 1
-  if [[ -f "$MARK" && $(cat "$MARK") == "$TARGET" ]]; then
+  local marker_now=''
+  [[ ! -f "$MARK" ]] || marker_now=$(cat "$MARK")
+  if [[ -n "$marker_now" && "$marker_now" != "$TARGET" && "$marker_now" != "$marker_before" ]]; then
+    echo "CRITICAL: marker changed unexpectedly during rollback: $marker_now" >&2
+    return 1
+  fi
+  if (( marker_existed )); then
     local temp
     temp=$(mktemp /var/lib/npcore/deployments/.dashboard-rollback.XXXXXX)
-    printf '%s\n' "$OLD" > "$temp"
+    printf '%s\n' "$marker_before" > "$temp"
     chmod 644 "$temp"
     mv -f "$temp" "$MARK"
+  elif [[ -f "$MARK" ]]; then
+    rm -f "$MARK"
   fi
   health || return 1
   echo 'ROLLBACK_OK: Dashboard restored, HTTP 200'
@@ -73,9 +84,16 @@ systemctl is-active --quiet united_bot
 systemctl is-active --quiet tg_userbot
 systemctl is-active --quiet nginx
 health
-if [[ -f "$MARK" && $(cat "$MARK") != "$OLD" ]]; then
-  echo 'ERROR: dashboard deployment marker differs from HEAD' >&2
-  exit 1
+if [[ -f "$MARK" ]]; then
+  marker_existed=1
+  marker_before=$(cat "$MARK")
+  if [[ "$marker_before" != "$OLD" && "$marker_before" != "$KNOWN_STALE_MARKER" ]]; then
+    echo "ERROR: unexpected Dashboard deployment marker: $marker_before" >&2
+    exit 1
+  fi
+  if [[ "$marker_before" == "$KNOWN_STALE_MARKER" ]]; then
+    echo "WARN: known stale deployment marker will be preserved and reconciled: $marker_before"
+  fi
 fi
 free_kb=$(df -Pk /root | awk 'NR==2 {print $4}')
 (( free_kb >= 2097152 ))
@@ -93,6 +111,11 @@ BACKUP_DIR=$(mktemp -d "$BACKUP_ROOT/npcore-20261111-XXXXXX")
 chmod 700 "$BACKUP_DIR"
 printf '%s\n' "$OLD" > "$BACKUP_DIR/dashboard-before.sha"
 printf '%s\n' "$TARGET" > "$BACKUP_DIR/dashboard-target.sha"
+if (( marker_existed )); then
+  cp -p -- "$MARK" "$BACKUP_DIR/dashboard-marker-before.sha"
+else
+  printf '%s\n' 'MISSING' > "$BACKUP_DIR/dashboard-marker-before.sha"
+fi
 git -C "$D" archive "$OLD" | gzip -1 > "$BACKUP_DIR/dashboard-source.tar.gz"
 git -C "$BOT" archive "$BOT_OLD" | gzip -1 > "$BACKUP_DIR/telegram-bot-source.tar.gz"
 git -C "$D" ls-files --others --exclude-standard -z |
@@ -120,7 +143,11 @@ for root in roots:
             continue
         with src.open("rb") as fh:
             if fh.read(16) != b"SQLite format 3\x00":
-                print("Not SQLite, retained by data archive:", src)
+                from shutil import copy2
+                dst = base / src.relative_to("/")
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                copy2(src, dst)
+                print("NON_SQLITE_DB_BACKUP_OK:", src)
                 continue
         dst = base / src.relative_to("/")
         dst.parent.mkdir(parents=True, exist_ok=True)
@@ -156,7 +183,7 @@ bash "$SAFE" dashboard "$OLD"
 health
 
 say 'HTTP AND SERVICE CHECKS'
-for path in /miniapp /miniapp/version /miniapp/record-edit.js /miniapp/shared-images.js; do
+for path in /miniapp /miniapp/version /miniapp/today-shared-widget.js /miniapp/voice-silence.js; do
   code=$(curl --noproxy '*' --silent --max-time 8 -o /dev/null -w '%{http_code}' "http://127.0.0.1:8081$path")
   [[ $code == 200 ]] || { echo "FAIL HTTP $code $path"; exit 1; }
   echo "PASS HTTP 200 $path"
