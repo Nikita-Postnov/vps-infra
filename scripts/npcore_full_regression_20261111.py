@@ -187,6 +187,14 @@ def syntax_checks(key, target):
 
 
 def regression(key, target):
+    # Python integration tests also spawn Node and require jsdom.
+    # Create the same dependency layout as the gated production deploy
+    # before starting pytest, not only before the separate JS suite.
+    if key == "dashboard":
+        modules = target / "node_modules"
+        host_modules = SOURCES[key] / "node_modules"
+        if (host_modules / "jsdom").is_dir() and not modules.exists():
+            modules.symlink_to(host_modules, target_is_directory=True)
     pytests = list(target.rglob("test_*.py"))
     if pytests:
         venv = SOURCES[key] / "venv"
