@@ -8,7 +8,7 @@ REPO=/root/dashboard
 SAFE=/root/vps-infra/scripts/safe-deploy.sh
 MARK=/var/lib/npcore/deployments/dashboard.sha
 OLD=6c78ec5292a158b0896114d3136a942f26be210f
-NEW=dc638d1197d02033e96cfbe4a5fd119a3acf4683
+NEW=e1aad3d429062f0a00b81271d95841a632af58fc
 
 [[ $(id -u) == 0 ]] || { echo 'ОШИБКА: требуется root' >&2; exit 1; }
 exec 9>/run/lock/npcore-dashboard-deploy.lock
