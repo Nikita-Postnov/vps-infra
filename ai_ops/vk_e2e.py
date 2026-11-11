@@ -92,8 +92,11 @@ def fail(msg, info=""):
     if info:
         # Details are already printed in the private E2E log; include
         # their sanitized, bounded form in the JSON report too.
-        safe = re.sub(r"(?i)(token|secret|tgauth|initdata|password)=([^&\\s]+)",
-                      r"\\1=[HIDDEN]", str(info))[:240]
+        safe = re.sub(
+            r"(?i)(token|secret|tgauth|initdata|password)=([^\s&]+)",
+            lambda match: match.group(1) + "=[HIDDEN]",
+            str(info),
+        )[:240]
         FAIL_DETAILS.append({"message": str(msg)[:120], "detail": safe})
     print("  ❌ " + msg + (f"  [{info}]" if info else ""))
 
