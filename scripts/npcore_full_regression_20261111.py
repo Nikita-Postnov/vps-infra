@@ -178,9 +178,12 @@ def syntax_checks(key, target):
 def regression(key, target):
     pytests = list(target.rglob("test_*.py"))
     if pytests:
+        venv = SOURCES[key] / "venv"
+        packages = [str(p) for p in (venv / "lib").glob("python*/site-packages")] if venv.is_dir() else []
+        testenv = {**ENV, "PYTHONPATH": os.pathsep.join([str(target), *packages])}
         run(key, "полный Python pytest", [PY, "-m", "pytest", "-q",
                                            "--disable-warnings", "--maxfail=20"],
-            cwd=target, seconds=600, env={**ENV, "PYTHONPATH": str(target)})
+            cwd=target, seconds=600, env=testenv)
     else:
         result(key, "полный Python pytest", "SKIP", "тесты не найдены")
     if key == "dashboard":
