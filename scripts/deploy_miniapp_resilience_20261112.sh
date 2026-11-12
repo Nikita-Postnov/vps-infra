@@ -98,7 +98,7 @@ say 'PRE-DEPLOY CHECKS'
 [[ $(git -C "$BOT" rev-parse HEAD) == "$BOT_OLD" ]]
 git -C "$D" diff --quiet
 git -C "$D" diff --cached --quiet
-[[ -r "$SAFE" ]]
+[[ -r "$SAFE" && -f "$MARK" ]]
 [[ $(git hash-object "$SAFE") == ae4fc58912497f044ebe2fc989e2c05b28a4ac0a ]]
 [[ -f "$BOT/Data/reminders.db" && -d "$D/Data" ]]
 systemctl is-active --quiet united_bot
@@ -118,9 +118,10 @@ free_kb=$(df -Pk /root | awk 'NR==2 {print $4}')
 echo "From=$OLD To=$TARGET FreeKiB=$free_kb"
 
 say 'VERIFY REMOTE RELEASE'
+git -C "$D" fetch -q origin refs/heads/master:refs/remotes/origin/master
+[[ $(git -C "$D" rev-parse origin/master) == "$OLD" ]]
 git -C "$D" fetch -q origin refs/heads/feature/miniapp-resilience-suite-20261112
 [[ $(git -C "$D" rev-parse FETCH_HEAD) == "$TARGET" ]]
-[[ $(git -C "$D" rev-parse origin/master) == "$OLD" ]]
 git -C "$D" merge-base --is-ancestor "$OLD" "$TARGET"
 [[ -z $(git -C "$D" status --porcelain --untracked-files=no) ]]
 
