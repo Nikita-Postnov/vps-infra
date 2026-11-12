@@ -7,11 +7,13 @@ D=/root/dashboard
 B=/root/telegram_bot
 BASE=82bf3315e388ee4ab34a0790ad6399a738d01678
 TARGET=1af570b9e2f65a525c8333070e0fc08f77d03827
+BOT_HEAD=5c234f748955d09570c9903836f97394ebccffcf
 REPORT=/root/npcore-regression-reports/miniapp-resilience-20261112-v1
 mkdir -p "$REPORT"
 printf 'started_at=%s\nfrom=%s\ntarget=%s\n' "$(date -Is)" "$BASE" "$TARGET" >"$REPORT/summary.txt"
 [[ $(git -C "$D" rev-parse HEAD) == "$BASE" ]]
 [[ $(cat /var/lib/npcore/deployments/dashboard.sha) == "$BASE" ]]
+[[ $(git -C "$B" rev-parse HEAD) == "$BOT_HEAD" ]]
 git -C "$D" diff --quiet
 git -C "$D" diff --cached --quiet
 for service in dashboard united_bot tg_userbot nginx; do systemctl is-active --quiet "$service"; done
@@ -22,9 +24,8 @@ temp=$(mktemp -d /root/npcore-resilience-check.XXXXXX)
 trap 'rm -rf -- "$temp"' EXIT
 mkdir -p "$temp/dashboard" "$temp/telegram_bot"
 git -C "$D" archive "$TARGET" | tar -xf - -C "$temp/dashboard"
+git -C "$B" archive "$BOT_HEAD" | tar -xf - -C "$temp/telegram_bot"
 ln -s "$D/node_modules" "$temp/dashboard/node_modules"
-rmdir "$temp/telegram_bot"
-ln -s "$B" "$temp/telegram_bot"
 export PATH=/usr/local/bin:/usr/bin:/bin
 export HOME="$temp"
 export TMPDIR="$temp"
@@ -77,6 +78,12 @@ run python_settings_and_auth 360 "$PY" -m pytest -q --tb=short \
   test_quick_tabs.py::test_voice_create_belongs_to_speaker \
   test_checklist_isolation.py::test_all_private_api_routes_reject_unsigned_requests \
   test_shared_widget_integration.py::test_two_users_widget_sync
+(
+  cd "$temp/telegram_bot"
+  export PYTHONPATH="$temp/telegram_bot"
+  run telegram_delivery 180 "$PY" -m pytest -q --tb=short \
+    test_delivery_retry_policy.py test_schema_fresh_db.py
+)
 original=$(sha256sum miniapp.html | awk '{print $1}')
 run miniapp_asset_build 120 "$PY" build_miniapp_assets.py
 new=$(sha256sum miniapp.html | awk '{print $1}')
