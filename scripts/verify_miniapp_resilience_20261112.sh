@@ -31,7 +31,7 @@ export HOME="$temp"
 export TMPDIR="$temp"
 export PYTHONDONTWRITEBYTECODE=1
 export PYTHONNOUSERSITE=1
-export PYTHONPATH="$temp/dashboard:$temp"
+export PYTHONPATH="$temp/dashboard:$temp/telegram_bot:$temp"
 export NODE_ENV=test
 NODE=$(command -v node)
 PY=/usr/local/bin/python3
@@ -78,6 +78,10 @@ run python_settings_and_auth 360 "$PY" -m pytest -q --tb=short \
   test_quick_tabs.py::test_voice_create_belongs_to_speaker \
   test_checklist_isolation.py::test_all_private_api_routes_reject_unsigned_requests \
   test_shared_widget_integration.py::test_two_users_widget_sync
+run python_shared_links 360 "$PY" -m pytest -q --tb=short \
+  test_shared_item_links.py test_shared_link_automation.py
+run python_shared_fx 360 "$PY" -m pytest -q --tb=short \
+  test_fx.py::test_currency_and_map_interactions
 (
   cd "$temp/telegram_bot"
   export PYTHONPATH="$temp/telegram_bot"
