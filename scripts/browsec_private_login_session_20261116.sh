@@ -22,6 +22,13 @@ report=$(mktemp -d /root/npcore-browsec-diagnostics/login-20261116-XXXXXXXX)
 work=$(mktemp -d /var/tmp/npcore-browsec-login-XXXXXXXX)
 chmod 711 "$work"
 # Постнов Никита
+# Журналы создаём заранее с правами пользователя npcore-browsec: каталог остаётся закрытым для записи посторонним.
+for name in inside vnc gui xvfb slirp; do
+    : > "$work/$name.log"
+    chown npcore-browsec:npcore-browsec "$work/$name.log"
+    chmod 600 "$work/$name.log"
+done
+# Постнов Никита
 # UNIX-сокет slirp4netns создаётся пользователем npcore-browsec в отдельной закрытой директории.
 install -d -o npcore-browsec -g npcore-browsec -m 0700 "$work/slirp-api"
 route_before=$(ip -4 route show default)
