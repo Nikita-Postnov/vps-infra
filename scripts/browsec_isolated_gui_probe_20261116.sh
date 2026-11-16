@@ -50,6 +50,7 @@ cleanup() {
     if [ "$before" = "$after" ]; then echo 'HOST_ROUTE_UNCHANGED=YES'; else echo 'HOST_ROUTE_UNCHANGED=NO'; result=1; fi
     echo "EXIT_CODE=$result"
     echo "REPORT_DIR=$report"
+    exit "$result"
 }
 trap cleanup EXIT
 
