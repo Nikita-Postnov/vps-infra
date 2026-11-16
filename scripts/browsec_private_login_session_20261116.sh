@@ -31,6 +31,9 @@ done
 # Постнов Никита
 # UNIX-сокет slirp4netns создаётся пользователем npcore-browsec в отдельной закрытой директории.
 install -d -o npcore-browsec -g npcore-browsec -m 0700 "$work/slirp-api"
+# Постнов Никита
+# Сигнал готовности создаётся внутри закрытого каталога, доступного пользователю Browsec.
+install -d -o npcore-browsec -g npcore-browsec -m 0700 "$work/signals"
 route_before=$(ip -4 route show default)
 netns_host=$(readlink /proc/self/ns/net)
 rpid=''
@@ -155,7 +158,7 @@ if [ -z "$state" ] || [[ "$state" == Z* ]]; then
 fi
 echo BROWSEC_GUI_RUNNING=YES
 echo GUEST_ROUTE_AFTER_START="$(ip -4 route show default)"
-touch "$work/gui-ready"
+touch "$work/signals/gui-ready"
 while [ ! -f "$work/stop" ]; do
     state=$(ps -o stat= -p "$gui" 2>/dev/null | tr -d ' ' || true)
     if [ -z "$state" ] || [[ "$state" == Z* ]]; then echo BROWSEC_GUI_EXITED; exit 1; fi
@@ -193,12 +196,12 @@ spid=$!
 touch "$work/start"
 
 for ((i=0;i<150;i++)); do
-    [ -f "$work/gui-ready" ] && break
+    [ -f "$work/signals/gui-ready" ] && break
     state=$(ps -o stat= -p "$rpid" 2>/dev/null | tr -d ' ' || true)
     if [ -z "$state" ] || [[ "$state" == Z* ]]; then break; fi
     sleep 0.2
 done
-if [ ! -f "$work/gui-ready" ]; then
+if [ ! -f "$work/signals/gui-ready" ]; then
     echo GUI_NOT_READY
     tail -n 55 "$work/inside.log" || true
     tail -n 20 "$work/slirp.log" || true
