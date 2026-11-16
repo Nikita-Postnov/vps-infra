@@ -90,6 +90,11 @@ mount -t tmpfs -o size=64m,mode=1777,nosuid,nodev tmpfs /tmp
 mount -t tmpfs -o size=8m,mode=0755,nosuid,nodev tmpfs /run
 mount -t tmpfs -o size=64m,mode=1777,nosuid,nodev tmpfs /dev/shm
 mount --bind "$work/resolv.conf" /etc/resolv.conf
+# Постнов Никита
+# Скроем прежние данные и токены тестового пользователя от клиента с отключённой Chromium-песочницей.
+if [ -d /var/lib/npcore-browsec ]; then
+    mount -t tmpfs -o size=32m,mode=0700,nosuid,nodev tmpfs /var/lib/npcore-browsec
+fi
 [ ! -e /run/dbus/system_bus_socket ] || {
     echo 'Системный D-Bus неожиданно доступен' >&2; exit 1;
 }
@@ -111,6 +116,9 @@ echo "Groq до старта Browsec (без ключа): $(groq_code)"
 
 # НП: X11 и пользовательская D-Bus существуют только внутри mount/PID/NETNS.
 export HOME="$work/home"
+export XDG_CONFIG_HOME="$HOME/.config"
+export XDG_CACHE_HOME="$HOME/.cache"
+export XDG_DATA_HOME="$HOME/.local/share"
 export DISPLAY=:93
 export XDG_RUNTIME_DIR=/run/npcore-browsec
 export XAUTHORITY="$XDG_RUNTIME_DIR/Xauthority"
@@ -128,12 +136,15 @@ kill -0 "$xvfb_pid" 2>/dev/null || {
 }
 
 echo '=== BROWSEC В ИЗОЛЯЦИИ (без VNC) ==='
-nice -n 15 dbus-run-session -- /opt/Browsec/browsec-desktop \
+# Постнов Никита
+# --no-sandbox применяем только внутри отдельного USER/NET/MOUNT/PID/IPC, без авторизации и VPN-подключения.
+nice -n 15 dbus-run-session -- /opt/Browsec/browsec-desktop --no-sandbox \
     >"$work/gui.log" 2>&1 &
 gui_pid=$!
 sleep 20
 gui_state=$(ps -o stat= -p "$gui_pid" 2>/dev/null | tr -d ' ' || true)
 echo "GUI_PROCESS_STATE=$gui_state"
+echo 'CHROMIUM_SANDBOX_DISABLED_IN_ISOLATED_PROBE=YES'
 if grep -iq 'running as root without --no-sandbox' "$work/gui.log"; then echo 'ELECTRON_ROOT_SANDBOX_ERROR=YES'; fi
 if [ -z "$gui_state" ] || [[ "$gui_state" == Z* ]]; then
     echo 'Browsec завершился до окончания проверки; это диагностическая ошибка' >&2
