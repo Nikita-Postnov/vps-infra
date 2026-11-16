@@ -21,6 +21,9 @@ install -d -m 0700 /root/npcore-browsec-diagnostics
 report=$(mktemp -d /root/npcore-browsec-diagnostics/login-20261116-XXXXXXXX)
 work=$(mktemp -d /var/tmp/npcore-browsec-login-XXXXXXXX)
 chmod 711 "$work"
+# Постнов Никита
+# UNIX-сокет slirp4netns создаётся пользователем npcore-browsec в отдельной закрытой директории.
+install -d -o npcore-browsec -g npcore-browsec -m 0700 "$work/slirp-api"
 route_before=$(ip -4 route show default)
 netns_host=$(readlink /proc/self/ns/net)
 rpid=''
@@ -177,7 +180,7 @@ netns_guest=$(readlink "/proc/$pid/ns/net")
 echo "GUEST_NETNS=$netns_guest"
 [ "$netns_guest" != "$netns_host" ] || { echo HOST_NETWORK_EXPOSED; exit 1; }
 runuser -u npcore-browsec -- slirp4netns \
-    --configure --disable-host-loopback --api-socket "$work/slirp-api.sock" \
+    --configure --disable-host-loopback --api-socket "$work/slirp-api/control.sock" \
     "$pid" tap0 > "$work/slirp.log" 2>&1 &
 spid=$!
 touch "$work/start"
@@ -198,7 +201,7 @@ echo GUI_READY=YES
 
 # Постнов Никита
 # slirp API публикует VNC исключительно на loopback хоста; никаких 0.0.0.0:5993.
-python3 - "$work/slirp-api.sock" <<'PY'
+python3 - "$work/slirp-api/control.sock" <<'PY'
 import socket, json, sys, time
 path = sys.argv[1]
 s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
