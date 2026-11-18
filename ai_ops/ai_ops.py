@@ -170,19 +170,28 @@ def detect():
             owner = runtime_checks.recovery_owner(s)
             if owner:
                 facts['recovery:' + s] = owner
-    net = network_checks.probe(read_file(GROQ_KEY_F), route=network_checks.proxy_args(fallback=SOCKS))
+    net = network_checks.probe(read_file(GROQ_KEY_F), route=network_checks.proxy_args(fallback=SOCKS),
+                               openrouter_key=read_file(OPENROUTER_KEY_F))
     facts["vpn"] = ("%s / %s" % (net['country'], net['ip']) if net['ip'] else
                     "выход работает; геолокация недоступна" if net['reachable'] else "нет ответа")
     facts["local_adguard"] = net['local_adguard']
     facts["telegram"], facts["groq"] = net['telegram'], net['groq']
+    facts["openrouter"] = net.get("openrouter", "no-key")
+    facts["ai_provider"] = ("groq" if facts["groq"] == "200" else
+                            "openrouter" if facts["openrouter"] == "200" else "unavailable")
+    facts["external_warnings"] = (
+        ["Groq: HTTP 403 — внешний отказ в доступе"] if facts["groq"] == "403" else [])
     if not net['reachable']:
         probs.append({"code": "vpn:down", "text": "Нет ответа через активный прокси"})
     else:
         if net['telegram'] == '000':
             probs.append({"code": "tg:down", "text": "Telegram недоступен через активный прокси"})
-        if net['groq'] != '200':
-            probs.append({"code": "groq:" + net['groq'], "text": "Groq: " + (
-                "ключ не задан" if net['groq'] == 'no-key' else "HTTP " + net['groq'])})
+        if facts["ai_provider"] == "unavailable":
+            def label(code):
+                return "ключ не задан" if code == "no-key" else "HTTP " + code
+            probs.append({"code": "ai:unavailable",
+                          "text": "ИИ-анализ недоступен: Groq %s, OpenRouter %s" % (
+                              label(facts["groq"]), label(facts["openrouter"]))})
     errs = recent_errors(300)
     facts["errors_5min"] = len(errs)
     if len(errs) >= ERR_THRESHOLD:
@@ -215,7 +224,9 @@ def detect():
 
 
 def fmt_facts(f):
-    order = [k for k in f if k.startswith(("svc:", "health:", "recovery:"))] + ["vpn", "telegram", "groq", "errors_5min", "userbot_resets_5min", "disk_pct", "ram_pct"]
+    order = [k for k in f if k.startswith(("svc:", "health:", "recovery:"))] + [
+        "vpn", "telegram", "groq", "openrouter", "ai_provider",
+        "external_warnings", "errors_5min", "userbot_resets_5min", "disk_pct", "ram_pct"]
     return "\n".join("%s = %s" % (k, f[k]) for k in order if k in f)
 
 
@@ -728,6 +739,16 @@ def _save_report(sig, persisted, actions, final_probs, report, manual):
         log("save_report fail: %s" % e)
 
 
+def _provider_snapshot(facts):
+    return {
+        "checked_at": int(time.time()),
+        "groq_http": str(facts.get("groq", "unknown")),
+        "openrouter_http": str(facts.get("openrouter", "unknown")),
+        "active": facts.get("ai_provider", "unknown"),
+        "external_warnings": list(facts.get("external_warnings", []))
+    }
+
+
 def _main():
     global DRY, READONLY, CONFIRMED, ATTEMPTED, ACTIVE_AI_PROVIDER
     argv = sys.argv[1:]
@@ -746,6 +767,7 @@ def _main():
 
     state = load_state()
     probs, facts = detect()
+    state["providers"] = _provider_snapshot(facts)
     codes = sorted(p["code"] for p in probs)
     prev = set(state.get("pending", []))
     state["pending"] = codes
@@ -789,9 +811,10 @@ def _main():
         time.sleep(15)
         probs, facts = detect()
 
-    ACTIVE_AI_PROVIDER = ("openrouter" if facts.get("groq") != "200"
-                          and read_file(OPENROUTER_KEY_F) else "groq")
-    if (facts.get("groq") == "200" or ACTIVE_AI_PROVIDER == "openrouter") and (force or new_codes or actions):
+    ACTIVE_AI_PROVIDER = (facts.get("ai_provider") or
+                          ("openrouter" if facts.get("groq") != "200"
+                           and read_file(OPENROUTER_KEY_F) else "groq"))
+    if ACTIVE_AI_PROVIDER in ("groq", "openrouter") and (force or new_codes or actions):
         try:
             report = agent(build_context(persisted, actions, probs, facts), state, actions)
         except Exception as ex:
@@ -819,6 +842,7 @@ def _main():
     if force or new_codes or actions:
         _save_report(sig, persisted, actions, probs, report, force)
     state["pending"] = sorted(p["code"] for p in probs)
+    state["providers"] = _provider_snapshot(facts)
     state["incident"] = {"sig": sig, "ts": time.time(), "seen": sorted(seen | confirmed),
                          "notified": sorted(notified),
                          "notify_attempt": time.time() if notify else inc.get("notify_attempt", 0),
