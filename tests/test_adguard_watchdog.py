@@ -1,104 +1,145 @@
-"""Сторож VPN для Groq (scripts/adguard_groq_connect.sh, WATCHDOG v2) на подменённых curl и adguardvpn-cli.
-
-  • туннель пропал посреди проверки — НЕ «OK» (раньше: «OK groq=200 lat=0.0001s ip=»);
-  • 403 на любом IP при работающем Telegram — VPN не переподключается;
-  • даже повторные 403 и ошибки одного Groq не разрывают туннель Telegram;
-  • обычный OK запоминает IP, на котором Groq пропускает.
-"""
+"""VPN watchdog: preserve deployed ensure_safe behavior and test without actual network/restarts."""
 import os
 import pathlib
 import subprocess
-
-import pytest
+import time
 
 SCRIPT = pathlib.Path(__file__).resolve().parent.parent / "scripts" / "adguard_groq_connect.sh"
 
 CURL = r'''#!/bin/bash
-# подмена curl: ответы по сценарию из $SC/* ; каждый вызов к Groq берёт следующую строку из groq.seq
-url="${@: -1}"; out=""; fmt=""
-while [ $# -gt 0 ]; do case "$1" in -w) fmt="$2"; shift 2;; -o) out="$2"; shift 2;; *) shift;; esac; done
+url="${@: -1}"; fmt=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -w) fmt="$2"; shift 2;;
+    -o) shift 2;;
+    *) shift;;
+  esac
+done
 case "$url" in
   *api.groq.com*)
-    n=$(cat "$SC/groq.n" 2>/dev/null || echo 0); n=$((n+1)); echo $n > "$SC/groq.n"
-    line=$(sed -n "${n}p" "$SC/groq.seq"); [ -z "$line" ] && line=$(tail -1 "$SC/groq.seq")
-    code=${line%% *}; t=${line##* }
-    fmt=${fmt//%\{http_code\}/$code}; fmt=${fmt//%\{time_total\}/$t}; printf "%s" "$fmt";;
-  *ipinfo.io*) cat "$SC/ip" 2>/dev/null;;
-  *api.telegram.org*) fmt=${fmt//%\{http_code\}/$(cat "$SC/tg")}; printf "%s" "$fmt";;
+    echo invoked >> "$SC/groq.calls"
+    code=$(cat "$SC/groq")
+    fmt=${fmt//%\{http_code\}/$code}
+    fmt=${fmt//%\{time_total\}/0.4}
+    printf "%s" "$fmt";;
+  *ipinfo.io*) cat "$SC/ip";;
+  *api.telegram.org*)
+    n=$(cat "$SC/tg.n" 2>/dev/null || echo 0)
+    n=$((n+1)); echo "$n" > "$SC/tg.n"
+    code=$(sed -n "${n}p" "$SC/tg.seq")
+    [ -n "$code" ] || code=$(tail -1 "$SC/tg.seq")
+    fmt=${fmt//%\{http_code\}/$code}
+    printf "%s" "$fmt";;
 esac
 '''
 
 CLI = r'''#!/bin/bash
 echo "$*" >> "$SC/cli.log"
-# переподключение даёт новый IP (если задан) — следующий из ip.next
-[ -f "$SC/ip.next" ] && { head -1 "$SC/ip.next" > "$SC/ip"; sed -i 1d "$SC/ip.next"; }
+[ -f "$SC/tg.after" ] && cp "$SC/tg.after" "$SC/tg.seq"
 '''
 
-
-def run(tmp, groq, ip="1.1.1.1", tg="302", okip=None, strikes=None, ip_next=None):
-    sc = tmp / "sc"
+def run(tmp_path, *, telegram="302", groq="403", last_reconnect=None,
+        reconnect_recovers=False, lock_busy=False, okip="84.17.46.76"):
+    tmp_path.mkdir(exist_ok=True)
+    sc = tmp_path / "scenario"
     sc.mkdir()
-    bin_ = tmp / "bin"
-    bin_.mkdir()
-    (bin_ / "curl").write_text(CURL)
-    (bin_ / "curl").chmod(0o755)
-    (bin_ / "cli").write_text(CLI)
-    (bin_ / "cli").chmod(0o755)
-    (bin_ / "sleep").write_text("#!/bin/bash\n")
-    (bin_ / "sleep").chmod(0o755)
-    (sc / "groq.seq").write_text("\n".join(groq) + "\n")
-    (sc / "ip").write_text(ip)
-    (sc / "tg").write_text(tg)
-    if ip_next:
-        (sc / "ip.next").write_text("\n".join(ip_next) + "\n")
-    st = tmp / "st"
-    st.mkdir()
-    if okip:
-        (st / "okip").write_text(okip)
-    if strikes:
-        (st / "strikes").write_text(str(strikes))
-    (st / "key").write_text("k")
-    env = dict(os.environ, PATH=f"{bin_}:{os.environ['PATH']}", SC=str(sc), ADG_CLI=str(bin_ / "cli"),
-               ADG_STATE=str(st / "best"), ADG_OKIP=str(st / "okip"), ADG_STRIKES=str(st / "strikes"),
-               ADG_KEY_FILE=str(st / "key"))
-    r = subprocess.run(["bash", str(SCRIPT)], env=env, capture_output=True, text=True, timeout=60)
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    for name, content in (
+        ("curl", CURL),
+        ("cli", CLI),
+        ("sleep", "#!/bin/sh\nexit 0\n"),
+    ):
+        target = bin_dir / name
+        target.write_text(content, encoding="utf-8")
+        target.chmod(0o755)
+    if lock_busy:
+        target = bin_dir / "flock"
+        target.write_text("#!/bin/sh\nexit 1\n")
+        target.chmod(0o755)
+    (sc / "tg.seq").write_text("\n".join(telegram if isinstance(telegram, list) else [telegram]) + "\n")
+    (sc / "groq").write_text(groq)
+    (sc / "ip").write_text("154.47.21.17")
+    if reconnect_recovers:
+        (sc / "tg.after").write_text("302\n")
+    state = tmp_path / "state"
+    state.mkdir()
+    (state / "okip").write_text(okip)
+    (state / "strikes").write_text("12")
+    (state / "key").write_text("fake")
+    if last_reconnect is not None:
+        (state / "last_reconnect").write_text(str(last_reconnect))
+    env = dict(
+        os.environ,
+        PATH=f"{bin_dir}:{os.environ['PATH']}",
+        SC=str(sc),
+        ADG_CLI=str(bin_dir / "cli"),
+        ADG_KEY_FILE=str(state / "key"),
+        ADG_STATE=str(state / "best"),
+        ADG_OKIP=str(state / "okip"),
+        ADG_STRIKES=str(state / "strikes"),
+        ADG_LOCK_FILE=str(state / "watchdog.lock"),
+        ADG_RECONNECT_TS=str(state / "last_reconnect"),
+    )
+    result = subprocess.run(["bash", str(SCRIPT)], env=env, capture_output=True,
+                            text=True, timeout=30)
     cli = (sc / "cli.log").read_text() if (sc / "cli.log").exists() else ""
-    return r.stdout + r.stderr, cli, st
+    return result, cli, sc, state
 
 
-def test_ok_remembers_good_ip(tmp_path):
-    out, cli, st = run(tmp_path, ["200 0.40"], ip="84.17.46.76")
-    assert "OK groq=200 lat=0.40s ip=84.17.46.76" in out and cli == ""
-    assert (st / "okip").read_text().strip() == "84.17.46.76"
-
-
-def test_tunnel_died_during_check_is_not_ok(tmp_path):
-    # первый запрос 200, дальше туннель мёртв: замер пинга без 200, IP пустой, Telegram молчит
-    out, cli, st = run(tmp_path, ["200 0.30", "000 0.000146"], ip="", tg="000", ip_next=["84.17.46.76"])
-    assert "OK groq=200" not in out.split("restored")[0]
-    assert "туннель пропал во время проверки" in out and "connect -l Netherlands" in cli
-
-
-def test_403_on_new_ip_keeps_healthy_telegram_tunnel(tmp_path):
-    out, cli, st = run(tmp_path, ["403 0.3"], ip="154.47.21.17", okip="84.17.46.76")
-    assert "groq=403" in out and "VPN не переподключаю" in out
+def test_groq_403_with_healthy_telegram_does_not_reconnect(tmp_path):
+    result, cli, sc, state = run(tmp_path, telegram="302", groq="403")
+    assert result.returncode == 0
+    assert "Telegram работает (HTTP=302): VPN не переключаю" in result.stdout
     assert cli == ""
-    assert (st / "okip").read_text().strip() == "84.17.46.76"
+    assert not (sc / "groq.calls").exists()
+    assert (state / "okip").read_text() == "84.17.46.76"
 
 
-def test_repeated_403_does_not_disconnect_healthy_telegram(tmp_path):
-    out, cli, st = run(tmp_path, ["403 0.3"], ip="84.17.46.76",
-                       okip="84.17.46.76", strikes=12)
-    assert "VPN не переподключаю" in out and cli == ""
-    assert not (st / "strikes").exists()
+def test_repeated_groq_403_does_not_clear_safety_state_or_reconnect(tmp_path):
+    result, cli, _, state = run(tmp_path, telegram="200", groq="403")
+    assert result.returncode == 0 and cli == ""
+    assert (state / "strikes").read_text() == "12"
+    assert not (state / "last_reconnect").exists()
 
 
-def test_groq_timeout_with_telegram_alive_is_patient(tmp_path):
-    out, cli, _ = run(tmp_path, ["000 15.0"], ip="84.17.46.76", okip="84.17.46.76")
-    assert "VPN не переподключаю" in out and cli == ""
+def test_second_telegram_probe_recovers_without_reconnection(tmp_path):
+    result, cli, _, state = run(tmp_path, telegram=["000", "302"])
+    assert result.returncode == 0
+    assert "Telegram восстановился: VPN не переключаю" in result.stdout
+    assert cli == ""
+    assert not (state / "last_reconnect").exists()
 
-def test_403_with_unavailable_telegram_may_reconnect(tmp_path):
-    out, cli, _ = run(tmp_path, ["403 0.3", "403 0.3", "403 0.3", "200 0.4"],
-                      ip="154.47.21.17", tg="000", ip_next=["84.17.46.76"])
-    assert "Telegram не отвечает" in out
-    assert "connect -l Netherlands" in cli
+
+def test_groq_failure_with_both_telegram_probes_down_recovers_once(tmp_path):
+    result, cli, sc, state = run(tmp_path, telegram="000", reconnect_recovers=True)
+    assert result.returncode == 0
+    assert "одна попытка восстановления" in result.stdout
+    assert "Telegram восстановлен: HTTP=302" in result.stdout
+    assert cli.count("connect -l Netherlands") == 1
+    assert (state / "last_reconnect").exists()
+    assert not (sc / "groq.calls").exists()
+
+
+def test_cooldown_prevents_repeated_reconnection(tmp_path):
+    result, cli, _, state = run(tmp_path, telegram="000",
+                                last_reconnect=int(time.time()))
+    assert result.returncode == 1
+    assert "интервал 10 минут" in result.stdout
+    assert cli == ""
+    assert (state / "last_reconnect").exists()
+
+
+def test_lock_contention_prevents_reconnection(tmp_path):
+    result, cli, _, state = run(tmp_path, telegram="000", lock_busy=True)
+    assert result.returncode == 0
+    assert "Восстановление VPN уже выполняется" in result.stdout
+    assert cli == ""
+    assert not (state / "last_reconnect").exists()
+
+
+def test_failed_single_reconnect_is_reported_without_retry(tmp_path):
+    result, cli, _, _ = run(tmp_path, telegram="000", reconnect_recovers=False)
+    assert result.returncode == 1
+    assert "Восстановление не подтверждено" in result.stdout
+    assert cli.count("connect -l Netherlands") == 1
