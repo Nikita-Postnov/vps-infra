@@ -1,8 +1,8 @@
 """Сторож VPN для Groq (scripts/adguard_groq_connect.sh, WATCHDOG v2) на подменённых curl и adguardvpn-cli.
 
   • туннель пропал посреди проверки — НЕ «OK» (раньше: «OK groq=200 lat=0.0001s ip=»);
-  • AdGuard сам сменил IP на тот, что Groq не пускает, — переподключение сразу, без второй проверки;
-  • 403 на прежнем IP при живом Telegram — как раньше, ждём вторую проверку (не рвём связь бота зря);
+  • 403 на любом IP при работающем Telegram — VPN не переподключается;
+  • даже повторные 403 и ошибки одного Groq не разрывают туннель Telegram;
   • обычный OK запоминает IP, на котором Groq пропускает.
 """
 import os
@@ -79,22 +79,26 @@ def test_tunnel_died_during_check_is_not_ok(tmp_path):
     assert "туннель пропал во время проверки" in out and "connect -l Netherlands" in cli
 
 
-def test_403_on_new_ip_reconnects_right_away(tmp_path):
-    out, cli, st = run(tmp_path, ["403 0.3", "403 0.3", "403 0.3", "200 0.4"], ip="154.47.21.17", okip="84.17.46.76",
-                       ip_next=["84.17.46.76"])
-    assert "groq=403 на новом IP 154.47.21.17 (был 84.17.46.76)" in out
-    assert "connect -l Netherlands" in cli and "restored Netherlands" in out
+def test_403_on_new_ip_keeps_healthy_telegram_tunnel(tmp_path):
+    out, cli, st = run(tmp_path, ["403 0.3"], ip="154.47.21.17", okip="84.17.46.76")
+    assert "groq=403" in out and "VPN не переподключаю" in out
+    assert cli == ""
     assert (st / "okip").read_text().strip() == "84.17.46.76"
 
 
-def test_403_on_same_ip_waits_second_check(tmp_path):
-    out, cli, st = run(tmp_path, ["403 0.3"], ip="84.17.46.76", okip="84.17.46.76")
-    assert "не трогаю (1/2)" in out and cli == ""
-    out2, cli2, _ = run(tmp_path / "b" if (tmp_path / "b").mkdir() is None else tmp_path, ["403 0.3", "403 0.3", "403 0.3",
-                        "200 0.4"], ip="84.17.46.76", okip="84.17.46.76", strikes=1)
-    assert "2 раз подряд -> relocate" in out2 and "connect -l Netherlands" in cli2
+def test_repeated_403_does_not_disconnect_healthy_telegram(tmp_path):
+    out, cli, st = run(tmp_path, ["403 0.3"], ip="84.17.46.76",
+                       okip="84.17.46.76", strikes=12)
+    assert "VPN не переподключаю" in out and cli == ""
+    assert not (st / "strikes").exists()
 
 
 def test_groq_timeout_with_telegram_alive_is_patient(tmp_path):
     out, cli, _ = run(tmp_path, ["000 15.0"], ip="84.17.46.76", okip="84.17.46.76")
-    assert "не трогаю (1/5)" in out and cli == ""
+    assert "VPN не переподключаю" in out and cli == ""
+
+def test_403_with_unavailable_telegram_may_reconnect(tmp_path):
+    out, cli, _ = run(tmp_path, ["403 0.3", "403 0.3", "403 0.3", "200 0.4"],
+                      ip="154.47.21.17", tg="000", ip_next=["84.17.46.76"])
+    assert "Telegram не отвечает" in out
+    assert "connect -l Netherlands" in cli
