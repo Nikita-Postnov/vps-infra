@@ -1,8 +1,7 @@
 #!/bin/bash
-# AdGuard VPN: держит канал на IP, который Groq пропускает (200), предпочитая
-# быстрый по задержке. Telegram работает на любом IP.
-#   (без арг) ensure: проверить текущее; переселяться при 403 или высоком пинге.
-#   pick:            перебрать IP кандидатов и осесть на проходящем/быстром.
+# AdGuard VPN: Telegram has priority; Groq-only failures never interrupt a healthy tunnel.
+#   (без арг) ensure: проверить Groq и Telegram, переподключить при сбое Telegram.
+#   pick:            ручной перебор IP для восстановления туннеля.
 set -u
 export LC_ALL=C
 KEY_FILE=${ADG_KEY_FILE:-/root/telegram_bot/Data/groq_key.txt}
@@ -62,15 +61,11 @@ pick(){
 
 tg_code(){ curl -s -o /dev/null -m 10 -w "%{http_code}" --socks5-hostname "$SOCKS" https://api.telegram.org/ 2>/dev/null; }
 
-# STRIKES v1: туннель рвём, только если проблема устойчивая. Telegram важнее Groq:
-# каждое переподключение = 20+ с без бота. Раньше хватало ОДНОГО таймаута Groq.
-#   туннель мёртв (Telegram не отвечает)      -> переподключаем сразу
-#   Groq 403 / высокий пинг, Telegram жив     -> только со 2-й проверки подряд (~3 мин)
-#   Groq таймаут, Telegram жив                -> со 5-й подряд (~12 мин): почти всегда это
-#                                                сбой самого Groq, переезд не поможет
+# Сохранён старый маркер повторных ошибок, но ошибки только Groq больше не
+# являются основанием переподключать туннель, через который работает Telegram.
 STRIKES=${ADG_STRIKES:-/root/.adguard_groq_strikes}
 ensure(){
-  local c lat bl="" reason tg n need i kind tries
+  local c lat bl="" reason tg i ip tries
   c=$(groq_code)
   if [ "$c" != "200" ]; then
     for i in 1 2; do sleep 5; c=$(groq_code); [ "$c" = "200" ] && break; done
@@ -78,45 +73,42 @@ ensure(){
   if [ "$c" = "200" ]; then
     lat=$(groq_lat); ip=$(exit_ip)
     if [ -n "$ip" ] && awk "BEGIN{exit !($lat<=$LAT_THRESHOLD)}"; then
-      rm -f "$STRIKES"; echo "$ip" > "$OKIP"; echo "OK groq=200 lat=${lat}s ip=$ip"; exit 0
+      rm -f "$STRIKES"; echo "$ip" > "$OKIP"
+      echo "OK groq=200 lat=${lat}s ip=$ip"; exit 0
     fi
     if [ -z "$ip" ] || [ "$lat" = "99" ]; then
-      reason="туннель пропал во время проверки (ip='$ip' lat=${lat})"; need=1; kind=timeout
+      reason="туннель пропал во время проверки (ip='$ip' lat=${lat})"
     else
-      reason="lat ${lat}s > ${LAT_THRESHOLD}s"; need=2; kind=lat
+      reason="lat ${lat}s > ${LAT_THRESHOLD}s"
     fi
   elif [ "$c" = "000" ]; then
-    reason="groq таймаут"; need=5; kind=timeout
+    reason="groq таймаут"
   else
-    reason="groq=$c"; need=2; [ "$c" = "403" ] && kind=403 || kind=other
-    if [ "$c" = "403" ]; then             # AdGuard сам сменил IP на тот, что Groq не пускает, — не ждём 2-ю проверку
-      ip=$(exit_ip); okip=$(cat "$OKIP" 2>/dev/null)
-      if [ -n "$ip" ] && [ -n "$okip" ] && [ "$ip" != "$okip" ]; then need=1; reason="groq=403 на новом IP $ip (был $okip)"; fi
-    fi
+    reason="groq=$c"
   fi
   tg=$(tg_code)
   if [ "$tg" != "000" ]; then
-    n=$(( $(cat "$STRIKES" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$STRIKES"
-    if [ "$n" -lt "$need" ]; then
-      echo "$reason, но туннель жив (telegram=$tg) -> не трогаю ($n/$need)"; exit 0
-    fi
-    echo "$reason $n раз подряд -> relocate"
-  else
-    echo "$reason и Telegram не отвечает (туннель мёртв) -> relocate"; kind=dead
+    rm -f "$STRIKES"
+    echo "$reason; Telegram отвечает HTTP $tg — VPN не переподключаю"
+    exit 0
   fi
+  echo "$reason и Telegram не отвечает (туннель недоступен) -> relocate"
   rm -f "$STRIKES"
   [ -f "$STATE" ] && bl=$(cat "$STATE" 2>/dev/null)
   [ -z "$bl" ] && bl="${CANDIDATES[0]}"
-  # 403/пинг — лотерея IP, есть смысл попробовать несколько раз; иначе — одна попытка
-  tries=1; [ "$kind" = "403" ] || [ "$kind" = "lat" ] && tries=5
-  for i in $(seq 1 "$tries"); do
+  for i in 1; do
     "$CLI" connect -l "$bl" >/dev/null 2>&1; sleep 3
     c=$(groq_code)
-    if [ "$c" = "200" ]; then lat=$(groq_lat); ip=$(exit_ip); [ -n "$ip" ] && echo "$ip" > "$OKIP"; echo "restored $bl (попытка $i) lat=${lat}s ip=$ip"; exit 0; fi
+    if [ "$c" = "200" ]; then
+      lat=$(groq_lat); ip=$(exit_ip)
+      [ -n "$ip" ] && echo "$ip" > "$OKIP"
+      echo "restored $bl (попытка $i) lat=${lat}s ip=$ip"; exit 0
+    fi
   done
   tg=$(tg_code)
   if [ "$tg" != "000" ]; then
-    echo "Groq всё ещё $c, но Telegram работает (telegram=$tg) -> туннель больше не дёргаю"; exit 0
+    echo "Telegram восстановлен (HTTP $tg), Groq=$c; VPN больше не меняю"
+    exit 0
   fi
   echo "туннель не поднялся -> pick"
   pick
