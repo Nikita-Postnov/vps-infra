@@ -256,3 +256,35 @@ def test_provider_snapshot_saved_when_only_external_warning_remains(ops, monkeyp
     assert state['providers']['openrouter_http'] == '200'
     assert state['providers']['active'] == 'openrouter'
     assert state['providers']['checked_at'] > 0
+
+def test_groq_recovery_selects_primary_again(ops, monkeypatch):
+    module, *_ = ops
+    monkeypatch.setattr(module, 'sh', lambda *a, **k: (0, 'active'))
+    monkeypatch.setattr(module, 'recent_errors', lambda *_: [])
+    monkeypatch.setattr(module.runtime_checks, 'http_health', lambda *_: (True, 'HTTP 200'))
+    status = {'groq': '403'}
+    monkeypatch.setattr(module.network_checks, 'probe', lambda *a, **k: {
+        'country': 'NL', 'ip': '1.1.1.1', 'reachable': True,
+        'local_adguard': True, 'telegram': '302',
+        'groq': status['groq'], 'openrouter': '200'})
+    _, first = module.detect()
+    assert first['ai_provider'] == 'openrouter'
+    status['groq'] = '200'
+    problems, recovered = module.detect()
+    assert not problems
+    assert recovered['ai_provider'] == 'groq'
+    assert recovered['external_warnings'] == []
+
+
+def test_unavailable_primary_and_fallback_is_real_issue(ops, monkeypatch):
+    module, *_ = ops
+    monkeypatch.setattr(module, 'sh', lambda *a, **k: (0, 'active'))
+    monkeypatch.setattr(module, 'recent_errors', lambda *_: [])
+    monkeypatch.setattr(module.runtime_checks, 'http_health', lambda *_: (True, 'HTTP 200'))
+    monkeypatch.setattr(module.network_checks, 'probe', lambda *a, **k: {
+        'country': 'NL', 'ip': '1.1.1.1', 'reachable': True,
+        'local_adguard': True, 'telegram': '302',
+        'groq': '403', 'openrouter': '401'})
+    problems, facts = module.detect()
+    assert [p['code'] for p in problems] == ['ai:unavailable']
+    assert facts['ai_provider'] == 'unavailable'
