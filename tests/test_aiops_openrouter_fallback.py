@@ -71,13 +71,12 @@ def test_active_fallback_does_not_call_groq(ops, monkeypatch):
 
 def test_incident_uses_openrouter_when_groq_probe_reports_403(ops, monkeypatch):
     module, run, sent, reports, _ = ops
-    monkeypatch.setattr(module, "read_file",
-                        lambda path: "test-key" if "openrouter" in path else "")
     used = []
     monkeypatch.setattr(module, "agent",
                         lambda *args: used.append(module.ACTIVE_AI_PROVIDER) or "ИИ-анализ работает")
-    run("groq:403")
-    run("groq:403")
+    facts = {"groq": "403", "openrouter": "200", "ai_provider": "openrouter"}
+    run("disk:high", facts=facts)
+    run("disk:high", facts=facts)
     assert used == ["openrouter"]
     assert len(sent) == 1 and "ИИ-анализ работает" in sent[0]
 
