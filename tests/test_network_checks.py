@@ -59,3 +59,23 @@ def test_all_endpoints_dead(monkeypatch):
     monkeypatch.setattr(N, 'curl', lambda *a, **kw: '000')
     assert not N.probe('key')['reachable']
 
+
+def test_openrouter_auth_probe_uses_active_route(monkeypatch):
+    calls = []
+    route = ['--proxy', 'socks5h://127.0.0.1:1081']
+    def fake_curl(url, **kw):
+        calls.append((url, kw))
+        if url.endswith('/api/v1/key'):
+            return '200'
+        if url == 'https://api.telegram.org':
+            return '302'
+        if url.endswith('/openai/v1/models'):
+            return '403'
+        return ''
+    monkeypatch.setattr(N, 'curl', fake_curl)
+    result = N.probe('groq-key', route=(route, True), openrouter_key='router-key')
+    assert result['groq'] == '403'
+    assert result['openrouter'] == '200'
+    assert result['reachable']
+    assert any(url.endswith('/api/v1/key') and kw['route'] == route
+               and kw['key'] == 'router-key' for url, kw in calls)
