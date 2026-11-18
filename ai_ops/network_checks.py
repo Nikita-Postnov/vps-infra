@@ -48,10 +48,11 @@ def curl(url, *, code=False, key='', timeout=8, route=None):
     return value
 
 
-def probe(key='', route=None):
+def probe(key='', route=None, openrouter_key=''):
     args, local = proxy_args() if route is None else route
     telegram = curl('https://api.telegram.org', code=True, route=args)
     groq = curl('https://api.groq.com/openai/v1/models', code=True, key=key, timeout=12, route=args) if key else 'no-key'
+    openrouter = curl('https://openrouter.ai/api/v1/key', code=True, key=openrouter_key, timeout=12, route=args) if openrouter_key else 'no-key'
     country, ip = None, None
     for url in ('https://ipinfo.io/json', 'https://ipwho.is/'):
         try:
@@ -64,6 +65,7 @@ def probe(key='', route=None):
         except (ValueError, TypeError, AttributeError):
             pass
     # A blocked geolocation service says nothing about Telegram/Groq connectivity.
-    reachable = bool(ip) or telegram != '000' or groq not in ('000', 'no-key')
-    return {'telegram': telegram, 'groq': groq, 'country': country, 'ip': ip,
+    reachable = bool(ip) or telegram != '000' or groq not in ('000', 'no-key') or openrouter == '200'
+    return {'telegram': telegram, 'groq': groq, 'openrouter': openrouter,
+            'country': country, 'ip': ip,
             'reachable': reachable, 'local_adguard': local}
