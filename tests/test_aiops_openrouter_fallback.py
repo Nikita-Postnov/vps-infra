@@ -108,3 +108,29 @@ def test_openrouter_key_is_redacted(ops):
     key = "sk-or-v1-" + "a" * 64
     assert key not in module.mask("Authorization: Bearer " + key)
     assert key not in module.mask("Error: " + key)
+
+
+def test_no_available_provider_skips_agent_even_for_manual_audit(ops, monkeypatch):
+    module, run, sent, reports, _ = ops
+    monkeypatch.setattr(module, "agent", lambda *args:
+                        pytest.fail("AI model must not run without a provider"))
+    monkeypatch.setattr(module.sys, "argv", ["ai_ops.py", "--force"])
+    run("svc:dashboard", facts={
+        "groq": "000", "openrouter": "no-key", "ai_provider": "unavailable"
+    })
+    assert module.ACTIVE_AI_PROVIDER == "unavailable"
+    assert len(reports) == 1
+    assert "без ИИ-анализа" in reports[0][4]
+
+
+def test_legacy_facts_without_key_skip_agent_and_keep_readonly(ops, monkeypatch):
+    module, run, sent, reports, _ = ops
+    monkeypatch.setattr(module, "agent", lambda *args:
+                        pytest.fail("AI model must not run if Groq is down and fallback has no key"))
+    monkeypatch.setattr(module.sys, "argv", ["ai_ops.py", "--force"])
+    module.STATE_F.write_text('{"pending":["svc:dashboard"],"incident":{"sig":"svc:dashboard"}}')
+    original = module.STATE_F.read_text()
+    run("svc:dashboard", facts={"groq": "000"})
+    assert module.ACTIVE_AI_PROVIDER == "unavailable"
+    assert module.STATE_F.read_text() == original
+    assert "без ИИ-анализа" in reports[0][4]
