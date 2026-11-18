@@ -30,10 +30,10 @@ def ops(tmp_path, monkeypatch):
     monkeypatch.setattr(module.time, 'time', lambda: clock[0])
     monkeypatch.setattr(module.runtime_checks, 'command', lambda *a, **kw: (124, ''))
 
-    def run(*codes, advance=180):
+    def run(*codes, advance=180, facts=None):
         clock[0] += advance
         monkeypatch.setattr(module, 'detect', lambda: (
-            [{'code': c, 'text': c} for c in codes], {'groq': '000'}))
+            [{'code': c, 'text': c} for c in codes], {'groq': '000', **(facts or {})}))
         module.main()
         return module.load_state()
     return module, run, sent, reports, repairs
@@ -111,7 +111,7 @@ def test_missing_geolocation_is_not_vpn_failure(ops, monkeypatch):
     monkeypatch.setattr(module.network_checks, 'probe', lambda *a, **k: {
         'country': None, 'ip': None, 'reachable': True, 'local_adguard': False, 'telegram': '302', 'groq': '403'})
     problems, facts = module.detect()
-    assert [p['code'] for p in problems] == ['groq:403']
+    assert [p['code'] for p in problems] == ['ai:unavailable']
     assert 'геолокация недоступна' in facts['vpn']
 
 
@@ -229,3 +229,30 @@ def test_groq_oversize_recognition_is_not_a_vpn_problem(ops):
     assert module._groq_tpm_oversize('Request too large for model on tokens per minute (TPM)')
     assert not module._groq_tpm_oversize('Groq: HTTP 403')
     assert not module._groq_tpm_oversize('Rate limit reached, try again in 3s')
+
+def test_groq_403_with_authenticated_openrouter_is_warning_not_incident(ops, monkeypatch):
+    module, *_ = ops
+    monkeypatch.setattr(module, 'sh', lambda *a, **k: (0, 'active'))
+    monkeypatch.setattr(module, 'recent_errors', lambda *_: [])
+    monkeypatch.setattr(module.runtime_checks, 'http_health', lambda *_: (True, 'HTTP 200'))
+    monkeypatch.setattr(module.network_checks, 'probe', lambda *a, **k: {
+        'country': 'NL', 'ip': '1.1.1.1', 'reachable': True,
+        'local_adguard': True, 'telegram': '302', 'groq': '403', 'openrouter': '200'})
+    problems, facts = module.detect()
+    assert problems == []
+    assert facts['ai_provider'] == 'openrouter'
+    assert facts['external_warnings'] == ['Groq: HTTP 403 — внешний отказ в доступе']
+
+
+def test_provider_snapshot_saved_when_only_external_warning_remains(ops, monkeypatch):
+    module, *_ = ops
+    monkeypatch.setattr(module, 'detect', lambda: ([], {
+        'groq': '403', 'openrouter': '200', 'ai_provider': 'openrouter',
+        'external_warnings': ['Groq: HTTP 403 — внешний отказ в доступе']}))
+    module.main()
+    state = module.load_state()
+    assert state['pending'] == []
+    assert state['providers']['groq_http'] == '403'
+    assert state['providers']['openrouter_http'] == '200'
+    assert state['providers']['active'] == 'openrouter'
+    assert state['providers']['checked_at'] > 0
