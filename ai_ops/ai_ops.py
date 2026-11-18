@@ -811,10 +811,16 @@ def _main():
         time.sleep(15)
         probs, facts = detect()
 
-    ACTIVE_AI_PROVIDER = (facts.get("ai_provider") or
-                          ("openrouter" if facts.get("groq") != "200"
-                           and read_file(OPENROUTER_KEY_F) else "groq"))
-    if ACTIVE_AI_PROVIDER in ("groq", "openrouter") and (force or new_codes or actions):
+    provider = facts.get("ai_provider")
+    if provider not in ("groq", "openrouter", "unavailable"):
+        if facts.get("groq") == "200":
+            provider = "groq"
+        elif read_file(OPENROUTER_KEY_F):
+            provider = "openrouter"
+        else:
+            provider = "unavailable"
+    ACTIVE_AI_PROVIDER = provider
+    if provider in ("groq", "openrouter") and (force or new_codes or actions):
         try:
             report = agent(build_context(persisted, actions, probs, facts), state, actions)
         except Exception as ex:
