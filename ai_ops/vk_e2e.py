@@ -186,12 +186,22 @@ HOST_HTML = r"""<!doctype html><html><head><meta charset="utf-8"></head>
 </body></html>"""
 
 JS_VISIBLE = "e => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden'"
+# NPCore's compact navigation hides the entire .tabs grid until the user presses
+# "☰ Разделы". Open that actual UI control before each tab lookup/click: after
+# showTab() the application closes the menu again. Never bypass visibility by
+# enumerating hidden tabs: user-hidden sections must remain inaccessible.
+JS_REVEAL_TABS = """const menu = document.querySelector('.tabs');
+  const toggle = document.getElementById('np-next-menu-button');
+  if (menu && !vis(menu) && toggle && vis(toggle)) toggle.click();"""
 JS_TABS = """() => { const vis = %s;
+  %s
   return [...document.querySelectorAll('.tab')].filter(vis)
-    .map(e => (e.innerText || e.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 28)); }""" % JS_VISIBLE
-JS_CLICK_TAB = """i => { const vis = %s; const t = [...document.querySelectorAll('.tab')].filter(vis)[i];
+    .map(e => (e.innerText || e.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 28)); }""" % (JS_VISIBLE, JS_REVEAL_TABS)
+JS_CLICK_TAB = """i => { const vis = %s;
+  %s
+  const t = [...document.querySelectorAll('.tab')].filter(vis)[i];
   if (!t) return false; try { t.scrollIntoView({block: 'nearest', inline: 'center'}); } catch (e) {}
-  t.click(); return true; }""" % JS_VISIBLE
+  t.click(); return true; }""" % (JS_VISIBLE, JS_REVEAL_TABS)
 JS_STATE = r"""() => { const vis = %s;
   const leaves = [...document.querySelectorAll('body *')].filter(e => e.childElementCount === 0 && vis(e));
   const lists = [...document.querySelectorAll('[id$="-list"]')].filter(vis)
@@ -569,6 +579,17 @@ def run_mode(p_browser, m):
     # ── вкладки ──
     tabs = fr.evaluate(JS_TABS) if m.get("tabs", True) else []
     R["tab_labels"] = tabs
+    if m.get("tabs", True) and not tabs:
+        # A rendered shell with zero accessible tabs is NOT a successful E2E run.
+        # Report structural metadata only, never authentication parameters.
+        nav = fr.evaluate("""() => ({
+          tab_nodes: document.querySelectorAll('.tabs .tab').length,
+          menu_button: !!document.getElementById('np-next-menu-button'),
+          menu_expanded: document.getElementById('np-next-menu-button')?.getAttribute('aria-expanded'),
+          compact: document.body.classList.contains('np-next-compact')
+        })""")
+        fail(f"{key}: вкладки MiniApp недоступны после открытия меню", str(nav)[:160])
+        R["ok"] = False
     if m.get("tabs", True):
         print(f"   вкладок: {len(tabs)}")
         for i, label in enumerate(tabs):
