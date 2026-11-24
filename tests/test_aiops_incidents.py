@@ -111,7 +111,14 @@ def test_missing_geolocation_is_not_vpn_failure(ops, monkeypatch):
     monkeypatch.setattr(module.network_checks, 'probe', lambda *a, **k: {
         'country': None, 'ip': None, 'reachable': True, 'local_adguard': False, 'telegram': '302', 'groq': '403'})
     problems, facts = module.detect()
-    assert [p['code'] for p in problems] == ['groq:403']
+    codes = [p['code'] for p in problems]
+    # The live AI Ops combines failures of both AI providers into
+    # ai:unavailable, whereas the older repository version reports groq:403.
+    # Neither may infer a VPN/Telegram outage from missing IP geolocation.
+    assert codes in (['groq:403'], ['ai:unavailable']), codes
+    assert facts['telegram'] == '302'
+    assert 'vpn:down' not in codes
+    assert 'tg:down' not in codes
     assert 'геолокация недоступна' in facts['vpn']
 
 
