@@ -268,6 +268,8 @@ def finish_action(record, state, rc, verified, detail):
 
 
 def act_restart(svc, state, actions):
+    if svc == 'adguardvpn':
+        return 'запрещено: AdGuard VPN выведен из эксплуатации'
     if svc not in RESTARTABLE or not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.@-]*', svc):
         return "запрещено: %s не в белом списке" % svc
     base_service = runtime_checks.unit_name(svc)
@@ -370,9 +372,6 @@ TOOLS = [
         "name": "restart_service", "description": "Перезапустить сервис из белого списка. Лимиты применяются автоматически.",
         "parameters": {"type": "object", "properties": {
             "name": {"type": "string", "enum": sorted(RESTARTABLE)}}, "required": ["name"]}}},
-    {"type": "function", "function": {
-        "name": "vpn_repick", "description": "Устаревшее действие AdGuard отключено; переподключение VPN запрещено.",
-        "parameters": {"type": "object", "properties": {}}}},
 ]
 
 SYSTEM = (
@@ -658,16 +657,11 @@ def build_context(persisted, actions, probs_now, facts):
 # ───────────────────────── первая помощь ─────────────────────────
 def first_aid(persisted, state, actions, facts=None):
     codes = {p["code"] for p in persisted}
-    local = (facts or {}).get("local_adguard", False)
-    if "svc:adguardvpn" in codes or ("vpn:down" in codes and local):
-        act_restart("adguardvpn", state, actions)
-        return
+    # Browsec is monitored, but VPN recovery is intentionally manual.
     for c in sorted(codes):
         if c.startswith(("svc:", "health:")) and c.split(':', 1)[1] in RESTARTABLE:
             act_restart(c.split(':', 1)[1], state, actions)
-    # Groq HTTP 403 alone must never disrupt a healthy Telegram tunnel.
-    if local and "groq:403" in codes and (facts or {}).get("telegram") not in ("200", "302"):
-        act_vpn_repick(state, actions)
+    # Groq HTTP 403 never triggers a VPN reconnect.
 
 
 # ───────────────────────── Telegram ─────────────────────────
