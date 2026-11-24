@@ -18,7 +18,7 @@ def test_active_proxy_and_credentials(tmp_path):
 
 
 def test_missing_config_falls_back(tmp_path):
-    assert N.proxy_args(tmp_path / 'missing')[0] == ['--proxy', 'socks5h://127.0.0.1:1081']
+    assert N.proxy_args(tmp_path / 'missing')[0] == ['--proxy', 'socks5h://127.0.0.1:1086']
 
 
 def test_curl_clean_environment_remote_dns_and_timeout(monkeypatch):
