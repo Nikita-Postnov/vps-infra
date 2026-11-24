@@ -6,7 +6,7 @@ import subprocess
 from pathlib import Path
 
 
-def proxy_args(conf=Path('/etc/proxychains4.conf'), fallback='127.0.0.1:1081'):
+def proxy_args(conf=Path('/etc/proxychains4.conf'), fallback='127.0.0.1:1086'):
     try:
         lines = conf.read_text(encoding='utf-8').splitlines()
     except OSError:
