@@ -1,14 +1,14 @@
 {
   "chat_id": -1003710661511,
   "topic": 14212,
-  "socks": "127.0.0.1:1081",
+  "socks": "127.0.0.1:1086",
   "model": "openai/gpt-oss-120b",
   "services": [
     "united_bot",
     "vk_bot",
     "dashboard",
     "tg_userbot",
-    "adguardvpn",
+    "npcore-browsec-proxy",
     "nginx"
   ],
   "restartable": [
@@ -16,7 +16,6 @@
     "vk_bot",
     "dashboard",
     "tg_userbot",
-    "adguardvpn",
     "nginx"
   ],
   "err_threshold": 5,
