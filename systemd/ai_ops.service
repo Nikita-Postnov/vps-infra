@@ -1,7 +1,7 @@
 [Unit]
 Description=AI-Ops: self-diagnosis & auto-repair (levels 1+2)
-After=network-online.target adguardvpn.service
-Wants=network-online.target
+After=network-online.target npcore-browsec-proxy.service
+Wants=network-online.target npcore-browsec-proxy.service
 
 [Service]
 Type=oneshot
