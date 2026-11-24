@@ -91,7 +91,7 @@ def test_external_groq_errors_do_not_restart_vpn(ops, monkeypatch):
     module.original_first_aid([{'code': 'vpn:down'}, {'code': 'groq:403'}], {}, [], {'local_adguard': False})
     assert actions == []
     module.original_first_aid([{'code': 'groq:403'}], {}, [], {'local_adguard': True})
-    assert actions == ['repick']
+    assert actions == []  # Browsec does not auto-reconnect for Groq HTTP 403
 
 
 def test_concurrent_timer_and_audit_do_not_run_twice(ops):
