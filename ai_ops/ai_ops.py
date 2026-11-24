@@ -29,7 +29,7 @@ STATE_F = BASE / "state.json"
 LOG_F = BASE / "ai_ops.log"
 PAUSE_F = BASE / "PAUSE"
 
-SOCKS = CFG.get("socks", "127.0.0.1:1081")
+SOCKS = CFG.get("socks", "127.0.0.1:1086")
 CHAT = CFG.get("chat_id")
 TOPIC = CFG.get("topic")
 MODEL = CFG.get("model", "openai/gpt-oss-120b")
@@ -170,19 +170,28 @@ def detect():
             owner = runtime_checks.recovery_owner(s)
             if owner:
                 facts['recovery:' + s] = owner
-    net = network_checks.probe(read_file(GROQ_KEY_F), route=network_checks.proxy_args(fallback=SOCKS))
+    net = network_checks.probe(read_file(GROQ_KEY_F), route=network_checks.proxy_args(fallback=SOCKS),
+                               openrouter_key=read_file(OPENROUTER_KEY_F))
     facts["vpn"] = ("%s / %s" % (net['country'], net['ip']) if net['ip'] else
                     "выход работает; геолокация недоступна" if net['reachable'] else "нет ответа")
     facts["local_adguard"] = net['local_adguard']
     facts["telegram"], facts["groq"] = net['telegram'], net['groq']
+    facts["openrouter"] = net.get("openrouter", "no-key")
+    facts["ai_provider"] = ("groq" if facts["groq"] == "200" else
+                            "openrouter" if facts["openrouter"] == "200" else "unavailable")
+    facts["external_warnings"] = (
+        ["Groq: HTTP 403 — внешний отказ в доступе"] if facts["groq"] == "403" else [])
     if not net['reachable']:
         probs.append({"code": "vpn:down", "text": "Нет ответа через активный прокси"})
     else:
         if net['telegram'] == '000':
             probs.append({"code": "tg:down", "text": "Telegram недоступен через активный прокси"})
-        if net['groq'] != '200':
-            probs.append({"code": "groq:" + net['groq'], "text": "Groq: " + (
-                "ключ не задан" if net['groq'] == 'no-key' else "HTTP " + net['groq'])})
+        if facts["ai_provider"] == "unavailable":
+            def label(code):
+                return "ключ не задан" if code == "no-key" else "HTTP " + code
+            probs.append({"code": "ai:unavailable",
+                          "text": "ИИ-анализ недоступен: Groq %s, OpenRouter %s" % (
+                              label(facts["groq"]), label(facts["openrouter"]))})
     errs = recent_errors(300)
     facts["errors_5min"] = len(errs)
     if len(errs) >= ERR_THRESHOLD:
@@ -215,7 +224,9 @@ def detect():
 
 
 def fmt_facts(f):
-    order = [k for k in f if k.startswith(("svc:", "health:", "recovery:"))] + ["vpn", "telegram", "groq", "errors_5min", "userbot_resets_5min", "disk_pct", "ram_pct"]
+    order = [k for k in f if k.startswith(("svc:", "health:", "recovery:"))] + [
+        "vpn", "telegram", "groq", "openrouter", "ai_provider",
+        "external_warnings", "errors_5min", "userbot_resets_5min", "disk_pct", "ram_pct"]
     return "\n".join("%s = %s" % (k, f[k]) for k in order if k in f)
 
 
@@ -268,6 +279,8 @@ def finish_action(record, state, rc, verified, detail):
 
 
 def act_restart(svc, state, actions):
+    if svc == 'adguardvpn':
+        return 'запрещено: AdGuard VPN выведен из эксплуатации'
     if svc not in RESTARTABLE or not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.@-]*', svc):
         return "запрещено: %s не в белом списке" % svc
     base_service = runtime_checks.unit_name(svc)
@@ -314,31 +327,7 @@ def act_restart(svc, state, actions):
 
 
 def act_vpn_repick(state, actions):
-    if not network_checks.proxy_args(fallback=SOCKS)[1]:
-        return "отказ: активный маршрут не использует локальный AdGuard"
-    if 'groq:403' not in CONFIRMED:
-        return 'отказ: блокировка Groq не подтверждена двумя проверками'
-    before = network_checks.probe(read_file(GROQ_KEY_F), route=network_checks.proxy_args(fallback=SOCKS))
-    if before['groq'] != '403' or not before['local_adguard']:
-        return 'отказ: причина для смены выхода больше не подтверждается'
-    if before.get('telegram') in ('200', '302'):
-        return 'отказ: Telegram работает; Groq HTTP 403 не основание менять VPN'
-    if DRY:
-        actions.append("[dry] vpn_repick")
-        return "dry-run: vpn_repick не выполнен"
-    record, why = reserve_action('vpn_repick', state)
-    if record is None:
-        return 'отказ: ' + why
-    rc, out = sh("bash /root/adguard_groq_connect.sh pick", timeout=260)
-    after = network_checks.probe(read_file(GROQ_KEY_F), route=network_checks.proxy_args(fallback=SOCKS))
-    verified = after['groq'] == '200' and after['telegram'] in ('200', '302') and after['reachable']
-    detail = 'Groq=%s, Telegram=%s' % (after['groq'], after['telegram'])
-    finish_action(record, state, rc, verified, detail)
-    tail = mask("\n".join(out.strip().splitlines()[-4:]))
-    actions.append('vpn_repick → ' + ('восстановление подтверждено' if record['verified'] else
-                                    'восстановление не подтверждено') + ' (' + detail + ')')
-    log("action: vpn_repick rc=%s" % rc)
-    return "vpn_repick rc=%s\n%s" % (rc, tail)
+    return 'отказ: старый AdGuard reconnect отключён; используется Browsec'
 
 
 def act_doctor(state, actions):
@@ -658,15 +647,12 @@ def build_context(persisted, actions, probs_now, facts):
 def first_aid(persisted, state, actions, facts=None):
     codes = {p["code"] for p in persisted}
     local = (facts or {}).get("local_adguard", False)
-    if "svc:adguardvpn" in codes or ("vpn:down" in codes and local):
-        act_restart("adguardvpn", state, actions)
-        return
+    # AdGuard recovery removed; Browsec recovery is manual.
     for c in sorted(codes):
         if c.startswith(("svc:", "health:")) and c.split(':', 1)[1] in RESTARTABLE:
             act_restart(c.split(':', 1)[1], state, actions)
     # Groq HTTP 403 alone must never disrupt a healthy Telegram tunnel.
-    if local and "groq:403" in codes and (facts or {}).get("telegram") not in ("200", "302"):
-        act_vpn_repick(state, actions)
+    # AdGuard repick removed; Browsec recovery is manual.
 
 
 # ───────────────────────── Telegram ─────────────────────────
@@ -728,6 +714,16 @@ def _save_report(sig, persisted, actions, final_probs, report, manual):
         log("save_report fail: %s" % e)
 
 
+def _provider_snapshot(facts):
+    return {
+        "checked_at": int(time.time()),
+        "groq_http": str(facts.get("groq", "unknown")),
+        "openrouter_http": str(facts.get("openrouter", "unknown")),
+        "active": facts.get("ai_provider", "unknown"),
+        "external_warnings": list(facts.get("external_warnings", []))
+    }
+
+
 def _main():
     global DRY, READONLY, CONFIRMED, ATTEMPTED, ACTIVE_AI_PROVIDER
     argv = sys.argv[1:]
@@ -746,6 +742,7 @@ def _main():
 
     state = load_state()
     probs, facts = detect()
+    state["providers"] = _provider_snapshot(facts)
     codes = sorted(p["code"] for p in probs)
     prev = set(state.get("pending", []))
     state["pending"] = codes
@@ -789,9 +786,16 @@ def _main():
         time.sleep(15)
         probs, facts = detect()
 
-    ACTIVE_AI_PROVIDER = ("openrouter" if facts.get("groq") != "200"
-                          and read_file(OPENROUTER_KEY_F) else "groq")
-    if (facts.get("groq") == "200" or ACTIVE_AI_PROVIDER == "openrouter") and (force or new_codes or actions):
+    provider = facts.get("ai_provider")
+    if provider not in ("groq", "openrouter", "unavailable"):
+        if facts.get("groq") == "200":
+            provider = "groq"
+        elif read_file(OPENROUTER_KEY_F):
+            provider = "openrouter"
+        else:
+            provider = "unavailable"
+    ACTIVE_AI_PROVIDER = provider
+    if provider in ("groq", "openrouter") and (force or new_codes or actions):
         try:
             report = agent(build_context(persisted, actions, probs, facts), state, actions)
         except Exception as ex:
@@ -819,6 +823,7 @@ def _main():
     if force or new_codes or actions:
         _save_report(sig, persisted, actions, probs, report, force)
     state["pending"] = sorted(p["code"] for p in probs)
+    state["providers"] = _provider_snapshot(facts)
     state["incident"] = {"sig": sig, "ts": time.time(), "seen": sorted(seen | confirmed),
                          "notified": sorted(notified),
                          "notify_attempt": time.time() if notify else inc.get("notify_attempt", 0),

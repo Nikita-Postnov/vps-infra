@@ -158,20 +158,14 @@ def test_vpn_never_changes_for_unconfirmed_or_changed_cause(ops, monkeypatch, gr
     assert commands == []
 
 
-@pytest.mark.parametrize('after_code,rc,verified', [('200', 0, True), ('403', 0, False), ('200', 1, False)])
-def test_vpn_result_is_verified_and_attempt_persisted(ops, monkeypatch, after_code, rc, verified):
-    module, _ = prepare(ops, monkeypatch)
+def test_retired_adguard_repick_always_refuses_without_mutation(ops, monkeypatch):
+    module, commands = prepare(ops, monkeypatch)
     module.CONFIRMED = {'groq:403'}
     monkeypatch.setattr(module.network_checks, 'proxy_args', lambda **kw: ([], True))
-    responses = iter([{'groq': '403', 'local_adguard': True},
-                      {'groq': after_code, 'telegram': '302', 'reachable': True}])
-    monkeypatch.setattr(module.network_checks, 'probe', lambda *a, **kw: next(responses))
-    def execute(*a, **kw):
-        assert module.load_state()['history'][-1]['status'] == 'started'
-        return rc, ''
-    monkeypatch.setattr(module, 'sh', execute)
-    module.act_vpn_repick({}, [])
-    assert module.load_state()['history'][-1]['verified'] is verified
+    monkeypatch.setattr(module.network_checks, 'probe',
+                        lambda *a, **kw: {'groq': '403', 'local_adguard': True})
+    assert 'отказ' in module.act_vpn_repick({}, [])
+    assert commands == [] and not module.STATE_F.exists()
 
 
 def test_tool_errors_are_bounded_without_crashing_the_agent(ops):
@@ -192,17 +186,11 @@ def test_private_keys_and_json_tokens_are_masked_in_context_and_reports(ops):
     assert json.loads(report)['sig'] == 'fixture'
 
 
-@pytest.mark.parametrize('route_local,reachable,commands_expected', [(False, False, 0), (True, True, 0), (True, False, 1)])
-def test_local_vpn_outage_requires_current_failure_and_verifies_network(ops, monkeypatch, route_local, reachable, commands_expected):
+def test_retired_adguard_service_cannot_be_restarted_even_if_confirmed(ops, monkeypatch):
     module, commands = prepare(ops, monkeypatch, 'adguardvpn', status='active')
-    module.CONFIRMED = {'vpn:down'}
-    monkeypatch.setattr(module.network_checks, 'proxy_args', lambda **kw: ([], route_local))
-    answers = iter([{'reachable': reachable}, {'reachable': True}])
-    monkeypatch.setattr(module.network_checks, 'probe', lambda *a, **kw: next(answers))
-    module.act_restart('adguardvpn', {}, [])
-    assert len(commands) == commands_expected
-    if commands_expected:
-        assert module.load_state()['history'][-1]['verified']
+    module.CONFIRMED = {'svc:adguardvpn', 'vpn:down'}
+    assert 'запрещено' in module.act_restart('adguardvpn', {}, [])
+    assert commands == [] and not module.STATE_F.exists()
 
 
 def test_detector_includes_http_readiness_and_existing_recovery_owner(ops, monkeypatch):
