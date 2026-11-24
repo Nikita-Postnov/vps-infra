@@ -91,7 +91,7 @@ def test_403_does_not_disconnect_healthy_telegram(ops, monkeypatch):
     assert actions == []
 
 
-def test_manual_repick_rejected_if_telegram_healthy(ops, monkeypatch):
+def test_manual_repick_is_always_refused_after_adguard_retirement(ops, monkeypatch):
     module, *_ = ops
     module.CONFIRMED = {"groq:403"}
     monkeypatch.setattr(module.network_checks, "proxy_args",
@@ -101,7 +101,8 @@ def test_manual_repick_rejected_if_telegram_healthy(ops, monkeypatch):
     monkeypatch.setattr(module, "sh", lambda *args, **kwargs:
                         pytest.fail("VPN command must not run"))
     result = module.act_vpn_repick({}, [])
-    assert "Telegram работает" in result
+    assert "отказ" in result and "Browsec" in result
+    assert not module.STATE_F.exists()
 
 
 def test_openrouter_key_is_redacted(ops):
