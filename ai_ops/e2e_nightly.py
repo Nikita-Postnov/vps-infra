@@ -8,6 +8,7 @@
 • Заодно: изменились ли версии пакетов с момента фиксации (pip_lock.py) — только сообщение, не тревога.
 Всё только на чтение (vk_e2e.py перехватывает любые записи).  Вручную:  \\python3 /root/ai_ops/e2e_nightly.py
 """
+import fcntl
 import json
 import os
 import re
@@ -143,9 +144,8 @@ def main():
     res = {"ts": int(time.time()), "ok": ok, "attempts": attempts, "fails": fails,
            "detail": detail[:300], "speed_s": speed, "pkg_drift": drift,
            "duration_s": int(time.time() - t0), "first_fails": first_fails}
-    with open(STATUS + ".tmp", "w", encoding="utf-8") as f:
-        json.dump(res, f, ensure_ascii=False)
-    os.replace(STATUS + ".tmp", STATUS)
+    res['invocation_id'] = os.environ.get('INVOCATION_ID', '')
+    write_json_atomic(STATUS, res)
     log(("✅ " if ok else "❌ ") + detail)
     if not ok:
         text = "🚨 Ночная проверка Mini App не прошла (2 попытки):\n• " + "\n• ".join(fails[:8])
@@ -162,5 +162,74 @@ def main():
     return 0 if ok else 1
 
 
+def write_json_atomic(path, data):
+    directory = os.path.dirname(os.path.abspath(path))
+    fd, temp = tempfile.mkstemp(prefix=".e2e-status.", dir=directory)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(temp, path)
+    finally:
+        if os.path.exists(temp):
+            os.unlink(temp)
+
+
+def read_json(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def record_service_failure():
+    result = os.environ.get("SERVICE_RESULT", "")
+    invocation = os.environ.get("INVOCATION_ID", "")
+    if result not in {"timeout", "exit-code", "signal", "core-dump",
+                      "watchdog", "resources", "oom-kill"} or not invocation:
+        return 0
+    marker = read_json(STATUS + ".run")
+    # Only the matching service invocation may publish its fallback.
+    if marker.get("invocation_id") != invocation:
+        return 0
+    current = read_json(STATUS)
+    if current.get("invocation_id") == invocation:
+        return 0  # the real report already exists, including real failed reports
+    try:
+        if os.stat(STATUS).st_mtime_ns > marker["started_ns"]:
+            return 0  # a newer manual report must not be overwritten
+    except FileNotFoundError:
+        pass
+    detail = "Ночная проверка прервана systemd: " + result
+    write_json_atomic(STATUS, {
+        "ts": int(time.time()), "ok": False, "attempts": None,
+        "fails": [detail], "detail": detail, "invocation_id": invocation,
+    })
+    log(detail)
+    return 0
+
+
+def entrypoint():
+    # Protect complete nightly runs (including delay between attempts), not only
+    # the inner browser process. Manual runs keep the same lock.
+    with open(STATUS + ".lock", "a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            log("E2E nightly already running")
+            return 0 if "--record-service-failure" in sys.argv[1:] else 2
+        if "--record-service-failure" in sys.argv[1:]:
+            return record_service_failure()
+        invocation = os.environ.get("INVOCATION_ID", "")
+        if invocation:
+            write_json_atomic(STATUS + ".run", {
+                "invocation_id": invocation, "started_ns": time.time_ns(),
+            })
+        return main()
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(entrypoint())
