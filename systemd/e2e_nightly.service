@@ -6,5 +6,7 @@ After=dashboard.service nginx.service
 Type=oneshot
 Environment=LD_PRELOAD=
 ExecStart=/usr/bin/python3 /root/ai_ops/e2e_nightly.py
-TimeoutStartSec=1800
+# Two 20-minute attempts, retry delay, package checks and notifications.
+TimeoutStartSec=3600
+ExecStopPost=/usr/bin/python3 /root/ai_ops/e2e_nightly.py --record-service-failure
 Nice=10
