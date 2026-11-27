@@ -10,6 +10,9 @@
 """
 import json
 import os
+import re
+import signal
+import tempfile
 import secrets
 import subprocess
 import sys
@@ -31,23 +34,58 @@ def log(*a):
     print(time.strftime("%H:%M:%S"), *a, flush=True)
 
 
+# Keep the child and its Playwright/Chromium descendants within one attempt.
+ATTEMPT_TIMEOUT = 1200
+
+def run_child(run_id, timeout=ATTEMPT_TIMEOUT):
+    # A file rather than PIPE avoids a hang if a descendant inherits stdout.
+    with tempfile.TemporaryFile() as output:
+        proc = subprocess.Popen(
+            [PY, E2E], stdout=output, stderr=subprocess.STDOUT,
+            env={**ENV, "E2E_RUN_ID": run_id, "PYTHONUNBUFFERED": "1"},
+            start_new_session=True,
+        )
+        timed_out = False
+        try:
+            proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            proc.wait(timeout=10)
+        output.seek(max(0, output.seek(0, os.SEEK_END)-65536))
+        tail = output.read().decode("utf-8", errors="replace")
+    return proc.returncode, timed_out, tail
+
+
+def last_phase(tail):
+    # Only fixed markers and bounded indexes; never log browser output or URLs.
+    matches = re.findall(
+        r"(?m)^NPCORE_E2E_PHASE=(network|browser-launch|mode-[0-9]{1,2}-(?:start|tab-[0-9]{1,3}|shim|finish)|parity|sheet|report)$",
+        tail,
+    )
+    return matches[-1] if matches else "unknown"
+
+
 def run_once():
     if not os.path.exists(PY):
         return 2, {"fails": [f"нет браузерного окружения {PY} (playwright)"]}, ""
     run_id = secrets.token_hex(16)
-    try:
-        r = subprocess.run([PY, E2E], capture_output=True, text=True, timeout=1200,
-                           env={**ENV, "E2E_RUN_ID": run_id})
-        rc, tail = r.returncode, (r.stdout + r.stderr)[-1500:]
-    except subprocess.TimeoutExpired:
-        return 3, {"fails": ["E2E не уложился в 20 минут"]}, ""
+    rc, timed_out, output = run_child(run_id)
+    phase = last_phase(output)
+    if timed_out:
+        log("E2E timeout; phase=" + phase)
+        return 3, {"fails": ["E2E не уложился в 20 минут; этап: " + phase]}, ""
+    tail = output[-1500:]
     try:
         rep = json.load(open(os.path.join(OUT, "report.json"), encoding="utf-8"))
         if rep.get("run_id") != run_id:
             raise ValueError('report belongs to another attempt')
     except Exception:
-        rep = {"fails": [f"отчёт не создан (код {rc}): {tail[-200:]}"]}
-        rc = rc or 4  # A successful exit without this attempt's report is not green.
+        rep = {"fails": [f"отчёт не создан (код {rc}); этап: {phase}"]}
+        rc = rc or 4
     return rc, rep, tail
 
 
