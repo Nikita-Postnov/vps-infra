@@ -262,6 +262,7 @@ def launch(p):
 # ════════════════════════════════════════════════════════════════════════════
 # 1. СЕТЬ / ДОСТАВКА (без браузера)
 # ════════════════════════════════════════════════════════════════════════════
+print("NPCORE_E2E_PHASE=network", flush=True)
 print("1. Доставка и сеть (сервер)")
 html_src = open(HTML_PATH, encoding="utf-8").read()
 s, b, h, dt = http(BASE + "/api/health")
@@ -593,6 +594,7 @@ def run_mode(p_browser, m):
     if m.get("tabs", True):
         print(f"   вкладок: {len(tabs)}")
         for i, label in enumerate(tabs):
+            print(f"NPCORE_E2E_PHASE=mode-{MODES.index(m)+1}-tab-{i+1}", flush=True)
             e0 = len(env["errs"]) + len(st["pageerr"])
             st["phase"] = label
             st["console"].clear()
@@ -646,6 +648,7 @@ def run_mode(p_browser, m):
     if m["kind"] == "vk" and not m.get("public"):
         st["plan"] = ["dismiss", "accept", "accept", "accept"]
         st["dialogs"].clear()
+        print(f"NPCORE_E2E_PHASE=mode-{MODES.index(m)+1}-shim", flush=True)
         b_before = len(bridge_win.evaluate("() => window.__bridge || []"))
         try:
             r = fr.evaluate(JS_SHIM_TEST)
@@ -727,14 +730,17 @@ def run_mode(p_browser, m):
     return R
 
 
+print("NPCORE_E2E_PHASE=browser-launch", flush=True)
 with sync_playwright() as p:
     br = launch(p)
     print(f"\nChromium {br.version}")
     for m in MODES:
+        print(f"NPCORE_E2E_PHASE=mode-{MODES.index(m)+1}-start", flush=True)
         try:
             REPORT["modes"][m["key"]] = run_mode(br, m)
         except Exception as e:
             fail(f"{m['key']}: сбой прогона", str(e).splitlines()[0][:200])
+    print("NPCORE_E2E_PHASE=parity", flush=True)
     br.close()
 
     # ════════════════════════════════════════════════════════════════════════
@@ -774,6 +780,7 @@ with sync_playwright() as p:
     else:
         fail("эталонный TG-прогон не удался — сравнивать не с чем")
 
+    print("NPCORE_E2E_PHASE=sheet", flush=True)
     # ── сводный скриншот ──
     try:
         rows = []
@@ -801,6 +808,7 @@ with sync_playwright() as p:
         print("   (сводный скриншот не собран:", str(e).splitlines()[0][:100], ")")
 
 # ════════════════════════════════════════════════════════════════════════════
+print("NPCORE_E2E_PHASE=report", flush=True)
 REPORT["fails"], REPORT["warns"] = FAILS, WARNS
 REPORT["fail_details"] = FAIL_DETAILS
 json.dump(REPORT, open(f"{OUT}/report.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1, default=str)
