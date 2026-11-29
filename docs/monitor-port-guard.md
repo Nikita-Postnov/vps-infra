@@ -10,7 +10,7 @@ external reachability test.
 The persistent configuration replaces only the owned table in a
 single nft transaction. It covers IPv4 and IPv6 on eth0 and does not
 restrict loopback, wg0 or tailscale0. Grafana (3000) is now included.
-Nginx (8080), SSH and VPN ports are intentionally unchanged. Do not use global
+Nginx (8080) is also included. SSH and VPN ports are intentionally unchanged. Do not use global
 ruleset flush, restart nftables.service or edit Tailscale/Fail2Ban
 chains as part of this procedure.
 
@@ -48,8 +48,8 @@ from the VPS to the Tailscale DNS name returned 200 for Grafana health,
 401 for Grafana user and 401 for Dashboard. The temporary drop counter
 reported 36 packets. This is not an external client or authenticated
 browser test. Verify the actual operator access route before deployment.
-Tailscale Funnel is enabled; Grafana is not thereby private. The public
-Nginx port 8080 and Funnel publication are separate review items.
+Tailscale Funnel is enabled; Grafana is not thereby private. Funnel
+publication remains a separate review item.
 
 For the extension, preserve the prior rule file (9090 and 9100) and
 schedule a rollback to that file, not deletion of the entire monitoring
@@ -59,3 +59,22 @@ successful checks. The temporary Grafana-only table can then be removed
 and its timer cancelled. Do not disturb other firewall tables. The
 existing enabled service provides boot-time application; reboot testing
 remains outstanding.
+
+## Nginx direct HTTP extension (2026-11-29)
+
+A temporary npcore_http_guard table blocked direct TCP 8080 ingress on
+eth0. All five HTTPS route checks passed (Telegram MiniApp, VK MiniApp,
+Grafana health, unauthorized Dashboard and public health API); 14 units
+and timers were active and Browsec returned ok. The operator subsequently
+confirmed both MiniApps work on the phone. The rule does not restrict
+loopback, wg0 or tailscale0. Keep Funnel and Nginx configuration unchanged.
+
+Before extending the persistent table, validate the new nft transaction.
+Preserve the previous three-port rule file and schedule a rollback to it.
+After successful reload, cancel the temporary HTTP rollback and delete
+only npcore_http_guard if present. Check HTTPS routes, local Prometheus
+targets and VPN again before cancelling the extension rollback. The
+existing enabled service applies the four-port rule at boot. Direct
+external reachability and actual reboot persistence remain unverified.
+Funnel remains public; blocking 8080 alone does not restrict the routes
+that Funnel publishes.
