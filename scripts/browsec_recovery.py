@@ -37,7 +37,8 @@ BUSY_LOCKS = ("/root/ai_ops/e2e_status.json.lock", "/root/ai_ops/e2e-run.lock",
 
 def command(args, timeout=8):
     result = subprocess.run(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                            stderr=subprocess.DEVNULL, timeout=timeout, check=True)
+                            stderr=subprocess.DEVNULL, timeout=timeout, check=True,
+                            cwd="/")
     return result.stdout
 
 
