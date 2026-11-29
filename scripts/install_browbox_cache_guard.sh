@@ -25,7 +25,7 @@ systemctl is-active --quiet united_bot
 test "$(pb inspect --format '{{.State.Status}}' "$container")" = running
 test -z "$(ss -H -lnt 'sport = :1086')"
 pb exec --user 0 "$container" sh -ec '
-    ! pgrep -x browbox >/dev/null
+    if pgrep -x browbox >/dev/null; then echo BROWBOX_ALREADY_RUNNING >&2; exit 1; fi
     test "$(cat /opt/Browsec/resources/xray/browbox.version)" = 1.13.21
     for p in /opt /opt/Browsec /opt/Browsec/resources /opt/Browsec/resources/xray; do
         test ! -L "$p"
@@ -53,8 +53,9 @@ pb exec -i --user 0 "$container" sh -ec '
     expected=$3
     old=$4
     dir=${saved%/*}
-    test ! -e "$dir" && test ! -L "$dir"
-    ! pgrep -x browbox >/dev/null
+    test ! -e "$dir"
+    test ! -L "$dir"
+    if pgrep -x browbox >/dev/null; then echo BROWBOX_ALREADY_RUNNING >&2; exit 1; fi
     test "$(sha256sum "$original" | cut -d " " -f 1)" = "$old"
     stage=$(mktemp "${original%/*}/.npcore-guard.XXXXXX")
     made=0
@@ -85,7 +86,7 @@ pb exec -i --user 0 "$container" sh -ec '
     chmod 755 "$dir"
     ln -- "$original" "$saved"
     test "$(sha256sum "$saved" | cut -d " " -f 1)" = "$old"
-    ! pgrep -x browbox >/dev/null
+    if pgrep -x browbox >/dev/null; then echo BROWBOX_ALREADY_RUNNING >&2; exit 1; fi
     mv -f -- "$stage" "$original"
     test "$(sha256sum "$original" | cut -d " " -f 1)" = "$expected"
     test "$("$original" version)" = "$("$saved" version)"
