@@ -1,0 +1,11 @@
+[Unit]
+Description=Check Browsec for confirmed disconnects
+
+[Timer]
+OnBootSec=90s
+OnUnitInactiveSec=60s
+AccuracySec=1s
+Unit=npcore-browsec-recovery.service
+
+[Install]
+WantedBy=timers.target

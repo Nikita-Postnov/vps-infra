@@ -1,0 +1,15 @@
+[Unit]
+Description=NPCore bounded Browsec recovery
+After=npcore-browsec-stable.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/libexec/npcore/browsec_recovery.py --apply
+StateDirectory=npcore-browsec-recovery
+StateDirectoryMode=0700
+UMask=0077
+TimeoutStartSec=75
+Nice=10
+Environment=LD_PRELOAD=
+Environment=LD_LIBRARY_PATH=
+Environment=PYTHONPATH=
