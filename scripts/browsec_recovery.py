@@ -201,8 +201,14 @@ def main():
             with contextlib.ExitStack() as stack:
                 for path in BUSY_LOCKS:
                     stack.enter_context(exclusive(path))
-                if busy() or sample() != "vpn-absent":
+                if busy():
                     print("RECOVERY_DEFERRED", flush=True)
+                    return 0
+                final_status = sample()
+                if final_status != "vpn-absent":
+                    new, _ = decide(new, final_status, int(time.time()))
+                    save_state(new)
+                    print("RECOVERY_DEFERRED=" + final_status, flush=True)
                     return 0
                 # Persist reservation before touching systemd, even on timeout.
                 new["attempts"].append(int(time.time()))
