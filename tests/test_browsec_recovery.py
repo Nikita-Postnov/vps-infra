@@ -76,3 +76,44 @@ def test_probe_error_is_not_absence():
 def test_integrity_mismatch_not_actionable(tmp_path):
     with patch.object(r, "PAUSE", tmp_path / "pause"), patch.object(r, "active_state", return_value="active"), patch.object(r, "proxy_present", return_value=False), patch.object(r, "verified_lifecycle", return_value=False):
         assert r.inspect_vpn() == "integrity-mismatch"
+
+
+def exercise_main(tmp_path, snapshots, busy_values, request):
+    import json
+    import sys
+    from contextlib import nullcontext
+    state = tmp_path / "state.json"
+    state.write_text(json.dumps({"last": 1060, "count": 2, "attempts": []}))
+    with patch.object(r, "STATE", state), patch.object(r, "exclusive", side_effect=lambda _: nullcontext()), patch.object(r, "trusted_file", side_effect=lambda p: p.read_bytes()), patch.object(r, "sample", side_effect=snapshots), patch.object(r, "busy", side_effect=busy_values), patch.object(r.time, "time", return_value=1120), patch.object(r, "command", side_effect=request) as cmd, patch.object(sys, "argv", ["recovery", "--apply"]):
+        result = r.main()
+        return result, cmd.call_count, json.loads(state.read_text())
+
+
+def test_restart_is_reserved_on_disk_before_request(tmp_path):
+    import json
+    def request(args):
+        assert args == ["systemctl", "restart", "--no-block", r.UNIT]
+        saved = json.loads((tmp_path / "state.json").read_text())
+        assert saved["attempts"] == [1120] and saved["count"] == 0
+        return b""
+    result, calls, state = exercise_main(tmp_path, ["vpn-absent", "vpn-absent"], [False, False], request)
+    assert (result, calls) == (0, 1)
+    assert state["attempts"] == [1120]
+
+
+def test_recovered_during_final_check_is_not_restarted(tmp_path):
+    result, calls, state = exercise_main(tmp_path, ["vpn-absent", "proxy-present"], [False, False], AssertionError("must not restart"))
+    assert (result, calls) == (0, 0)
+    assert state["attempts"] == []
+
+
+def test_busy_canary_or_e2e_defers_restart(tmp_path):
+    result, calls, state = exercise_main(tmp_path, ["vpn-absent"], [True], AssertionError("must not restart"))
+    assert (result, calls) == (0, 0)
+    assert state["attempts"] == []
+
+
+def test_failed_restart_request_retains_reservation(tmp_path):
+    result, calls, state = exercise_main(tmp_path, ["vpn-absent", "vpn-absent"], [False, False], OSError("synthetic"))
+    assert (result, calls) == (1, 1)
+    assert state["attempts"] == [1120]
