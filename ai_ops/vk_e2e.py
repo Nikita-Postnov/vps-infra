@@ -827,5 +827,8 @@ print(f"ИТОГ: {'✅ всё зелёное' if not FAILS else f'❌ пров�
       f"{f', предупреждений: {len(WARNS)}' if WARNS else ''}")
 for f_ in FAILS[:15]:
     print("   ❌ " + f_)
-print(f"Скриншоты: {OUT}/sheet.png   Отчёт: {OUT}/report.json")
+if os.environ.get("E2E_SKIP_SHEET") == "1":
+    print(f"Отдельные скриншоты: {OUT}/   Отчёт: {OUT}/report.json")
+else:
+    print(f"Скриншоты: {OUT}/sheet.png   Отчёт: {OUT}/report.json")
 sys.exit(1 if FAILS else 0)
