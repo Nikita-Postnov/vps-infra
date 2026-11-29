@@ -1,0 +1,27 @@
+# Preparation only. Never build against the running production container.
+# The local base tag must resolve to the pinned image ID in the runbook.
+FROM localhost/npcore-browsec:1.5.3-working-20261123
+USER 0
+COPY --chown=0:0 browbox-guard /tmp/npcore-browbox-guard
+RUN set -eu; \
+    original=/opt/Browsec/resources/xray/browbox; \
+    saved=/opt/Browsec/resources/xray/.npcore-original/browbox; \
+    stage=/tmp/npcore-browbox-guard; \
+    for p in /opt /opt/Browsec /opt/Browsec/resources /opt/Browsec/resources/xray; do \
+        test ! -L "$p"; \
+        test "$(stat -c '%a %u:%g' "$p")" = '755 0:0'; \
+    done; \
+    test -f "$original"; test ! -L "$original"; \
+    test "$(stat -c '%a %u:%g' "$original")" = '755 0:0'; \
+    test "$(cat "${original}.version")" = '1.13.21'; \
+    test "$(sha256sum "$original" | cut -d ' ' -f 1)" = 'ddf3a5c6f7594b18992c1b374e1694d12fe0e3e37accef7b97c6f987dd7b7479'; \
+    test "$(sha256sum "$stage" | cut -d ' ' -f 1)" = 'd9e7ec9b748a0ec5de1acf1ba6d50d4a44554915efa46be97042d124caa9967f'; \
+    test ! -e "${saved%/*}"; test ! -L "${saved%/*}"; \
+    mkdir -m 755 "${saved%/*}"; \
+    mv "$original" "$saved"; \
+    chmod 755 "$stage"; \
+    mv "$stage" "$original"; \
+    test "$(stat -c '%a %u:%g' "$original")" = '755 0:0'; \
+    test "$(sha256sum "$saved" | cut -d ' ' -f 1)" = 'ddf3a5c6f7594b18992c1b374e1694d12fe0e3e37accef7b97c6f987dd7b7479'; \
+    test "$(sha256sum "$original" | cut -d ' ' -f 1)" = 'd9e7ec9b748a0ec5de1acf1ba6d50d4a44554915efa46be97042d124caa9967f'; \
+    test "$("$original" version)" = "$("$saved" version)"
