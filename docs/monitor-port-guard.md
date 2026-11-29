@@ -9,8 +9,8 @@ external reachability test.
 
 The persistent configuration replaces only the owned table in a
 single nft transaction. It covers IPv4 and IPv6 on eth0 and does not
-restrict loopback, wg0 or tailscale0. Grafana (3000), Nginx (8080),
-SSH and VPN ports are intentionally unchanged. Do not use global
+restrict loopback, wg0 or tailscale0. Grafana (3000) is now included.
+Nginx (8080), SSH and VPN ports are intentionally unchanged. Do not use global
 ruleset flush, restart nftables.service or edit Tailscale/Fail2Ban
 chains as part of this procedure.
 
@@ -38,3 +38,24 @@ flush by another administrator or service would remove protection.
 Check the table after any firewall changes or reboot. Boot ordering
 and actual persistence across reboot remain to be verified.
 Review the interface name before using on a different host.
+
+## Grafana extension (2026-11-29)
+
+A separate temporary table npcore_grafana_guard blocked TCP 3000 on
+eth0. Local Grafana and Nginx health requests passed, all 14 checked
+services/timers remained active, and Browsec returned ok. HTTPS requests
+from the VPS to the Tailscale DNS name returned 200 for Grafana health,
+401 for Grafana user and 401 for Dashboard. The temporary drop counter
+reported 36 packets. This is not an external client or authenticated
+browser test. Verify the actual operator access route before deployment.
+Tailscale Funnel is enabled; Grafana is not thereby private. The public
+Nginx port 8080 and Funnel publication are separate review items.
+
+For the extension, preserve the prior rule file (9090 and 9100) and
+schedule a rollback to that file, not deletion of the entire monitoring
+table. Validate the new rule, install it, reload the existing service,
+check monitoring and HTTPS, and cancel the extension rollback only after
+successful checks. The temporary Grafana-only table can then be removed
+and its timer cancelled. Do not disturb other firewall tables. The
+existing enabled service provides boot-time application; reboot testing
+remains outstanding.
