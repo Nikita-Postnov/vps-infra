@@ -86,10 +86,10 @@ def inspect_vpn():
         return "paused"
     if active_state(UNIT) != "active":
         return "unit-not-active"
-    if not verified_lifecycle() or not container_verified() or not guard_verified():
-        return "integrity-mismatch"
     if proxy_present():
         return "proxy-present"
+    if not verified_lifecycle() or not container_verified() or not guard_verified():
+        return "integrity-mismatch"
     result = command(PB + ["exec", "--user", "0", CONTAINER, "sh", "-ec", r'''
 if pgrep -x browbox >/dev/null; then
     echo CORE_PRESENT
@@ -100,6 +100,8 @@ else
     if printf '%s\n' "$links" | grep -Eq '^[0-9]+: browbox-tun(@[^: ]+)?:'; then
         echo TUN_PRESENT
     else
+        rc=$?
+        test "$rc" = 1
         echo VPN_ABSENT
     fi
 fi
