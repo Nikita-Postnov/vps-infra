@@ -5,6 +5,6 @@ table inet npcore_monitor_guard {
     chain input {
         type filter hook input priority 10;
         policy accept;
-        iifname "eth0" tcp dport { 9090, 9100 } counter drop
+        iifname "eth0" tcp dport { 3000, 9090, 9100 } counter drop
     }
 }
