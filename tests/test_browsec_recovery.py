@@ -117,3 +117,16 @@ def test_failed_restart_request_retains_reservation(tmp_path):
     result, calls, state = exercise_main(tmp_path, ["vpn-absent", "vpn-absent"], [False, False], OSError("synthetic"))
     assert (result, calls) == (1, 1)
     assert state["attempts"] == [1120]
+
+
+def test_rootless_command_uses_accessible_working_directory(tmp_path, monkeypatch):
+    import subprocess
+    private = tmp_path / "root-only"
+    private.mkdir(mode=0o700)
+    monkeypatch.chdir(private)
+    args = r.PB + ["inspect", r.CONTAINER]
+    with patch.object(r.subprocess, "run", return_value=subprocess.CompletedProcess(args, 0, b"ok")) as run:
+        assert r.command(args) == b"ok"
+        assert run.call_args.kwargs["cwd"] == "/"
+        assert run.call_args.kwargs["check"] is True
+        assert run.call_args.args == (args,)
