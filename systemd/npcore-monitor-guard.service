@@ -1,0 +1,15 @@
+[Unit]
+Description=NPCore public monitoring port guard
+Wants=network-pre.target
+Before=network-pre.target
+After=local-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=/usr/sbin/nft -c -f /etc/npcore/monitor-guard.nft
+ExecStart=/usr/sbin/nft -f /etc/npcore/monitor-guard.nft
+ExecReload=/usr/sbin/nft -f /etc/npcore/monitor-guard.nft
+
+[Install]
+WantedBy=multi-user.target
