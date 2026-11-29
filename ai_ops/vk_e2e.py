@@ -780,32 +780,38 @@ with sync_playwright() as p:
     else:
         fail("эталонный TG-прогон не удался — сравнивать не с чем")
 
-    print("NPCORE_E2E_PHASE=sheet", flush=True)
-    # ── сводный скриншот ──
-    try:
-        rows = []
-        for k, R in REPORT["modes"].items():
-            cells = []
-            for t in R.get("tabs", []):
-                if t.get("shot") and os.path.exists(t["shot"]):
-                    d = base64.b64encode(open(t["shot"], "rb").read()).decode()
-                    cells.append(f'<td><div class="l">{t["label"]}</div><img src="data:image/png;base64,{d}"></td>')
-            if cells:
-                rows.append(f'<tr><th>{R["title"]}</th>{"".join(cells)}</tr>')
-        if rows:
-            br2 = launch(p)
-            pg = br2.new_page(viewport={"width": 1600, "height": 900})
-            pg.set_content('<html><body style="margin:0;background:#0b0b12;color:#ddd;font:12px sans-serif">'
-                           '<style>td{vertical-align:top;padding:4px}th{writing-mode:vertical-rl;'
-                           'transform:rotate(180deg);padding:6px;font-size:14px;color:#9cf}'
-                           'img{width:160px;display:block;border:1px solid #333}'
-                           '.l{height:16px;overflow:hidden;white-space:nowrap;width:160px}</style>'
-                           f'<table>{"".join(rows)}</table></body></html>')
-            pg.wait_for_timeout(300)
-            pg.screenshot(path=f"{OUT}/sheet.png", full_page=True)
-            br2.close()
-    except Exception as e:
-        print("   (сводный скриншот не собран:", str(e).splitlines()[0][:100], ")")
+    # Nightly checks retain individual screenshots, but do not launch a second
+    # browser for optional presentation work inside the test deadline.
+    if os.environ.get("E2E_SKIP_SHEET") != "1":
+        print("NPCORE_E2E_PHASE=sheet", flush=True)
+        # ── сводный скриншот ──
+        try:
+            rows = []
+            for k, R in REPORT["modes"].items():
+                cells = []
+                for t in R.get("tabs", []):
+                    if t.get("shot") and os.path.exists(t["shot"]):
+                        d = base64.b64encode(open(t["shot"], "rb").read()).decode()
+                        cells.append(f'<td><div class="l">{t["label"]}</div><img src="data:image/png;base64,{d}"></td>')
+                if cells:
+                    rows.append(f'<tr><th>{R["title"]}</th>{"".join(cells)}</tr>')
+            if rows:
+                br2 = launch(p)
+                pg = br2.new_page(viewport={"width": 1600, "height": 900})
+                pg.set_content('<html><body style="margin:0;background:#0b0b12;color:#ddd;font:12px sans-serif">'
+                               '<style>td{vertical-align:top;padding:4px}th{writing-mode:vertical-rl;'
+                               'transform:rotate(180deg);padding:6px;font-size:14px;color:#9cf}'
+                               'img{width:160px;display:block;border:1px solid #333}'
+                               '.l{height:16px;overflow:hidden;white-space:nowrap;width:160px}</style>'
+                               f'<table>{"".join(rows)}</table></body></html>')
+                pg.wait_for_timeout(300)
+                pg.screenshot(path=f"{OUT}/sheet.png", full_page=True)
+                br2.close()
+        except Exception as e:
+            print("   (сводный скриншот не собран:", str(e).splitlines()[0][:100], ")")
+
+    else:
+        print("   (ночной прогон: сводный скриншот пропущен; отдельные снимки сохранены)")
 
 # ════════════════════════════════════════════════════════════════════════════
 print("NPCORE_E2E_PHASE=report", flush=True)
@@ -821,5 +827,8 @@ print(f"ИТОГ: {'✅ всё зелёное' if not FAILS else f'❌ пров�
       f"{f', предупреждений: {len(WARNS)}' if WARNS else ''}")
 for f_ in FAILS[:15]:
     print("   ❌ " + f_)
-print(f"Скриншоты: {OUT}/sheet.png   Отчёт: {OUT}/report.json")
+if os.environ.get("E2E_SKIP_SHEET") == "1":
+    print(f"Отдельные скриншоты: {OUT}/   Отчёт: {OUT}/report.json")
+else:
+    print(f"Скриншоты: {OUT}/sheet.png   Отчёт: {OUT}/report.json")
 sys.exit(1 if FAILS else 0)

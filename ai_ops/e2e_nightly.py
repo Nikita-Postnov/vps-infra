@@ -3,7 +3,7 @@
 
 • Все режимы (TG, VK Android/iPhone/браузер, публичный адрес) — как при ручном запуске.
 • Упало → через 2 мин повтор (разовый сбой сети не будит). Упало дважды →
-  сообщение в топик AI-Ops со списком проблем и сводным скриншотом.
+  сообщение в топик AI-Ops со списком проблем. Отдельные снимки остаются на сервере.
 • Итог → /root/ai_ops/e2e_status.json → /api/health/watch → внешний сторож.
 • Заодно: изменились ли версии пакетов с момента фиксации (pip_lock.py) — только сообщение, не тревога.
 Всё только на чтение (vk_e2e.py перехватывает любые записи).  Вручную:  \\python3 /root/ai_ops/e2e_nightly.py
@@ -43,7 +43,8 @@ def run_child(run_id, timeout=ATTEMPT_TIMEOUT):
     with tempfile.TemporaryFile() as output:
         proc = subprocess.Popen(
             [PY, E2E], stdout=output, stderr=subprocess.STDOUT,
-            env={**ENV, "E2E_RUN_ID": run_id, "PYTHONUNBUFFERED": "1"},
+            env={**ENV, "E2E_RUN_ID": run_id, "PYTHONUNBUFFERED": "1",
+                 "E2E_SKIP_SHEET": "1"},
             start_new_session=True,
         )
         timed_out = False
@@ -149,11 +150,9 @@ def main():
     log(("✅ " if ok else "❌ ") + detail)
     if not ok:
         text = "🚨 Ночная проверка Mini App не прошла (2 попытки):\n• " + "\n• ".join(fails[:8])
-        sheet = os.path.join(OUT, "sheet.png")
-        if rep.get('run_id') and os.path.exists(sheet):
-            tg("sendPhoto", {"chat_id": CHAT, "message_thread_id": TOPIC, "caption": text[:1000]}, {"photo": sheet})
-        else:
-            tg("sendMessage", {"chat_id": CHAT, "message_thread_id": TOPIC, "text": text[:4000]})
+        # Nightly checks intentionally omit the optional contact sheet.
+        # Never attach a potentially stale or concurrent manual screenshot.
+        tg("sendMessage", {"chat_id": CHAT, "message_thread_id": TOPIC, "text": text[:4000]})
     if drift and drift != prev.get("pkg_drift"):  # сообщаем только о НОВОМ наборе изменений
         lines = [f"{svc}: " + ", ".join(ch[:4]) + (" …" if len(ch) > 4 else "") for svc, ch in drift.items()]
         tg("sendMessage", {"chat_id": CHAT, "message_thread_id": TOPIC,
