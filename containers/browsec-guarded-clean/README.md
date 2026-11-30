@@ -23,9 +23,11 @@ network isolation before calling the image hardened. Do not broaden sudo
 or bypass the fail-closed routing policy to make a test pass.
 
 Remaining gates:
-- Record the full GUI image ID (observed prefix ce19edbca928), verify all
-  four rootfs digests against the operator audit and audit the base
-  filesystem and metadata. No clean-provenance claim yet.
+- GUI image ID recorded: `ce19edbca9282332f3daa1c9d562691e6179959c3bd801247361b96a3516e9ad`.
+  Operator checked required paths, original Browbox and pgrep hashes,
+  version 1.13.21, and absence of the profile directory. Recheck all
+  four rootfs digests at staging and immediately before building.
+  A full clean-provenance claim is not established.
 - Verify expected base paths and permissions, original Browbox SHA-256,
   version, pgrep hash and original runtime configuration. The recipe
   intentionally fails on an unexpected layout; do not bypass checks.
@@ -33,7 +35,9 @@ Remaining gates:
   are needed and verify the intended external volume mapping.
 - Stage a new private context with only Containerfile, pkill-wrapper,
   sudoers-npcore and the verified local browbox-guard binary. No binary
-  in Git. Do not use the historical two-file staging script.
+  in Git. Use prepare-context.sh from this directory with the exact
+  reviewed commit and root-only backup path. Do not use the historical
+  two-file staging script. Staging is not authorization to build.
 - Test syntax, sudo policy, native guard (synthetic cache only), pkill
   behavior, runtime metadata and clean layer content on an isolated
   compatible machine or during a suitable maintenance window.

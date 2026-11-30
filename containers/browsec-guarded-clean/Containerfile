@@ -1,4 +1,6 @@
 # REVIEW CANDIDATE ONLY. No live VPS build until readiness and security gates pass.
+# Verified local image ID: ce19edbca9282332f3daa1c9d562691e6179959c3bd801247361b96a3516e9ad
+# Recheck ID and layers immediately before any authorized build.
 FROM localhost/npcore-browsec:1.5.3-gui
 USER 0
 COPY --chown=0:0 pkill-wrapper sudoers-npcore /tmp/npcore-clean/
