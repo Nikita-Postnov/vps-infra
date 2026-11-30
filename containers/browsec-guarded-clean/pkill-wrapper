@@ -1,0 +1,27 @@
+#!/bin/bash
+# NPCORE_BROWBOX_EMPTY_MATCH_V1
+
+if [[ $# -eq 4 &&
+      "$1" == "-2" &&
+      "$2" == "-u" &&
+      "$3" == "0" &&
+      "$4" == "browbox" ]]; then
+
+  /opt/npcore-original/pkill "$@"
+  rc=$?
+
+  if [[ "$rc" -ne 1 ]]; then
+    exit "$rc"
+  fi
+
+  /usr/bin/pgrep -u 0 -x browbox >/dev/null 2>&1
+  check=$?
+
+  if [[ "$check" -eq 1 ]]; then
+    exit 0
+  fi
+
+  exit "$rc"
+fi
+
+exec /opt/npcore-original/pkill "$@"

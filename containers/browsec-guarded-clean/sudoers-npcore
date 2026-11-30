@@ -1,0 +1,5 @@
+# Candidate: match only arguments already permitted by the native guard.
+nobody ALL=(root) NOPASSWD: /opt/Browsec/resources/xray/browbox version, /opt/Browsec/resources/xray/browbox --help, /opt/Browsec/resources/xray/browbox -h
+nobody ALL=(root) NOPASSWD: /opt/Browsec/resources/xray/browbox run --disable-color -c /home/browsec/.config/browsec-desktop/browbox-config.json
+nobody ALL=(root) NOPASSWD: /opt/Browsec/resources/xray/browbox check --disable-color -c /home/browsec/.config/browsec-desktop/browbox-config.json
+nobody ALL=(root) NOPASSWD: /usr/bin/pkill -2 -u 0 browbox, /usr/bin/pkill -2 -U 0 browbox

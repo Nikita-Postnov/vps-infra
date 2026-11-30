@@ -1,0 +1,48 @@
+# REVIEW CANDIDATE ONLY. No live VPS build until readiness and security gates pass.
+FROM localhost/npcore-browsec:1.5.3-gui
+USER 0
+COPY --chown=0:0 pkill-wrapper sudoers-npcore /tmp/npcore-clean/
+RUN set -eu; \
+    test "$(sha256sum /tmp/npcore-clean/pkill-wrapper | cut -d ' ' -f 1)" = 'd400839baec6b4749268f32d7d6d6996b16232ca249ce49f8819c6b10b8e590e'; \
+    test -L /usr/bin/pkill; \
+    test "$(readlink /usr/bin/pkill)" = pgrep; \
+    test ! -L /usr/bin/pgrep; \
+    test "$(sha256sum /usr/bin/pgrep | cut -d ' ' -f 1)" = '30f31da8ba0660d6875fcfe48924bdf908c28c944e543728379623ad4691fe44'; \
+    test ! -e /opt/npcore-original; test ! -L /opt/npcore-original; \
+    mkdir -m 755 /opt/npcore-original; \
+    install -o 0 -g 0 -m 755 /usr/bin/pgrep /opt/npcore-original/pkill; \
+    rm /usr/bin/pkill; \
+    install -o 0 -g 0 -m 755 /tmp/npcore-clean/pkill-wrapper /usr/bin/pkill; \
+    bash -n /usr/bin/pkill; \
+    test ! -e /etc/sudoers.d/browsec-vpn; test ! -L /etc/sudoers.d/browsec-vpn; \
+    test ! -e /etc/sudoers.d/npcore-browsec-pkill-realuid; test ! -L /etc/sudoers.d/npcore-browsec-pkill-realuid; \
+    test ! -e /etc/sudoers.d/npcore-browsec-guarded; test ! -L /etc/sudoers.d/npcore-browsec-guarded; \
+    install -o 0 -g 0 -m 440 /tmp/npcore-clean/sudoers-npcore /etc/sudoers.d/npcore-browsec-guarded; \
+    visudo -c; \
+    if [ -L /etc/mtab ]; then test "$(readlink /etc/mtab)" = /proc/mounts; else test ! -e /etc/mtab; ln -s /proc/mounts /etc/mtab; fi; \
+    test ! -e /home/browsec; test ! -L /home/browsec; \
+    mkdir -m 1755 /home/browsec; \
+    rm -rf /tmp/npcore-clean
+COPY --chown=0:0 browbox-guard /tmp/npcore-browbox-guard
+RUN set -eu; \
+    original=/opt/Browsec/resources/xray/browbox; \
+    saved=/opt/Browsec/resources/xray/.npcore-original/browbox; \
+    stage=/tmp/npcore-browbox-guard; \
+    for p in /opt /opt/Browsec /opt/Browsec/resources /opt/Browsec/resources/xray; do \
+        test ! -L "$p"; \
+        test "$(stat -c '%a %u:%g' "$p")" = '755 0:0'; \
+    done; \
+    test -f "$original"; test ! -L "$original"; \
+    test "$(stat -c '%a %u:%g' "$original")" = '755 0:0'; \
+    test "$(cat "${original}.version")" = '1.13.21'; \
+    test "$(sha256sum "$original" | cut -d ' ' -f 1)" = 'ddf3a5c6f7594b18992c1b374e1694d12fe0e3e37accef7b97c6f987dd7b7479'; \
+    test "$(sha256sum "$stage" | cut -d ' ' -f 1)" = 'd9e7ec9b748a0ec5de1acf1ba6d50d4a44554915efa46be97042d124caa9967f'; \
+    test ! -e "${saved%/*}"; test ! -L "${saved%/*}"; \
+    mkdir -m 755 "${saved%/*}"; \
+    mv "$original" "$saved"; \
+    chmod 755 "$stage"; \
+    mv "$stage" "$original"; \
+    test "$(stat -c '%a %u:%g' "$original")" = '755 0:0'; \
+    test "$(sha256sum "$saved" | cut -d ' ' -f 1)" = 'ddf3a5c6f7594b18992c1b374e1694d12fe0e3e37accef7b97c6f987dd7b7479'; \
+    test "$(sha256sum "$original" | cut -d ' ' -f 1)" = 'd9e7ec9b748a0ec5de1acf1ba6d50d4a44554915efa46be97042d124caa9967f'; \
+    test "$("$original" version)" = "$("$saved" version)"
