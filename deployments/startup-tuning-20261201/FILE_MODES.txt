@@ -1,0 +1,2 @@
+755 0 0 /usr/local/libexec/npcore-wait-userbot-proxy.py
+644 0 0 /etc/systemd/system/tg_userbot.service.d/90-proxy-readiness.conf

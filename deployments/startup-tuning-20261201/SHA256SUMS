@@ -1,0 +1,2 @@
+aa79e91c72e10f3bc696f746f37ea9e762a65c3ee5db52baad23f86b1b747347  files/etc/systemd/system/tg_userbot.service.d/90-proxy-readiness.conf
+a8ed62df794e039543ae10166b057373c9e9c001f93c596f5c7f8e0a890799f8  files/usr/local/libexec/npcore-wait-userbot-proxy.py
