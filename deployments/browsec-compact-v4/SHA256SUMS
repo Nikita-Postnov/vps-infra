@@ -1,0 +1,12 @@
+54a6f63c9f72d2a65d74830b7fc4581f334120ea77b5d16ec8230cea897214b0  files/etc/npcore/browsec-recovery.json
+f82a132cc7621de88baa797a0cb885773037b56b0d01c36a911136df7c12e286  files/etc/systemd/system/npcore-browsec-novnc.service
+5f296ce2fe295dd6808e6c9428c23a6a4bb0433d28f969cf796cfac1f22dfcaf  files/etc/systemd/system/npcore-browsec-proxy.service
+6c62a6176bcddbba0ab80cf3152a09bdf0cc5b0dc436b059e82c204528cd31a1  files/etc/systemd/system/npcore-browsec-proxy.service.d/90-npcore-runtime.conf
+03c7793a88c71145f3c3694dd858377e06eb3630489805c50960764ea1deaeec  files/etc/systemd/system/npcore-browsec-recovery.service
+32a5b94f1cd6fc67b873f872b567e4fcb88bfb57414cbfee21c3d8e8e65ec152  files/etc/systemd/system/npcore-browsec-recovery.timer
+6b1116bcb7b8cd56b9f356a1dbd1e85c38d3549cc75839d19b25b00b1dcc8028  files/etc/systemd/system/npcore-browsec-stable.service
+3db8002baed4a77377b74b3e3efe9c68719177f57eb019958561b950fa7db202  files/usr/local/libexec/npcore/browsec-proxy-keeper.sh
+76295465ce1dd95aa16614902af52c7abbcc588a639ecb80e3a3e2c82b3a0774  files/usr/local/libexec/npcore/browsec-socks-relay.py
+649f1a34978be940a9b970a315c663a23b10a809444253bedaf094098e2a846e  files/usr/local/libexec/npcore/browsec-stable.sh
+1fd785c613d036c91ba65b39cd53cad66a948b611cdf9fd14b56aee8971a69e4  files/usr/local/libexec/npcore/browsec_recovery.py
+fcd0f0263f96c653c0c58573fb648abc5798151b3370b7abe70af653954599c7  files/var/lib/npcore-browsec-build-153/start-gui-working.sh

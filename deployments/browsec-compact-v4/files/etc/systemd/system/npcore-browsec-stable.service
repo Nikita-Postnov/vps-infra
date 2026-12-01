@@ -1,0 +1,19 @@
+[Unit]
+Description=NPCore Browsec Premium - persistent isolated container
+Wants=network-online.target user@997.service
+After=network-online.target user@997.service
+RequiresMountsFor=/var/lib/npcore-browsec
+StartLimitIntervalSec=300
+StartLimitBurst=3
+
+[Service]
+Type=simple
+WorkingDirectory=/
+ExecStart=/usr/local/libexec/npcore/browsec-stable.sh start
+ExecStop=/usr/local/libexec/npcore/browsec-stable.sh stop
+Restart=on-failure
+RestartSec=30
+TimeoutStopSec=45
+
+[Install]
+WantedBy=multi-user.target

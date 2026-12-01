@@ -1,0 +1,17 @@
+[Unit]
+Description=NPCore Browsec SOCKS5 protected local proxy
+Wants=npcore-browsec-stable.service
+After=npcore-browsec-stable.service network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/bash /usr/local/libexec/npcore/browsec-proxy-keeper.sh
+Restart=always
+RestartSec=10
+TimeoutStopSec=20
+RuntimeDirectory=npcore-browsec-proxy
+RuntimeDirectoryMode=0700
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

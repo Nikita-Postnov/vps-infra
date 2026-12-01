@@ -1,0 +1,20 @@
+[Unit]
+Description=NPCore Browsec noVNC Gateway
+After=network.target npcore-browsec-stable.service
+Requires=npcore-browsec-stable.service
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/
+ExecStart=/usr/bin/websockify --web /usr/share/novnc 127.0.0.1:6084 127.0.0.1:5994
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

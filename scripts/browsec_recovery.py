@@ -17,8 +17,8 @@ import tempfile
 import time
 
 UNIT = "npcore-browsec-stable.service"
-CONTAINER = "npcore-browsec-gui-153-failed-20261123"
-CONTAINER_ID = "582df3d3970c445493a4d15bbad86b2a60bca4fd499d081139da41ac08e93758"
+CONTAINER = "npcore-browsec-gui-153-compact-20261130"
+CONTAINER_ID = "020bf7f26a525d9655ce694cd3ab809a8206f8f165fce8af0081ea6a9827512e"
 LIFECYCLE = Path("/usr/local/libexec/npcore/browsec-stable.sh")
 CONFIG = Path("/etc/npcore/browsec-recovery.json")
 PAUSE = Path("/etc/npcore/browsec-recovery.pause")
