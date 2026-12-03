@@ -133,16 +133,11 @@ check_disk_space() {
 
     before=$(df --output=avail / 2>/dev/null | tail -1 | tr -dc '0-9')
 
-    # 1. Python-кэши
-    find /root -maxdepth 4 -type d -name '__pycache__' -exec rm -rf {} + 2>/dev/null
-    # 2. Сжатые логи старше 14 дней
-    find /var/log /root -maxdepth 3 -name '*.gz' -mtime +14 -delete 2>/dev/null
-    # 3. Ротированные логи (.1 .2 ...)
-    find /var/log -maxdepth 2 -regextype posix-extended -regex '.*\.[0-9]+$' -mtime +14 -delete 2>/dev/null
-    # 4. Локальные бэкапы старше 30 дней (копии уходят в Telegram)
-    find /root -maxdepth 1 -name 'telegram_bot_backup_*.tar.gz' -mtime +30 -delete 2>/dev/null
-    # 5. apt-кэш
-    apt-get clean 2>/dev/null
+    # Only package download cache is eligible for automatic cleanup.
+    # Never traverse /root or remove logs, archives or backups by age.
+    if ! apt-get clean 2>/dev/null; then
+        echo "$(date '+%F %T') apt cache cleanup failed" >> /root/cross_monitor.log
+    fi
 
     after=$(df --output=avail / 2>/dev/null | tail -1 | tr -dc '0-9')
     freed=$(( (after - before) / 1024 ))
@@ -152,9 +147,9 @@ check_disk_space() {
 Освобождено: ${freed} МБ
 Сейчас занято: ${pct}%
 
-Чистились: __pycache__, *.gz старше 14 дней,
-ротированные логи, бэкапы старше 30 дней, apt-кэш.
-Если места всё ещё мало — смотри: du -sh /root/* | sort -rh | head"
+Автоочистка ограничена кэшем загрузок APT.
+Логи, архивы и резервные копии не удалялись.
+Если места всё ещё мало — нужна ручная диагностика."
     echo "$(date '+%F %T') disk cleanup: freed=${freed}MB now=${pct}%" >> /root/cross_monitor.log
 }
 
