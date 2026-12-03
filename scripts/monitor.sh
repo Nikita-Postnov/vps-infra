@@ -1,5 +1,6 @@
 #!/bin/bash
 source /root/lib_diag.sh 2>/dev/null
+export LC_ALL=C
 # ═══ Мониторинг сервера с Telegram-алертами ═══
 # Проверяет: диск, RAM, CPU, сервисы, прокси
 # Не спамит: повторный алерт по тому же поводу — не чаще раза в час
@@ -17,23 +18,88 @@ send_alert() {
         local age=$(( $(date +%s) - $(stat -c %Y "$lock") ))
         [ "$age" -lt 3600 ] && return
     fi
-    touch "$lock"
-    proxychains4 -q curl -s -X POST "https://api.telegram.org/bot${TOKEN}/sendMessage" \
-        -d chat_id="$CHAT_ID" --data-urlencode "text=$msg" > /dev/null 2>&1
+    deliver_alert "$msg" && touch "$lock"
+}
+
+deliver_alert() {
+    local msg="$1" response
+    response=$(proxychains4 -q curl -fsS --max-time 15 -X POST "https://api.telegram.org/bot${TOKEN}/sendMessage" \
+        -d chat_id="$CHAT_ID" --data-urlencode "text=$msg" 2>/dev/null) || return 1
+    printf '%s' "$response" | /usr/bin/python3 -I -c 'import json,sys; sys.exit(0 if json.load(sys.stdin).get("ok") is True else 1)' 2>/dev/null || return 1
     echo "[$(date '+%H:%M')] ALERT: $msg"
 }
 
-ALERTS=""
+# RESOURCE_POLICY_BEGIN
+resource_level() {
+    local kind="$1" value="$2" previous="$3"
+    case "$kind" in
+        disk)
+            if (( value >= 95 )); then echo 3
+            elif (( value >= 90 )); then echo 2
+            elif (( value >= 80 )); then echo 1
+            elif (( previous > 0 && value >= 77 )); then echo 1
+            else echo 0; fi ;;
+        memory)
+            if (( value < 5 )); then echo 3
+            elif (( value < 15 )); then echo 1
+            elif (( previous > 0 && value < 20 )); then echo 1
+            else echo 0; fi ;;
+        *) return 1 ;;
+    esac
+}
+
+resource_alert() {
+    local kind="$1" value="$2" detail="$3" now previous=0 sent=0 observed=0 streak=0 level interval state tmp extra
+    [[ "$value" =~ ^[0-9]{1,3}$ ]] && (( value <= 100 )) || return 1
+    state="$RESOURCE_STATE/$kind"
+    now=$(date +%s)
+    if [[ -f "$state" ]]; then
+        if ! read -r previous sent observed streak extra < "$state" ||
+           ! [[ "$previous" =~ ^[0-3]$ && "$sent" =~ ^[0-9]{1,12}$ && "$observed" =~ ^[0-3]$ && "$streak" =~ ^[0-2]$ && -z "$extra" ]]; then
+            previous=0; sent=0; observed=0; streak=0
+        fi
+    fi
+    level=$(resource_level "$kind" "$value" "$previous") || return 1
+    if [[ "$level" == "$observed" ]]; then
+        (( streak < 2 )) && streak=$((streak+1))
+    else
+        observed="$level"; streak=1
+    fi
+    # Critical conditions are immediate; noncritical memory needs two observations.
+    if [[ "$kind" == memory && "$level" != 3 && "$streak" -lt 2 ]]; then
+        :
+    elif [[ "$level" == 0 && "$previous" != 0 ]]; then
+        if deliver_alert "✅ $detail — состояние нормализовалось"; then previous=0; sent="$now"; fi
+    elif (( level > 0 )); then
+        interval=86400
+        (( level == 3 )) && interval=3600
+        if (( level != previous || now < sent || now-sent >= interval )); then
+            local prefix="⚠️"
+            (( level == 3 )) && prefix="🔴 КРИТИЧНО:"
+            (( level == 2 )) && prefix="🟠 Повышенная опасность:"
+            if deliver_alert "$prefix $detail"; then previous="$level"; sent="$now"; fi
+        fi
+    fi
+    tmp=$(mktemp "$RESOURCE_STATE/.$kind.XXXXXX") || return 1
+    if ! printf '%s %s %s %s\n' "$previous" "$sent" "$observed" "$streak" > "$tmp" || ! mv -f -- "$tmp" "$state"; then
+        rm -f -- "$tmp"
+        return 1
+    fi
+}
+# RESOURCE_POLICY_END
+
+RESOURCE_STATE=/var/lib/npcore-resource-monitor
+if ! install -d -m 700 "$RESOURCE_STATE"; then exit 1; fi
+exec 8>"$RESOURCE_STATE/lock" || exit 1
+flock -n 8 || exit 0
 
 # ── Диск ──
 DISK=$(df / | tail -1 | awk '{print $5}' | tr -d '%')
-[ "$DISK" -gt 80 ] && send_alert "disk" "⚠️ Диск: ${DISK}% занято"
-[ "$DISK" -gt 95 ] && send_alert "disk_crit" "🔴 КРИТИЧНО: Диск ${DISK}%!"
+resource_alert disk "$DISK" "Диск: ${DISK}% занято" || echo "resource monitor: disk observation failed" >&2
 
 # ── RAM ──
 FREE_MB=$(free -m | awk 'NR==2{print $7}')
-[ "$FREE_MB" -lt 100 ] && send_alert "ram" "⚠️ RAM: ${FREE_MB}MB свободно"
-[ "$FREE_MB" -lt 50 ] && send_alert "ram_crit" "🔴 КРИТИЧНО: RAM ${FREE_MB}MB!"
+RAM_AVAILABLE_PCT=$(awk '/^MemTotal:/ {t=$2} /^MemAvailable:/ {a=$2; seen=1} END {if(t>0 && seen) print int(100*a/t)}' /proc/meminfo)
 
 # ── CPU (быстрая проверка через /proc) ──
 CPU=$(awk '{u=$2+$4; t=$2+$4+$5; if(NR==1){pu=u;pt=t} else {print int((u-pu)*100/(t-pt))}}' \
@@ -81,7 +147,9 @@ fi
 
 # ── Swap ──
 SWAP_USED=$(free -m | awk 'NR==3{print $3}')
-[ "${SWAP_USED:-0}" -gt 500 ] && send_alert "swap" "⚠️ Swap: ${SWAP_USED}MB используется"
+SWAP_ACTIVITY=$(vmstat -y 1 2 2>/dev/null | awk 'NR>2 {i+=$7; o+=$8; n++} END {if(n) printf "si=%.0f so=%.0f KiB/s",i/n,o/n}')
+MEM_PSI=$(awk '/^full / {print $2}' /proc/pressure/memory 2>/dev/null)
+resource_alert memory "$RAM_AVAILABLE_PCT" "RAM доступно ${RAM_AVAILABLE_PCT}% (${FREE_MB} МиБ); Swap ${SWAP_USED} МиБ; ${SWAP_ACTIVITY:-подкачка неизвестна}; PSI full ${MEM_PSI:-неизвестно}" || echo "resource monitor: memory observation failed" >&2
 
 echo "[$(date '+%H:%M')] disk=${DISK}% ram_free=${FREE_MB}MB load=${LOAD1:-?} proxy=${PROXY_CODE} swap=${SWAP_USED}MB"
 
