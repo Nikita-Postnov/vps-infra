@@ -75,7 +75,12 @@ def run_once():
     if not os.path.exists(PY):
         return 2, {"fails": [f"нет браузерного окружения {PY} (playwright)"]}, ""
     run_id = secrets.token_hex(16)
-    rc, timed_out, output = run_child(run_id)
+    try:
+        rc, timed_out, output = run_child(run_id)
+    except OSError as exc:
+        # Keep the nightly report and retry path alive if process creation fails.
+        # Do not include command arguments or arbitrary process output.
+        return 2, {"fails": [f"не удалось запустить E2E (код ОС {exc.errno or 'неизвестен'})"]}, ""
     phase = last_phase(output)
     if timed_out:
         log("E2E timeout; phase=" + phase)
