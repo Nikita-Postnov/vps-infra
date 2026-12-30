@@ -122,6 +122,22 @@ server {{
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
     }}
+    # NP Runner shares the same authenticated origin; expose only its public runtime files.
+    location = / {{
+        root /var/www/nprunner;
+        try_files /index.html =404;
+        add_header Cache-Control "no-cache";
+    }}
+    location = /js/three.min.js {{
+        root /var/www/nprunner;
+        try_files $uri =404;
+        add_header Cache-Control "no-cache";
+    }}
+    location = /js/progress.js {{
+        root /var/www/nprunner;
+        try_files $uri =404;
+        add_header Cache-Control "no-cache";
+    }}
     location / {{ return 404; }}
 }}
 """)
