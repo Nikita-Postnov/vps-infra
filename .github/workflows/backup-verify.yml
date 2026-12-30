@@ -1,0 +1,32 @@
+name: Backup verifier safety
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "ai_ops/backup_verify.py"
+      - "tests/test_backup_verify_integrity.py"
+      - ".github/workflows/backup-verify.yml"
+  pull_request:
+    branches: [master]
+    paths:
+      - "ai_ops/backup_verify.py"
+      - "tests/test_backup_verify_integrity.py"
+      - ".github/workflows/backup-verify.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test-backup-verifier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run isolated backup verifier regression tests
+        run: python -m unittest discover -s tests -p test_backup_verify_integrity.py -v
