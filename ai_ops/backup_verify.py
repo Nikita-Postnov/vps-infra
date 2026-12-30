@@ -13,11 +13,15 @@
 
 Запуск вручную:  \\python3 /root/ai_ops/backup_verify.py
 """
+import contextlib
 import glob
+import gzip
 import json
+import math
 import os
 import re
 import sqlite3
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -51,16 +55,16 @@ def bad(msg):
 def db_check(path, table="reminders"):
     """(integrity, count|None)"""
     try:
-        c = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=10)
-        integ = c.execute("PRAGMA integrity_check").fetchone()[0]
-        cnt = None
-        if table:
-            try:
-                cnt = c.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
-            except sqlite3.Error:
-                cnt = None
-        c.close()
-        return integ, cnt
+        with contextlib.closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=10)) as c:
+            integ = c.execute("PRAGMA integrity_check").fetchone()[0]
+            if integ != "ok":
+                return integ, None
+            if table:
+                try:
+                    return integ, c.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+                except sqlite3.Error:
+                    return f"нет таблицы или не читается {table}", None
+            return integ, None
     except Exception as e:
         return f"не открывается: {type(e).__name__}", None
 
@@ -122,14 +126,20 @@ def check_archive(prefix, live, need_json):
     found = {}
     with tempfile.TemporaryDirectory() as td:
         try:
-            with tarfile.open(arc, "r:gz") as t:
-                n = 0
-                for m in t:  # читаем ВЕСЬ поток — битый gzip здесь и вылезет
-                    n += 1
-                    base = os.path.basename(m.name)
-                    if m.isfile() and base in want and "/backups/" not in m.name and base not in found:
-                        t.extract(m, td, filter="data") if hasattr(tarfile, "data_filter") else t.extract(m, td)
-                        found[base] = os.path.join(td, m.name)
+            with gzip.open(arc, "rb") as compressed:
+                with tarfile.open(fileobj=compressed, mode="r|") as t:
+                    n = 0
+                    for m in t:
+                        n += 1
+                        base = os.path.basename(m.name)
+                        if m.isfile() and base in want and "backups" not in m.name.split("/") and base not in found:
+                            path = os.path.join(td, base)
+                            with t.extractfile(m) as src, open(path, "wb") as dst:
+                                shutil.copyfileobj(src, dst)
+                            found[base] = path
+                # tar ends before gzip; continue to physical EOF to verify CRC and length.
+                while compressed.read(1024 * 1024):
+                    pass
         except Exception as e:
             return bad(f"{prefix}: архив не читается ({type(e).__name__}: {str(e)[:80]})")
         if "reminders.db" not in found:
@@ -173,13 +183,19 @@ def check_hourly():
 def check_offsite():
     print("Офсайт (GitHub, GPG)")
     try:
-        st = json.load(open(OFFSITE, encoding="utf-8"))
+        with open(OFFSITE, encoding="utf-8") as f:
+            st = json.load(f)
     except FileNotFoundError:
         return bad("офсайт ещё ни разу не отчитался (offsite_backup.sh v2 не запускался)")
     except Exception as e:
         return bad(f"offsite.json не читается: {type(e).__name__}")
-    a = (NOW - st.get("ts", 0)) / 86400
-    if not st.get("ok"):
+    if not isinstance(st, dict) or type(st.get("ok")) is not bool:
+        return bad("offsite.json: некорректный статус")
+    ts = st.get("ts")
+    if type(ts) not in (int, float) or not 0 < ts <= NOW + 300 or not math.isfinite(ts):
+        return bad("offsite.json: некорректная дата")
+    a = max(0, NOW - ts) / 86400
+    if not st["ok"]:
         bad("офсайт: " + str(st.get("detail", ""))[:150])
     elif a > 8:
         bad(f"офсайт не обновлялся {a:.0f} дн")
