@@ -68,7 +68,7 @@ class RequestLog:
     def failures(self):
         result = {}
         for record in self.records:
-            if record['status'] == 0 or record['status'] >= 400:
+            if not record.get('expected') and (record['status'] == 0 or record['status'] >= 400):
                 result.setdefault(record['phase'], []).append(failure_text(record))
         return result
 

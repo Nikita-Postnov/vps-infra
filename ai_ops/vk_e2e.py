@@ -195,11 +195,11 @@ JS_REVEAL_TABS = """const menu = document.querySelector('.tabs');
   if (menu && !vis(menu) && toggle && vis(toggle)) toggle.click();"""
 JS_TABS = """() => { const vis = %s;
   %s
-  return [...document.querySelectorAll('.tab')].filter(vis)
-    .map(e => (e.innerText || e.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 28)); }""" % (JS_VISIBLE, JS_REVEAL_TABS)
-JS_CLICK_TAB = """i => { const vis = %s;
+  return [...document.querySelectorAll('.tabs > .tab[data-tab]')].filter(vis)
+    .map(e => [e.dataset.tab, (e.innerText || e.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 28)]); }""" % (JS_VISIBLE, JS_REVEAL_TABS)
+JS_CLICK_TAB = """id => { const vis = %s;
   %s
-  const t = [...document.querySelectorAll('.tab')].filter(vis)[i];
+  const t = [...document.querySelectorAll('.tabs > .tab[data-tab]')].find(e => e.dataset.tab === id && vis(e));
   if (!t) return false; try { t.scrollIntoView({block: 'nearest', inline: 'center'}); } catch (e) {}
   t.click(); return true; }""" % (JS_VISIBLE, JS_REVEAL_TABS)
 JS_STATE = r"""() => { const vis = %s;
@@ -319,13 +319,15 @@ if ext_res:
 # Telegram SDK: страница грузит его по относительному пути — раздаёт его nginx или dashboard?
 sdk_m = re.search(r"""<script[^>]*\bsrc=["']([^"']*telegram-web-app[^"']*)["']""", html_src, re.I)
 sdk_src = sdk_m.group(1) if sdk_m else ""
-UI = BASE  # откуда браузер открывает страницу
+UI = NGINX if s2 == 200 and same else BASE  # game root is served by nginx
 if sdk_src and not sdk_src.startswith("http"):
     sdk_path = "/" + sdk_src.lstrip("/")
     sd, bd, _, _ = http(BASE + sdk_path)
     sn, bn, _, _ = http(NGINX + sdk_path)
     sdk_ok = lambda st_, b_: st_ == 200 and b"WebApp" in b_
     if sdk_ok(sd, bd):
+        if not sdk_ok(sn, bn):
+            UI = BASE
         ok("Telegram SDK раздаётся", f"{sdk_path} через dashboard")
     elif sdk_ok(sn, bn):
         UI = NGINX
@@ -376,7 +378,7 @@ def run_mode(p_browser, m):
     print(f"\n2.{MODES.index(m) + 1} Режим: {m['title']}")
     st = dict(api=[], writes_blocked=[], ext_failed=[], app_failed=[], console=[], pageerr=[],
               dialogs=[], plan=[], popups=[], downloads=[], hdr=None, inflight={}, t0=time.time(),
-              phase="Загрузка", requests=RequestLog())
+              phase="Загрузка", requests=RequestLog(), runner_launch_mocked=False)
     R = dict(title=m["title"], tabs=[], ok=True)
     ctx = p_browser.new_context(color_scheme="dark", locale="ru-RU",
                                 timezone_id="Europe/Moscow", **m["ctx"])
@@ -385,6 +387,13 @@ def run_mode(p_browser, m):
     def on_route(route):
         rq = route.request
         u = urllib.parse.urlparse(rq.url)
+        if u.path == "/api/nprunner/v2/session" and rq.method == "POST":
+            # Session creation writes to the real player's database. Keep it blocked;
+            # let the game load as a fresh guest and verify the actual 401 contract.
+            st["runner_launch_mocked"] = st.get("phase") or "Игра"
+            st["writes_blocked"].append(f"{rq.method} {u.path}")
+            return route.fulfill(status=200, content_type="application/json",
+                                 body='{"ok":true,"e2e_blocked":true}')
         if u.path == "/api/memes/online/feed" and rq.method == "POST":
             #НП: Поиск мемов через POST записывает историю показов; E2E не должен менять её.
             #НП: Подменяем только этот запрос корректной выдачей без загрузки медиа извне.
@@ -448,7 +457,8 @@ def run_mode(p_browser, m):
             try:
                 resp = rq.response()
                 code = resp.status if resp else 0
-                if (code >= 400 and urllib.parse.urlparse(rq.url).path.startswith('/api/memes/online/')
+                if (code >= 400 and (urllib.parse.urlparse(rq.url).path.startswith('/api/memes/online/')
+                                        or urllib.parse.urlparse(rq.url).path == '/api/nprunner/v2/state')
                         and 'application/json' in resp.headers.get('content-type', '')):
                     try:
                         payload = resp.json()
@@ -458,7 +468,11 @@ def run_mode(p_browser, m):
                 code = 0
             st["api"].append((rq.method, urllib.parse.urlparse(rq.url).path, code,
                               int((time.time() - t) * 1000) if t else -1))
-            st["requests"].finish(id(rq), code, time.time(), payload)
+            record = st["requests"].finish(id(rq), code, time.time(), payload)
+            if (record and record["phase"] == st.get("runner_launch_mocked") and record["method"] == "GET"
+                    and record["path"] == "/api/nprunner/v2/state" and code == 401
+                    and isinstance(payload, dict) and payload.get("detail") == "not_signed_in"):
+                record["expected"] = True
 
     ctx.on("request", on_req)
     ctx.on("requestfinished", lambda rq: on_done(rq))
@@ -579,7 +593,11 @@ def run_mode(p_browser, m):
 
     # ── вкладки ──
     tabs = fr.evaluate(JS_TABS) if m.get("tabs", True) else []
-    R["tab_labels"] = tabs
+    # The game navigates away from MiniApp, so run it only after every other
+    # section and native bridge probe. Identify tabs by stable ID, never index.
+    game = next((tab for tab in tabs if tab[0] == "game"), None)
+    tabs = [tab for tab in tabs if tab[0] != "game"] + ([game] if game else [])
+    R["tab_labels"] = [label for _, label in tabs]
     if m.get("tabs", True) and not tabs:
         # A rendered shell with zero accessible tabs is NOT a successful E2E run.
         # Report structural metadata only, never authentication parameters.
@@ -591,57 +609,79 @@ def run_mode(p_browser, m):
         })""")
         fail(f"{key}: вкладки MiniApp недоступны после открытия меню", str(nav)[:160])
         R["ok"] = False
+    def test_tab(i, ident, label):
+        print(f"NPCORE_E2E_PHASE=mode-{MODES.index(m)+1}-tab-{i+1}", flush=True)
+        e0 = len(fr.evaluate("() => window.__errs || []"))
+        pageerr0 = len(st["pageerr"])
+        st["phase"] = label
+        st["console"].clear()
+        clicked = fr.evaluate(JS_CLICK_TAB, ident)
+        runner_ready = False
+        if clicked and ident == "game":
+            try:
+                fr.wait_for_function("""() => location.pathname === '/' &&
+                    !!window.NPRProgress && document.querySelector('#pbtn')?.getClientRects().length &&
+                    document.querySelector('#runner-sync-status')?.textContent.includes('Гостевой режим')""",
+                    timeout=15000)
+                runner_ready = True
+            except Exception:
+                pass
+        elif clicked:
+            clicked = fr.evaluate("id => document.body.dataset.npView === id", ident)
+        quiet = wait_idle(10)
+        page.wait_for_timeout(350)
+        s_ = fr.evaluate(JS_STATE)
+        errs_now = fr.evaluate("() => window.__errs || []")
+        new_errs = errs_now[(0 if ident == "game" else e0):] + st["pageerr"][pageerr0:]
+        records = st["requests"].for_phase(label)
+        api = [api_tuple(record) for record in records]
+        bad = st["requests"].failures().get(label, [])
+        shot = f"{OUT}/{key}_{i:02d}.png"
+        try:
+            page.screenshot(path=shot)
+        except Exception:
+            shot = ""
+        t = dict(label=label, api=[list(x) for x in api], bad_api=bad, errs=new_errs[:5],
+                 lists=s_["lists"], stuck=s_["stuck"], errTxt=s_["errTxt"], imgs=s_["imgs"],
+                 broken=s_["broken"], authImgs=s_["authImgs"], hscroll=s_["hscroll"],
+                 quiet=quiet, shot=shot, clicked=clicked)
+        R["tabs"].append(t)
+        probs = []
+        if not clicked:
+            probs.append("не кликнулась")
+        if ident == "game":
+            guest_denied = any(r.get("expected") for r in st["requests"].for_phase(label))
+            R["runner_guest_check"] = bool(st["runner_launch_mocked"] and runner_ready and guest_denied)
+            if not R["runner_guest_check"]:
+                probs.append("игра: не подтверждены запуск без записи и отказ гостю 401")
+        if bad:
+            print("   API: " + ", ".join(bad[:3]))
+        if new_errs:
+            probs.append("JS: " + new_errs[0][:100])
+        if s_["stuck"]:
+            probs.append("залипло «Загрузка…»")
+        if s_["errTxt"]:
+            probs.append("на экране: " + s_["errTxt"][0])
+        if s_["broken"]:
+            probs.append(f"битых картинок {len(s_['broken'])}")
+        if "Мемы" in label and not fr.evaluate(
+                "() => !!document.querySelector('#memes-gallery .meme-card')"):
+            probs.append("тестовая карточка мемов не отобразилась")
+        mark = "❌" if probs or bad else "✅"
+        if probs:
+            FAILS.append(f"{key}/{label}: {'; '.join(probs)}")
+            R["ok"] = False
+        lst = ",".join(f"{x['id'].replace('-list', '')}={x['n']}" for x in s_["lists"][:3])
+        ms = [x[3] for x in api if x[3] >= 0]
+        print(f"   {mark} {label:<28} api {len(api):>2}"
+              f"{f' (медиана {int(statistics.median(ms))} мс)' if ms else '':<20}"
+              f"{('  ' + lst) if lst else ''}{('  ⟶ ' + '; '.join(probs)) if probs else ''}")
+
     if m.get("tabs", True):
         print(f"   вкладок: {len(tabs)}")
-        for i, label in enumerate(tabs):
-            print(f"NPCORE_E2E_PHASE=mode-{MODES.index(m)+1}-tab-{i+1}", flush=True)
-            e0 = len(env["errs"]) + len(st["pageerr"])
-            st["phase"] = label
-            st["console"].clear()
-            clicked = fr.evaluate(JS_CLICK_TAB, i)
-            quiet = wait_idle(10)
-            page.wait_for_timeout(350)
-            s_ = fr.evaluate(JS_STATE)
-            errs_now = fr.evaluate("() => window.__errs || []") + st["pageerr"]
-            new_errs = errs_now[e0:]
-            records = st["requests"].for_phase(label)
-            api = [api_tuple(record) for record in records]
-            bad = st["requests"].failures().get(label, [])
-            shot = f"{OUT}/{key}_{i:02d}.png"
-            try:
-                page.screenshot(path=shot)
-            except Exception:
-                shot = ""
-            t = dict(label=label, api=[list(x) for x in api], bad_api=bad, errs=new_errs[:5],
-                     lists=s_["lists"], stuck=s_["stuck"], errTxt=s_["errTxt"], imgs=s_["imgs"],
-                     broken=s_["broken"], authImgs=s_["authImgs"], hscroll=s_["hscroll"],
-                     quiet=quiet, shot=shot, clicked=clicked)
-            R["tabs"].append(t)
-            probs = []
-            if not clicked:
-                probs.append("не кликнулась")
-            if bad:
-                print("   API: " + ", ".join(bad[:3]))
-            if new_errs:
-                probs.append("JS: " + new_errs[0][:100])
-            if s_["stuck"]:
-                probs.append("залипло «Загрузка…»")
-            if s_["errTxt"]:
-                probs.append("на экране: " + s_["errTxt"][0])
-            if s_["broken"]:
-                probs.append(f"битых картинок {len(s_['broken'])}")
-            if "Мемы" in label and not fr.evaluate(
-                    "() => !!document.querySelector('#memes-gallery .meme-card')"):
-                probs.append("тестовая карточка мемов не отобразилась")
-            mark = "❌" if probs or bad else "✅"
-            if probs:
-                FAILS.append(f"{key}/{label}: {'; '.join(probs)}")
-                R["ok"] = False
-            lst = ",".join(f"{x['id'].replace('-list', '')}={x['n']}" for x in s_["lists"][:3])
-            ms = [x[3] for x in api if x[3] >= 0]
-            print(f"   {mark} {label:<28} api {len(api):>2}"
-                  f"{f' (медиана {int(statistics.median(ms))} мс)' if ms else '':<20}"
-                  f"{('  ' + lst) if lst else ''}{('  ⟶ ' + '; '.join(probs)) if probs else ''}")
+        for i, (ident, label) in enumerate(tabs):
+            if ident != "game":
+                test_tab(i, ident, label)
 
     st["phase"] = "Проверка шима и файлов"
     # ── API шима (только VK) ──
@@ -707,6 +747,8 @@ def run_mode(p_browser, m):
             check(si == 200 and len(bi) > 0, "вложение-картинка по tgauth без заголовков (как в <img>)",
                   f"{si}, {len(bi)} Б")
 
+    if game:
+        test_tab(len(tabs)-1, *game)
     if st["writes_blocked"]:
         print(f"   ℹ️  перехвачено запросов на запись (до сервера НЕ дошли): {len(st['writes_blocked'])} — "
               + ", ".join(sorted(set(st["writes_blocked"]))[:5]))

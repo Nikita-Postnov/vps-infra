@@ -75,6 +75,18 @@ class ReadOnlyMemeFeedRouteTests(unittest.TestCase):
         self.assertEqual(json.loads(route.fulfilled["body"])["e2e_blocked"], True)
         self.assertEqual(state["writes_blocked"], ["POST /api/notes"])
 
+    def test_runner_session_is_blocked_and_state_remains_a_real_read(self):
+        handler, state = load_route_handler()
+        session = FakeRoute("POST", "/api/nprunner/v2/session")
+        self.assertEqual(handler(session), "fulfilled")
+        self.assertTrue(state["runner_launch_mocked"])
+        self.assertFalse(session.continued)
+        self.assertNotIn("Set-Cookie", session.fulfilled.get("headers", {}))
+        self.assertEqual(handler(FakeRoute("GET", "/api/nprunner/v2/state")), "continued")
+        save = FakeRoute("POST", "/api/nprunner/v2/state")
+        self.assertEqual(handler(save), "fulfilled")
+        self.assertFalse(save.continued)
+
     def test_regular_get_is_not_mocked(self):
         handler, state = load_route_handler()
         route = FakeRoute("GET", "/api/memes/online/feed")

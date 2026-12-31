@@ -58,6 +58,7 @@ const toggle = {
   click: () => {menuOpen = !menuOpen; menuClicks++;}
 };
 const tabs = ['Сегодня', 'Заметки', 'Скрытая'].map((label, index) => ({
+  dataset: {tab: ['today','notes','hidden'][index]},
   innerText: label,
   getClientRects: () => menuOpen && index < 2 ? [{}] : [],
   scrollIntoView: () => {},
@@ -66,7 +67,7 @@ const tabs = ['Сегодня', 'Заметки', 'Скрытая'].map((label, 
 global.document = {
   querySelector: (selector) => selector === '.tabs' ? menu : null,
   getElementById: (id) => id === 'np-next-menu-button' && buttonAvailable ? toggle : null,
-  querySelectorAll: (selector) => selector === '.tab' ? tabs : []
+  querySelectorAll: (selector) => selector === '.tabs > .tab[data-tab]' ? tabs : []
 };
 global.getComputedStyle = () => ({ visibility: 'visible' });
 
@@ -74,27 +75,29 @@ const listTabs = eval('(' + JS_TABS + ')');
 const clickTab = eval('(' + JS_CLICK_TAB + ')');
 
 // Initially the compact navigation hides .tabs: the test must open it.
-assert.deepEqual(listTabs(), ['Сегодня', 'Заметки']);
+assert.deepEqual(listTabs(), [['today','Сегодня'], ['notes','Заметки']]);
 assert.equal(menuOpen, true);
 assert.equal(menuClicks, 1);
-assert.equal(clickTab(0), true);
+assert.equal(clickTab('today'), true);
 assert.equal(menuOpen, false);
 
+// A server preference can reorder the DOM after enumeration. Still click the intended ID.
+tabs.reverse();
 // showTab collapses the menu, so each following click must reopen it.
-assert.equal(clickTab(1), true);
+assert.equal(clickTab('notes'), true);
 assert.equal(menuOpen, false);
 assert.deepEqual(tabClicks, ['Сегодня', 'Заметки']);
 assert.equal(menuClicks, 2);
 
 // Hidden tabs must not become accessible merely by DOM enumeration.
-assert.deepEqual(listTabs(), ['Сегодня', 'Заметки']);
-assert.equal(clickTab(2), false);
+assert.deepEqual(listTabs(), [['notes','Заметки'], ['today','Сегодня']]);
+assert.equal(clickTab('hidden'), false);
 
 // Missing menu remains a failure; no synthetic toggle or visibility bypass.
 menuOpen = false;
 buttonAvailable = false;
 assert.deepEqual(listTabs(), []);
-assert.equal(clickTab(0), false);
+assert.equal(clickTab('today'), false);
 console.log('COMPACT_NAV=PASS');
 """.replace('__LIST__', json.dumps(scripts['JS_TABS'], ensure_ascii=False)) \
    .replace('__CLICK__', json.dumps(scripts['JS_CLICK_TAB'], ensure_ascii=False))
@@ -112,3 +115,11 @@ def test_empty_tab_set_is_reported_as_e2e_failure():
     assert 'вкладки MiniApp недоступны после открытия меню' in code
     assert 'R["ok"] = False' in code
     assert "menu_button: !!document.getElementById('np-next-menu-button')" in code
+
+
+def test_game_is_deferred_until_after_other_tabs_and_native_bridge():
+    source = SCRIPT.read_text(encoding='utf-8')
+    assert 'if ident != "game":\n                test_tab(i, ident, label)' in source
+    assert source.index('test_tab(len(tabs)-1, *game)') > source.index('imgs = [x for t in R["tabs"]')
+    assert 'document.body.dataset.npView === id' in source
+    assert 'runner_guest_check' in source
