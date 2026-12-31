@@ -108,3 +108,27 @@ def test_runner_finalization_keeps_a_response_that_arrives_after_all_tabs():
         '/api/memes/online/media→422 (Источник отвечает слишком долго)']
     assert result['tabs'][1]['bad_api'] == []
     assert failures == ['vk_web/Мемы: API: /api/memes/online/media→422 (Источник отвечает слишком долго)']
+
+
+def test_runner_guest_denial_expected_only_after_intercepted_session_and_exact_detail():
+    for mocked, method, status, detail, expected in (
+        (True, 'GET', 401, 'not_signed_in', True),
+        (False, 'GET', 401, 'not_signed_in', False),
+        (True, 'GET', 401, 'other_error', False),
+        (True, 'GET', 503, 'not_signed_in', False),
+        (True, 'POST', 401, 'not_signed_in', False),
+        (True, 'GET', 401, 'wrong_detail', False),
+    ):
+        st, env = runner_callbacks()
+        st['phase'] = 'Игра'
+        st['runner_launch_mocked'] = 'Игра' if mocked else False
+        response = SimpleNamespace(status=status, headers={'content-type': 'application/json'},
+            json=lambda: {'detail': detail})
+        rq = SimpleNamespace(url='http://localhost/api/nprunner/v2/state', method=method,
+            headers={}, response=lambda: response)
+        env['on_req'](rq)
+        env['on_done'](rq)
+        record = st['requests'].records[0]
+        assert bool(record.get('expected')) == expected
+        assert record['status'] == status
+        assert bool(st['requests'].failures()) != expected
